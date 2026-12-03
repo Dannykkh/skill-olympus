@@ -222,9 +222,9 @@ spec에 `## 원문 대조`가 있으면 화면별 과업과 완료 조건은 그
 
 | 조건 | 경로 |
 |---|---|
-| URL·스크린샷·영상·HTML 벤치마크 있음 | reference-driven |
+| 사이트·앱 하나를 벤치마크로 지정(URL·스크린샷·영상·HTML) | reference-driven |
 | 벤치마크 없음, 신규 디자인 | product-derived |
-| 보유 디자인 리소스에서 골라 조합 | product-derived + 리소스 조합([site-benchmark-guide.md](references/site-benchmark-guide.md) 8절) |
+| 화면별 참고 원본(캡처·요소·컴포넌트)을 주고 조합 요청 | product-derived + 리소스 조합([site-benchmark-guide.md](references/site-benchmark-guide.md) 8절) |
 | 승인된 디자인의 국소 변경 | delta |
 | Codex + Product Design `READY` | 위 경로로 설계 확정 후 Product Design adapter |
 | Stitch 프로젝트 | 위 경로로 설계 확정 후 Stitch adapter |
@@ -271,10 +271,10 @@ strategy·scope로 판정했으면 기기와 관계없이 브리프에 사람 �
 레퍼런스가 없으면 제품 세계의 실물·도구·유물·어휘에서 색, 구조, 카피, 미디어의 근거를 유도합니다.
 카테고리 클리셰를 제품 근거로 착각하지 않습니다.
 
-사용자가 보유 디자인 리소스에서 골라 조합해 달라고 하거나 리소스 도구가 화면별 후보를 넘겨주면
-[site-benchmark-guide.md](references/site-benchmark-guide.md) 8절로 핵심 화면마다 과업과 후보 원본을 대조합니다.
-후보가 비거나 과업과 무관하거나 열어 보지 못한 것뿐이면 과업·화면 요소로 다시 찾고, 끝내 없으면 그 화면을 `신규 설계`로 표시해
-`## 리소스 후보` 표에 남깁니다. 후보 목록을 그대로 채택하지 않으며, 후보 0개인 화면도 표에서 지우지 않습니다.
+사용자가 화면별 참고 원본(자기 캡처·요소 라이브러리·컴포넌트)을 주고 조합해 달라고 하면
+[site-benchmark-guide.md](references/site-benchmark-guide.md) 8절로 받은 원본을 열어 그 화면의 과업과 대조합니다.
+Olympus에는 후보 라이브러리나 검색 도구가 없으므로 아프로디테가 후보를 찾지 않습니다. 과업과 맞지 않거나 열 수 없는
+원본은 채택하지 않고 사용자에게 알리며, 원본이 없는 화면은 `신규 설계`로 둡니다.
 
 한국 사용자 대상 모바일 앱이면 같은 문제를 푸는 국내 앱 3~5개의 관례를
 [korean-mobile-app.md](references/korean-mobile-app.md) 6절로 판정해 브리프의 `시장 관례` 절에 남깁니다.
@@ -723,11 +723,11 @@ P0·P1은 완료 전에 고칩니다.
 - brief 첫 줄의 계층 판정과 Source Mode
 - strategy·scope 판정이면 `PRODUCT.md` 검증 결과와 남은 `Open Decisions`
 - 벤치마크가 있으면 캡처 근거와 Adopt·Adapt·Avoid
-- 보유 리소스 조합이면 화면별 후보 평가(후보 0개·재검색 결과 포함), 리소스 대응 표, 원본·구현 캡처 쌍과
+- 보유 리소스 조합이면 원본 확인 결과(채택하지 않은 원본과 이유 포함), 리소스 대응 표, 원본·구현 캡처 쌍과
   행별 판정(`반영`/`의도한 변형`/`불일치`/`신규 설계`/`NOT RUN`). 리소스 조합 실적은 `반영`·`의도한 변형` 행만
   세고 그중 `사후 기록` 수를 따로 적음. 재사용 방식은 실적 행만 판정 뒤 실제 방식으로 `시각 패턴 참고`와 `코드·자산 재사용`을
   나눠 셈. `신규 설계` 화면은 리소스 조합 실적에 넣지 않음. `불일치`가 남은 화면은 완료가 아니라 잔여 이슈이고,
-  `재검색 NOT RUN`·`NOT RUN` 행도 잔여 이슈로 적음. 해당하지 않으면 `NOT APPLICABLE`
+  `NOT RUN` 행도 잔여 이슈로 적음. 해당하지 않으면 `NOT APPLICABLE`
 - Experience Contract 검증 통과. strategy·scope 미결만 남았으면 통과가 아니라 `결정 대기`와 막는 결정 목록
 - 새 화면·구조 변경이면 시각 탐색 전에 만든 데스크톱·모바일 와이어프레임 파일, 덜어내기 기록(뺀 것과 남긴
   설명 문구의 이유), 다섯 기준의 판단 근거

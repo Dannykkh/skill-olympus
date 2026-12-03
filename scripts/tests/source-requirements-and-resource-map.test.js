@@ -116,11 +116,13 @@ test("build harness reports list non-reflected source rows next to the proved co
 test("the benchmark guide owns resource composition: candidate review, mapping table, paired-capture verdicts", () => {
   const guide = read("design-plan", "references", "site-benchmark-guide.md");
   const compose = between(guide, "## 8. 보유 리소스 조합");
-  assert.match(compose, /여행 코스 탐색 메뉴가\s*추천되면 `탈락`입니다/);
-  assert.match(compose, /도구의 이름·태그·요약만으로 판정하지 않습니다/);
-  assert.match(compose, /\*\*끝내 없으면 `신규 설계`로 표시합니다\.\*\*/);
-  assert.match(compose, /`신규 설계 — 재검색 NOT RUN`/);
-  assert.match(compose, /리소스 조합은 Source Mode를 바꾸지 않습니다/);
+  // 후보 라이브러리·검색 도구는 Olympus에 없다(2026-12-04 사용자 지적) — 아프로디테는 받은 원본만 확인한다.
+  assert.match(compose, /\*\*Olympus는 디자인 후보 라이브러리나 후보 검색 도구를 제공하지 않습니다\.\*\*/);
+  assert.match(compose, /후보를 찾거나 만들지 않고/);
+  assert.match(compose, /이름·태그·요약만\s*보고 쓰지 않습니다/);
+  assert.match(compose, /원본이 없는 화면은 찾아 채우지 않고 `신규 설계`로 둡니다/);
+  assert.doesNotMatch(compose, /재검색|리소스 후보/);
+  assert.match(compose, /이 경로는 Source Mode를 바꾸지 않습니다/);
   // 블라인드 실행(2026-12-03): 예시가 실제 사례와 같아 빈 칸을 예시로 메우고 싶어진다고 짚었다.
   assert.match(compose, /실제 기록의 빈 칸을 예시 문구로 채우지 않습니다/);
   // 라이브러리 캡처의 브랜드·코드도 권리 확인 없이 재사용하지 않는다.
@@ -132,7 +134,6 @@ test("the benchmark guide owns resource composition: candidate review, mapping t
   assert.match(compose, /캡처 쌍 없이도 `불일치`/);
   assert.match(compose, /\*\*한 부품 안에서 방식이 섞이면 행을 나눕니다\.\*\*/);
   assert.match(compose, /사용 권리 확인 기록이 있음/);
-  assert.match(compose, /모두 `탈락`·`미확인`이면/);
   assert.match(compose, /`불일치`가 남은 화면은 리소스 조합을 마쳤다고 보고하지 않고 잔여 이슈로 올립니다/);
   for (const reuse of ["`시각 패턴 참고`", "`코드·자산 재사용`", "`신규 설계`"]) {
     assert.ok(compose.includes(reuse), `8절 is missing ${reuse}`);
@@ -150,8 +151,10 @@ test("the benchmark guide owns resource composition: candidate review, mapping t
 test("design-plan routes resource composition through 1-2, 4-1, 5-1, 5-3, 6-1 and completion evidence", () => {
   const skill = read("design-plan", "SKILL.md");
   assert.match(section(skill, "### 0-1."), /`## 원문 대조`가 있으면 화면별 과업과 완료 조건은 그 `SRC` 행/);
-  assert.match(section(skill, "### 0-2."), /보유 디자인 리소스에서 골라 조합/);
-  assert.match(section(skill, "### 1-2."), /후보 0개인 화면도 표에서 지우지 않습니다/);
+  assert.match(section(skill, "### 0-2."), /화면별 참고 원본\(캡처·요소·컴포넌트\)을 주고 조합 요청/);
+  assert.match(section(skill, "### 0-2."), /사이트·앱 하나를 벤치마크로 지정/);
+  assert.match(section(skill, "### 1-2."), /아프로디테가 후보를 찾지 않습니다/);
+  assert.doesNotMatch(skill, /재검색|리소스 후보/);
   assert.match(section(skill, "### 4-1."), /화면별 리소스 대응 표/);
   assert.match(section(skill, "### 5-1."), /리소스 대응 표가 있으면 맡은 화면의 행과 원본 캡처·코드 경로/);
   assert.match(section(skill, "### 5-3."), /원본 경로 → 사용처/);
