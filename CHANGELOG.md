@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.19.0] - 2026-12-03
+
+### Features
+
+- **zephermine**: When the user names a PPT, PDF or existing plan as the requirements baseline, Step 4 records it under `## Requirement Sources` in `research-decision.md` and copies each requirement into a `## 원문 대조` table in `spec.md` as an `SRC-<n>` row: who, when, what action and what result. Parts that cannot be read stay as rows with their location. Step 8 adds requirements that came up in conversation, Step 15 judges every row as `반영`, `부분 반영`, `제외` or `미결`, Step 20 carries the rows into section requirements and AC evidence, and Step 22A builds `## 원문 추적` in `checklist.md`. Step 23 fails a named source without a table, a row without a verdict, an excluded row missing from the out-of-scope list, and an AC that checks a substitute result. A notice shown when someone opens the app does not prove that a message reached a person who never opened it, so that row stays `부분 반영`. Step 24 prints the count of each verdict and the rows with no owning section. (25d82a9)
+- **zephermine**: `acceptance-checklist-guide.md` owns the table format and the rules. An omission is `미결`, not `제외`. A table written after implementation started is marked `사후 작성` and only adds `SRC` ids to existing ACs, so ledger rows are not reset; new ACs still go through the contract-change approval. The completion report lists the rows that are not `반영` next to "M/N proved", and reports `원문 추적 없음 — 원문 지정됨` when a named source has no table. (25d82a9)
+- **zephermine**: Competitor research (research-protocol 4.6) now covers new workflows in internal apps, because it checks how other products split a flow (for example, a notification that reaches the assignee versus an inbox the assignee has to open), not company policy. The decision records the method, such as reading official guides only. The writer adds a flow comparison, and the lead links each compared flow to the design decision it adopted, changed or dropped under `### 설계 영향`. Comparisons made after design are dated as `사후 비교` and are not written back as the original rationale. (25d82a9)
+- **agent-team, agent-team-codex, workpm, clio**: Final reports add a source-tracing line next to the AC count. (25d82a9)
+- **aphrodite**: A resource-composition path for screens built from the user's own design library (`site-benchmark-guide.md` section 8). Phase 1-2 opens each candidate's source capture and checks it against the screen's task, so tags alone do not decide (a camping-route menu suggested for an attendance home is rejected). Empty or unrelated results trigger a new search, and a screen with nothing left is marked `신규 설계`. Phase 4-1 adds a per-screen mapping table to the Layout Blueprint with the source path and element id, scope, adopted layout, change and reason, place, and reuse type (`시각 패턴 참고`, `코드·자산 재사용`, `신규 설계`). Phases 5-1 and 5-3 hand the rows to the builder and log the real call sites. Phase 6-1 and Gate E judge each row from a pair of source and implementation captures as `반영`, `의도한 변형`, `불일치`, `신규 설계` or `NOT RUN`. Comparisons between the team's own drafts and quality checks do not replace that pair. Composition results count only `반영` and `의도한 변형`, a component redrawn from a screenshot is never reported as code reuse, and Gate D's brand and asset limits still apply to library captures. The Source Mode stays `product-derived`. (25d82a9)
+
+### Documentation
+
+- Updated the English, Korean, Japanese and Simplified Chinese READMEs. (56a1cc2)
+
+### Verification
+
+- The full repository Node suite passed all 420 tests, the Mnemo Python suite all 282 and the Experience Contract validator suite all 27. A new contract test file checks the source table, its verdicts and the substitute-result rule. It also checks the Step 2 to 24 hand-offs, the competitor-research trigger, the harness report lines and the resource-composition rules.
+- Two blind runs gave a worker only the revised documents and a sample case with planted defects. The Zephermine run marked both substitute-result rows `부분 반영`; the Aphrodite run rejected the unrelated candidate and flagged the false code-reuse claim and the unexplained layout change as `불일치`. Each run reported gaps, the largest being that a named source with no table passed every check. Those gaps are fixed in this release. The runs were not repeated after the fixes.
+- `install.bat --all` finished with exit code 0, and its install check passed 12 of 12. The changed files in the Claude, Codex and Antigravity skill homes, including the source-only orchestrator copies, match the repository.
+- Not run: a full Zephermine or Aphrodite run on a real project.
+- Release assets are `zephermine.zip`, `design-plan.zip`, `agent-team.zip`, `agent-team-codex.zip`, `clio.zip` and `orchestrator.zip`.
+
 ## [7.18.0] - 2026-11-24
 
 ### Features
