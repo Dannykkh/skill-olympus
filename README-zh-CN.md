@@ -339,6 +339,10 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## v7.20.3 — 修正第三次盲测指出的问题和依据顺序
+
+修正了第三次盲测发现的漏洞，以及 v7.20.2 引入的顺序问题。Aphrodite 会把对用户所给原件的确认结果写进设计简报，这样在布局完成之前，Experience Contract 就能以该记录为依据。文档写明 Aphrodite 自己查找的只有用户的 `ui` 配方；未经权利确认就进入构建的素材会标记为待移除。Zephermine 在变更契约时会一并补上测试场景，并在重建检查清单之前先更新原文判定。"章节只能通过契约变更修改"这条规则明确写出了唯一的例外：事后补写原文对照。[发行说明](CHANGELOG.md#7203---2026-12-04)
+
 ## v7.20.2 — 自有资源组合只处理用户提供的原件
 
 Aphrodite 的自有资源组合收窄到仅安装 Olympus 就能实际运行的范围。Olympus 不提供设计候选库，也没有候选检索工具，因此去掉了候选评估和重新检索步骤。提供各页面的参考原件（自己的截图、库中元素、组件、`ui` 配方）后，Aphrodite 会逐个打开并与该页面的任务对照；不合适或打不开的原件不采用并告知用户，没有原件的页面按新设计处理。页面对应表、原件与实现的截图对照、使用权确认保持不变。[发行说明](CHANGELOG.md#7202---2026-12-04)
