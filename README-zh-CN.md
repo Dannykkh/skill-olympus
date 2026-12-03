@@ -339,6 +339,10 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## v7.20.0 — 减少每次会话都要读取的指令
+
+安装程序写入 `CLAUDE.md`、`AGENTS.md`、`GEMINI.md` 的 Mnemo 规则块现在只保留何时回忆、记录和交接。具体步骤移到了随每个适配器一起安装的 Mnemo 参考文档 `references/memory-rules.md`，每个规则块缩小约四分之一（Claude 21.4 → 16.1KB，Codex 19.7 → 14.4KB，Antigravity 22.8 → 17.4KB）。编辑文件后列出该文件所依赖决定的钩子，不再输出最多 20 行，而是按有效决定、最新决定的顺序显示 5 条，并附上其余条数。根目录 `AGENTS.md` 中的技能编写参考资料移到了 `docs/skill-authoring.md`，发布用 zip 不再放在 `skills/` 里。Zephermine 对于 AI 从指定原文中排除的需求，在用户确认排除之前一律记为「未决」；对于已实现但没有验收条件来确认的部分，标为「验证缺失」。移动后的规则由未读取本仓库记忆的 Codex 交叉检查。[发行说明](CHANGELOG.md#7200---2026-12-03)
+
 ## v7.19.0 — 把需求原文和设计资源一路对照到实现
 
 Zephermine 和 Aphrodite 现在会拿用户实际提供的资料来对照结果。把 PPT、PDF 或现有策划书指定为需求基准后，Zephermine 会在 `research-decision.md` 中记录这一点，把每条需求作为 `SRC` 行（谁、何时、做什么、得到什么结果）写入 `spec.md` 的 `## 원문 대조` 表，并把每一行判定为已反映、部分反映、排除或未决。验证的是另一种结果的验收条件不算反映：打开应用才看到的提示，不能证明没打开应用的员工收到了消息。这些行会延续到章节需求、`checklist.md` 和最终检查；Poseidon、Daedalus 和 Clio 会在「M/N proved」旁边一并报告未完全反映的原文行。同类产品调研现在也覆盖内部应用的新业务流程，并把比较过的流程与它改变的设计决定连起来。让 Aphrodite 用自有设计资源组合页面时，它会把候选与页面任务对照，没有合适的就重新搜索，仍然没有就标为新设计；采用的元素会在对应表中固定到应用位置，实现后再把原始截图和实现截图配成一对来判定。两次盲测找出了全部预埋缺陷，并发现、补上了「指定了原文却没有对照表」会被漏掉的漏洞。[发行说明](CHANGELOG.md#7190---2026-12-03)
