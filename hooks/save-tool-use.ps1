@@ -169,8 +169,15 @@ function Invoke-MnemoAnchorEmit {
         [System.IO.File]::WriteAllLines($seen, $lines, (New-Object System.Text.UTF8Encoding $false))
     } catch { return }
 
+    # 결정이 몰린 파일은 20건 넘게 나와 편집마다 컨텍스트를 채운다. 색인이 중요도 순(살아 있는 결정·최근 번호 먼저)이므로
+    # 앞의 몇 건만 보이고 나머지는 개수와 전체 조회 명령으로 알린다.
+    $limit = 5
+    $shown = @($found | Select-Object -First $limit)
+    if ($found.Count -gt $limit) {
+        $shown += "- … 외 $($found.Count - $limit)건 — 전체: python skills/mnemo/scripts/build_anchor_index.py --file $target"
+    }
     $context = "이 파일에 기대는 결정입니다. 뒤집는다면 해당 기억 항목에 SUPERSEDED와 바꾼 이유를 남기세요.`n" +
-               ($found -join "`n")
+               ($shown -join "`n")
     $payload = @{ hookSpecificOutput = @{ hookEventName = "PostToolUse"; additionalContext = $context } }
     $payload | ConvertTo-Json -Compress -Depth 5
 }

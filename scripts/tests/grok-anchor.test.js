@@ -15,8 +15,11 @@ const { execFileSync } = require("node:child_process");
 const REPO = path.join(__dirname, "..", "..");
 const SH = path.join(REPO, "hooks", "save-tool-use.sh");
 const PS1 = path.join(REPO, "hooks", "save-tool-use.ps1");
+// 결정이 몰린 파일: 색인은 중요도 순이라 훅은 앞의 5건만 싣는다(편집마다 20건 넘게 주입되던 소음).
+const BUSY = Array.from({ length: 7 }, (_, i) => `- [[${String(70 - i).padStart(3, "0")}-busy${i}]] (architecture) ✅ CURRENT — 결정 ${i}`);
 const INDEX = ["# anchor", "", "## hooks/save-turn.sh",
   "- [[054-x]] (architecture) ✅ CURRENT — 기록 경로 상대화", "",
+  "## hooks/busy.sh", ...BUSY, "",
   "## hooks/other.sh", "- [[001-z]] (architecture) — 다른 것", ""].join("\n");
 
 function project() {
@@ -49,6 +52,34 @@ test("Grok post_tool_use는 그 파일에 기대는 결정을 주입한다", { s
   assert.strictEqual(out.hookSpecificOutput.hookEventName, "PostToolUse");
   assert.match(out.hookSpecificOutput.additionalContext, /054-x/);
   assert.doesNotMatch(out.hookSpecificOutput.additionalContext, /001-z/);
+});
+
+function runPs1(root, { session = "p1", file = "hooks/busy.sh" } = {}) {
+  const payload = JSON.stringify({
+    hookEventName: "post_tool_use", hook_event_name: "PostToolUse", sessionId: session,
+    workspaceRoot: root, toolName: "str_replace_editor", toolInput: { file_path: file },
+  });
+  return execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", PS1], {
+    input: payload, encoding: "utf8",
+    env: { ...process.env, GROK_HOOK_EVENT: "post_tool_use" },
+  }).trim();
+}
+
+function assertCapped(context) {
+  const lines = context.split("\n").filter((line) => line.startsWith("- "));
+  assert.strictEqual(lines.length, 6, "앞의 5건과 나머지 개수 한 줄이어야 합니다");
+  assert.match(context, /070-busy0/);
+  assert.match(context, /066-busy4/);
+  assert.doesNotMatch(context, /065-busy5|064-busy6/, "6번째 이후 결정을 실었습니다");
+  assert.match(context, /외 2건 — 전체: python skills\/mnemo\/scripts\/build_anchor_index\.py --file hooks\/busy\.sh/);
+}
+
+test("결정이 많은 파일은 앞의 5건만 싣고 나머지는 개수로 알린다 (sh)", { skip }, () => {
+  assertCapped(JSON.parse(runSh(project(), { file: "hooks/busy.sh" })).hookSpecificOutput.additionalContext);
+});
+
+test("결정이 많은 파일은 앞의 5건만 싣고 나머지는 개수로 알린다 (ps1)", { skip: process.platform !== "win32" }, () => {
+  assertCapped(JSON.parse(runPs1(project())).hookSpecificOutput.additionalContext);
 });
 
 test("같은 파일은 한 세션에서 한 번만", { skip }, () => {

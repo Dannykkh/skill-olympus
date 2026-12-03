@@ -142,18 +142,25 @@ mnemo_anchor_emit() {
     done < "$seen"
 
     # 색인에서 해당 파일 절만 읽는다 (bash 내장 — 새 프로세스 없음).
-    local found="" collecting=0
+    # 색인이 중요도 순이므로 앞의 5건만 싣고 나머지는 개수로 알린다 (결정이 몰린 파일의 컨텍스트 소음 방지).
+    local found="" collecting=0 count=0 limit=5
     while IFS= read -r line; do
         if [ "$collecting" = 1 ]; then
             case "$line" in
                 "## "*) break ;;
-                "- "*) found="$found${found:+$'\n'}$line" ;;
+                "- "*)
+                    count=$((count + 1))
+                    [ "$count" -le "$limit" ] && found="$found${found:+$'\n'}$line"
+                    ;;
             esac
         elif [ "$line" = "## $target" ]; then
             collecting=1
         fi
     done < "$index"
     [ -n "$found" ] || return 0
+    if [ "$count" -gt "$limit" ]; then
+        found="$found"$'\n'"- … 외 $((count - limit))건 — 전체: python skills/mnemo/scripts/build_anchor_index.py --file $target"
+    fi
 
     printf '%s\n' "$target" >> "$seen" 2>/dev/null
     jq -n -c --arg ctx "이 파일에 기대는 결정입니다. 뒤집는다면 해당 기억 항목에 SUPERSEDED와 바꾼 이유를 남기세요.

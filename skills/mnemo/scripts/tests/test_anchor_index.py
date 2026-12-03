@@ -93,6 +93,26 @@ class AnchorIndexTests(unittest.TestCase):
             # 파생 색인이다 — 원본을 고치지 않는다.
             self.assertIn("직접 편집하지 마세요", text)
 
+    def test_each_file_lists_living_and_recent_decisions_first(self):
+        """편집 훅은 앞의 몇 건만 싣는다 — 대체된 옛 결정이 상위를 차지하면 지금 기대는 결정이 잘린다."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.project(temp)
+            self.entry(root, "architecture", "010-old.md", "`files:` hooks/busy.sh")
+            self.entry(root, "architecture", "020-gone.md", "`status: ❌ SUPERSEDED`\n`files:` hooks/busy.sh")
+            self.entry(root, "architecture", "030-live.md", "`status: ✅ CURRENT`\n`files:` hooks/busy.sh")
+            self.entry(root, "gotchas", "140-live.md", "`status: CURRENT`\n`files:` hooks/busy.sh")
+            self.index(root, "--out", "memory/.mnemo-anchor-index.md")
+            text = (root / "memory" / ".mnemo-anchor-index.md").read_text(encoding="utf-8")
+            section = text[text.index("## hooks/busy.sh"):]
+            order = [name for name in ("140-live", "030-live", "010-old", "020-gone") if name in section]
+            self.assertEqual(order, sorted(order, key=section.index))
+            positions = [section.index(name) for name in ("140-live", "030-live", "010-old", "020-gone")]
+            self.assertEqual(positions, sorted(positions), section)
+            # --file 조회도 같은 순서다.
+            out = self.index(root, "--file", "hooks/busy.sh")
+            positions = [out.index(name) for name in ("140-live", "030-live", "010-old", "020-gone")]
+            self.assertEqual(positions, sorted(positions), out)
+
     def test_derived_index_is_dot_prefixed_so_the_doctor_skips_it(self):
         """파생 색인이 기억 항목으로 오인되면 진단 수치가 오염된다(실제로 260→352로 튀었다)."""
         with tempfile.TemporaryDirectory() as temp:

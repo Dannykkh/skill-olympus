@@ -86,6 +86,18 @@ def build(root: Path) -> dict:
     return index
 
 
+def priority(entry: dict):
+    """한 파일 절 안의 순서. 편집 훅은 앞의 몇 건만 보여 주므로 여기서 중요도를 정한다.
+
+    살아 있는 결정(CURRENT) → 상태 표시가 없는 옛 항목 → 대체된 항목 순이고, 같은 묶음에서는
+    번호가 큰(나중에 생긴) 항목이 먼저다. 대체된 결정이 상위를 차지하면 지금 기대는 결정이 잘린다.
+    """
+    rank = {"CURRENT": 0, None: 1, "SUPERSEDED": 2}.get(entry["status"], 1)
+    match = re.match(r"(\d+)", entry["path"].stem)
+    number = int(match.group(1)) if match else 0
+    return (rank, -number, entry["path"].parent.name, entry["path"].name)
+
+
 def describe(entry: dict) -> str:
     mark = {"CURRENT": " ✅ CURRENT", "SUPERSEDED": " ❌ SUPERSEDED"}.get(entry["status"], "")
     return f"[[{entry['path'].stem}]] ({entry['path'].parent.name}){mark} — {entry['title']}"
@@ -107,7 +119,7 @@ def lookup(root: Path, index: dict, target: str) -> int:
             seen.add(entry["path"])
             unique.append(entry)
     print(f"{wanted} 에 기대는 결정 {len(unique)}건 — 뒤집는다면 그 항목에 SUPERSEDED·이유를 남기세요.")
-    for entry in unique:
+    for entry in sorted(unique, key=priority):
         print(f"  - {describe(entry)}")
     return len(unique)
 
@@ -126,7 +138,7 @@ def render(root: Path, index: dict) -> str:
     ]
     for anchor in sorted(index):
         lines.append(f"## {anchor}")
-        for entry in sorted(index[anchor], key=lambda e: e["path"].name):
+        for entry in sorted(index[anchor], key=priority):
             lines.append(f"- {describe(entry)}")
         lines.append("")
     return "\n".join(lines)

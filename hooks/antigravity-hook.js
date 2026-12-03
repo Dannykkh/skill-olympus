@@ -80,6 +80,7 @@ function safety(payload) {
 const ANCHOR_INDEX = "memory/.mnemo-anchor-index.md";
 const ANCHOR_PENDING = "memory/.mnemo-anchor-pending";
 const ANCHOR_SEEN = "memory/.mnemo-anchor-seen";
+const ANCHOR_LIMIT = 5; // 파일당 주입할 결정 수. 나머지는 개수와 전체 조회 명령으로 알린다
 
 function relativeToRoot(candidate, root) {
   const normalized = String(candidate || "").replace(/\\/g, "/").trim();
@@ -160,7 +161,12 @@ function anchor(payload) {
       const found = anchorSection(indexText, target);
       if (found.length === 0) continue;
       seen.push(target);
-      blocks.push(`${target}\n${found.join("\n")}`);
+      // 색인이 중요도 순이므로 앞의 5건만 싣고 나머지는 개수로 알린다(결정이 몰린 파일의 소음 방지, Claude 훅과 같은 규칙).
+      const shown = found.slice(0, ANCHOR_LIMIT);
+      if (found.length > ANCHOR_LIMIT) {
+        shown.push(`- … 외 ${found.length - ANCHOR_LIMIT}건 — 전체: python skills/mnemo/scripts/build_anchor_index.py --file ${target}`);
+      }
+      blocks.push(`${target}\n${shown.join("\n")}`);
     }
     if (blocks.length === 0) return empty;
     fs.writeFileSync(seenPath, `${seen.join("\n")}\n`, "utf8");

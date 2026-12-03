@@ -15,9 +15,11 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const HOOK = path.join(__dirname, "..", "..", "hooks", "antigravity-hook.js");
+const BUSY = Array.from({ length: 7 }, (_, i) => `- [[${String(70 - i).padStart(3, "0")}-busy${i}]] (architecture) ✅ CURRENT — 결정 ${i}`);
 const INDEX = ["# 앵커 역색인", "", "## hooks/save-turn.sh",
   "- [[054-x]] (architecture) ✅ CURRENT — 기록 경로 상대화",
   "- [[057-y]] (architecture) ✅ CURRENT — 훅 예산", "",
+  "## hooks/busy.sh", ...BUSY, "",
   "## hooks/other.sh", "- [[001-z]] (architecture) — 다른 것", ""].join("\n");
 
 function project() {
@@ -60,6 +62,16 @@ test("편집이 경로를 적고 다음 호출이 결정을 주입한다", () =>
   assert.doesNotMatch(message, /001-z/, "다른 파일의 결정이 섞였습니다");
   // 앞단이 남긴 목록은 소비되어야 한다 — 같은 것을 매 호출 다시 내밀지 않는다.
   assert.ok(!fs.existsSync(path.join(root, "memory", ".mnemo-anchor-pending")));
+});
+
+test("결정이 많은 파일은 앞의 5건만 싣고 나머지는 개수로 알린다", () => {
+  const root = project();
+  edit(root, "hooks/busy.sh");
+  const message = invoke(root).injectSteps[0].ephemeralMessage;
+  assert.strictEqual(message.split("\n").filter((line) => line.startsWith("- ")).length, 6);
+  assert.match(message, /066-busy4/);
+  assert.doesNotMatch(message, /065-busy5|064-busy6/, "6번째 이후 결정을 실었습니다");
+  assert.match(message, /외 2건 — 전체: python skills\/mnemo\/scripts\/build_anchor_index\.py --file hooks\/busy\.sh/);
 });
 
 test("같은 파일은 한 대화에서 한 번만 알린다", () => {
