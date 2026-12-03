@@ -566,7 +566,9 @@ Do not stop for plan approval by default. Write `<planning_dir>/integration-note
    - 덜어내지 않는 것: team-review Critical Findings 대응, 보안·개인정보·법적 요구, 트립와이어 `#### 계측 작업`. 문제(P)에 직접 묶이지 않아도 남긴다.
 2. **결정자 판정** — Context Map 이해관계자 표에서 채택을 결정하는 사람(돈을 내거나 승인하는 역할, 없으면 요청자 본인)의 자리에서 계획을 읽고 `채택` / `조건부 채택` / `반려`와 근거를 한 단락으로 적는다. 근거는 그 사람이 보는 것으로 한정한다 — 성공 기준이 충족되는가, 기한·비용이 맞는가, 남는 위험을 감수할 만한가. `조건부`·`반려` 사유가 계획 수정으로 풀리면 `plan.md`를 고치고 무엇을 고쳤는지 적는다. 사용자만 정할 수 있는 사유는 아래 정지 조건에 해당할 때만 묻고, 아니면 미결로 기록한 채 진행한다. 이 판정은 AI의 추정이며 실제 승인을 대신하지 않는다.
 3. **원문 판정** — `spec.md`에 `## 원문 대조`가 있으면 행마다 계획 기준으로 `반영`/`부분 반영`/`제외`/`미결` 중
-   하나를 그 표의 판정 칸에 적는다. 1번에서 덜어낸 항목에 대응하는 행은 `제외`로 두고 같은 항목이 `만들지 않을 것`에 있게 한다.
+   하나를 그 표의 판정 칸에 적는다. `제외`는 사용자가 정한 행에만 쓴다. 1번에서 덜어낸 항목에 대응하는 원문 행은
+   `미결`로 두고 권장안 `제외 — <이유>`·정할 사람 사용자를 적으며, `만들지 않을 것`의 그 항목에 `사용자 확인 대기 — SRC-<n>`을
+   붙인다(원문은 사용자가 요구사항으로 지정한 것이라 AI가 범위에서 뺄 수 없다). 이것만으로 멈추지 않고 Step 24에 올린다.
    `부분 반영`은 남은 부분을, `미결`은 권장안과 정할 사람을 적는다. 전달 방식·수신 대상·조회 권한처럼 사용 결과가
    갈리는 미결은 아래 정지 조건에 해당할 때만 묻고, 아니면 그 행을 맡을 섹션에 남긴 채 진행한다. 판정 기준은
    [acceptance-checklist-guide.md](references/acceptance-checklist-guide.md) `원문 대조`.
@@ -742,7 +744,7 @@ Verify all files were created successfully:
 - **에이전트 작업↔도구 대응** — `mcp-spec.md`가 있으면 가이드의 대응 검사를 다시 돌린다: 모든 에이전트 작업이 도구에 대응, 모든 도구의 구성 대상이 `api-spec.md` 엔드포인트나 `## Internal Commands`에 실재, `api-spec.md` Summary `MCP Tool` 열↔`## Tools` 1:1, Frontend Caller `mcp`인 엔드포인트마다 도구 존재, DB·파일 직접 접근 도구 없음, 도구 권한 ⊆ 구성 대상 권한, `annotations`·호출 한도·감사 기록·모델용 에러 문구. 빠진 것은 해당 문서에 보완하고 `integration-notes.md`에 기록. `NOT APPLICABLE: no MCP`면 사유가 적혀 있는지만 확인
 - **트립와이어** — `plan.md`의 `## 전략 선택` 아래 `### 트립와이어`가 [tripwire-guide.md](references/tripwire-guide.md)의 최소 구성(지표 2개 이상 중 `구현 중` 1개 이상, 계속 조건·중단 검토 조건 각 1개 이상)을 갖췄는지, `위험 가정:` 줄의 확인 섹션이 `sections/index.md`에서 의존성 없이 있는지, `구현 중` 지표의 계측 위치가 구현 하네스가 남기는 기록인지, 모든 지표에 계측 위치·판정 주기가 있는지, 같은 지표의 칸이 빈틈·겹침 없이 나뉘는지, 모든 수치에 `검증됨`/`가정 → 검증` 표시가 있는지, 조건 칸을 채운 지표마다 그 단계의 행동 행이 있고 수정 임계점 행에 범위 조정안이 있는지, AI 기능이 있으면 품질·비용·안전 지표가 각 1개 이상인지. `#### 계측 작업`의 W 항목이 해당 섹션 작업·AC로 옮겨졌는지. 빠진 것은 plan.md에 보완하고, 섹션에 AC를 더했으면 위 완료 기준 계약대로 `checklist.md`를 다시 만든 뒤 `integration-notes.md`에 기록
 - **역산 점검** — `integration-notes.md`에 `## 역산 점검`(덜어내기 결과와 결정자 판정)이 있는지, 덜어낸 항목이 `spec.md` `만들지 않을 것`에 이유·다시 볼 조건과 함께 있는지, 덜어낸 항목이 섹션 작업·AC로 되살아나지 않았는지. 되살아났으면 그 섹션에서 빼거나, 필요해진 근거가 있으면 `만들지 않을 것`에서 지우고 사유를 `integration-notes.md`에 기록. 섹션을 고쳤으면 위 완료 기준 계약대로 `checklist.md`를 다시 만든다
-- **원문 대조** — `research-decision.md` `## Requirement Sources`에 원문 경로가 있는데 `spec.md`에 `## 원문 대조` 표가 없으면 누락이므로 Step 4 방식으로 표를 만들고 Step 15 판정부터 다시 적용한다. 표가 있으면: 모든 행에 판정이 있는지, `반영`·`부분 반영` 행마다 근거에 그 `SRC`를 적은 AC가 1개 이상인지, 그 AC의 관찰 결과가 `받아야 할 결과`와 같은 대상·경로·시점인지(다른 결과로 대신하면 `부분 반영`으로 내리고 남은 부분을 적는다), `제외` 행이 `만들지 않을 것`에 있는지, `미결` 행이 맡은 섹션 Requirements에 표시됐거나 맡을 섹션이 없으면 `integration-notes.md`에 `미배정 원문`으로 기록됐는지, AC도 제외 결정도 없는 행(누락)이 `제외`로 적히지 않았는지, `checklist.md` `## 원문 추적`이 spec 표와 일치하는지. 고친 것은 `integration-notes.md`에 기록하고, 섹션 AC를 고쳤으면 위 완료 기준 계약대로 `checklist.md`를 다시 만든다. 동종 제품 흐름 조사를 했으면 `research.md` `### 설계 영향`이 비어 있지 않은지(영향이 없으면 `영향 없음 — 이유`)도 본다
+- **원문 대조** — `research-decision.md` `## Requirement Sources`에 원문 경로가 있는데 `spec.md`에 `## 원문 대조` 표가 없으면 누락이므로 Step 4 방식으로 표를 만들고 Step 15 판정부터 다시 적용한다. 표가 있으면: 모든 행에 판정이 있는지, `반영`·`부분 반영` 행마다 근거에 그 `SRC`를 적은 AC가 1개 이상인지, 그 AC의 관찰 결과가 `받아야 할 결과`와 같은 대상·경로·시점인지(다른 결과로 대신하면 `부분 반영`으로 내리고 남은 부분을 적는다), 구현 계획은 있는데 결과를 관찰하는 AC가 없는 부분(`검증 누락`)이 있으면 지금은 설계 중이므로 그 섹션에 AC를 더해 메우는지, `제외` 행에 사용자 결정의 시각·출처가 있고 `만들지 않을 것`에 같은 항목이 있는지(AI 덜어내기만 근거면 `미결`로 내린다), `미결` 행이 맡은 섹션 Requirements에 표시됐거나 맡을 섹션이 없으면 `integration-notes.md`에 `미배정 원문`으로 기록됐는지, AC도 제외 결정도 없는 행(누락)이 `제외`로 적히지 않았는지, `checklist.md` `## 원문 추적`이 spec 표와 일치하는지. 고친 것은 `integration-notes.md`에 기록하고, 섹션 AC를 고쳤으면 위 완료 기준 계약대로 `checklist.md`를 다시 만든다. 동종 제품 흐름 조사를 했으면 `research.md` `### 설계 영향`이 비어 있지 않은지(영향이 없으면 `영향 없음 — 이유`)도 본다
 - **모듈 경계와 하네스** — `sections/index.md`에 `## Harness`가 있고(또는 `NOT APPLICABLE: single composition point`), 모든 기능 섹션이 `Module Contract`의 Provides/Consumes/Owns/Composition Point를 채웠는지. Owns가 겹치는 섹션 쌍이 있으면 병렬 구현 충돌 신호이므로 공유 기반으로 올리고 기록. 레이어 분할을 썼으면 `Shared Foundation Rationale`에 사유가 있는지
 - **신뢰성 계약** — 적용한 기능의 업무 규칙·원자성/복구 경계가 DB/API·섹션 계약과 AC·QA로 이어지는지 확인합니다. 미정인 완료 조건·관측 방법은 기존 `integration-notes.md`에 남기고, 적용하지 않은 분산 처리·메시지 요구를 검증 항목으로 되살리지 않습니다.
 - `api-spec.md` (API가 있는 프로젝트)
@@ -772,7 +774,7 @@ Generated: research-decision/unknowns/research/interview/spec/domain-dictionary/
            + team-reviews/ + reviews/ + flow-diagrams/ + sections/
 
 Acceptance checklist: checklist.md — M개 AC / 미배정 문제 {없음 | P3, …} / 검증 미정 {0 | AC-02-2, …}
-Source requirements: {반영 a / 부분 반영 b / 제외 c / 미결 d — 반영 아닌 ID: SRC-01, … / 미배정 원문 {없음 | SRC-04, …} | NOT APPLICABLE: 지정된 원문 없음}
+Source requirements: {반영 a / 부분 반영 b / 제외 c / 미결 d — 반영 아닌 ID: SRC-01, … / 미배정 원문 {없음 | SRC-04, …} / 제외 확인 대기 {없음 | SRC-05, …} | NOT APPLICABLE: 지정된 원문 없음}
 
 Implementation options:
   A. /agent-team <planning_dir> → 섹션 기반 병렬 구현 (권장)

@@ -44,6 +44,13 @@ test("the acceptance guide owns the source-requirement table, its four verdicts,
   assert.match(rules, /\*\*누락은 제외가 아니다\.\*\*/);
   assert.match(rules, /`미배정 원문`/);
   assert.match(rules, /\*\*사후 작성은 계약 변경이 아니다\.\*\*/);
+  // 근무수첩 적용(2026-12-03)에서 드러난 두 빈틈: AI가 뺀 원문 행이 정당한 제외로 통과했고,
+  // 코드에는 있지만 AC가 없는 남은 부분을 부를 이름이 없었다.
+  assert.match(rules, /만들지 않기로 \*\*사용자가\*\* 정했다/);
+  assert.match(rules, /\*\*AI가 뺀 원문 행도 제외가 아니다\.\*\*/);
+  assert.match(rules, /`사용자 확인 대기 — SRC-<n>`/);
+  assert.match(rules, /남은 부분의 사유 `검증 누락`은/);
+  assert.match(rules, /AC가 하나도 없는 행은 구현이 있어도 `반영`·`부분 반영`이 아니라 `미결`/);
   // AC가 원문 행을 가리켜야 checklist.md의 원문 추적을 기계적으로 만든다.
   assert.match(between(guide, "## 항목 작성 규칙", "## checklist.md 형식"), /원문 행 ID\(`SRC-<n>`\)도 근거에 적는다/);
   assert.match(between(guide, "## checklist.md 형식", "## 원문 대조 (요구사항"), /## 원문 추적/);
@@ -59,6 +66,10 @@ test("zephermine carries the source table from intake through Step 15, sections,
   const checkpoint = section(skill, "### 15.");
   assert.match(checkpoint, /3\. \*\*원문 판정\*\*/);
   assert.match(checkpoint, /그 행을 맡을 섹션에 남긴 채 진행한다/);
+  assert.match(checkpoint, /`제외`는 사용자가 정한 행에만 쓴다/);
+  assert.match(section(skill, "### 23."), /AI 덜어내기만 근거면 `미결`로 내린다/);
+  assert.match(section(skill, "### 23."), /`검증 누락`\)이 있으면 지금은 설계 중이므로 그 섹션에 AC를 더해/);
+  assert.match(section(skill, "### 24."), /제외 확인 대기 \{없음/);
   assert.match(section(skill, "### 20."), /`미결` 행은 Requirements 머리에/);
   assert.match(section(skill, "### 22A."), /`## 원문 추적`을 만들고/);
   assert.match(section(skill, "### 23."), /\*\*원문 대조\*\* — `research-decision\.md` `## Requirement Sources`에 원문 경로가 있는데/);
@@ -97,7 +108,7 @@ test("build harness reports list non-reflected source rows next to the proved co
 test("the benchmark guide owns resource composition: candidate review, mapping table, paired-capture verdicts", () => {
   const guide = read("design-plan", "references", "site-benchmark-guide.md");
   const compose = between(guide, "## 8. 보유 리소스 조합");
-  assert.match(compose, /캠핑 코스 탐색 메뉴가\s*추천되면 `탈락`입니다/);
+  assert.match(compose, /여행 코스 탐색 메뉴가\s*추천되면 `탈락`입니다/);
   assert.match(compose, /도구의 이름·태그·요약만으로 판정하지 않습니다/);
   assert.match(compose, /\*\*끝내 없으면 `신규 설계`로 표시합니다\.\*\*/);
   assert.match(compose, /`신규 설계 — 재검색 NOT RUN`/);

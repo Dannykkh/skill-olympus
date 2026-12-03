@@ -147,7 +147,7 @@ Before Step 5, write `<planning_dir>/research-decision.md`:
 # Research Decision
 
 ## Requirement Sources
-- {사용자가 요구사항 기준으로 지정한 원문 경로와 범위(예: reference/요구사항.pptx 3장) | 없음}
+- {사용자가 요구사항 기준으로 지정한 원문 경로와 범위(예: docs/요구사항.pdf 1~12쪽) | 없음}
 
 ## Selected
 - Codebase: yes/no — {evidence}
