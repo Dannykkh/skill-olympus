@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.20.1] - 2026-12-04
+
+### Bug fixes
+
+- **zephermine**: Fixed gaps that the second blind run found in the source-tracing rules. (5cf6dee)
+  - Rows the AI dropped count only as exclusions awaiting confirmation, not also as unassigned source rows.
+  - A row left with only a verification gap (`검증 누락`) is `미결`, and its recommendation is the AC to add.
+  - Step 23 confirms verdicts; Step 22A only copies them into `## 원문 추적`.
+  - An AC that Step 23 adds during design comes with the Test Scenarios entry that checks it.
+  - Step 23 checks that every `SRC` row reached its section's Requirements. When the table was missing, it re-runs Step 15 3, Step 20 6 and Step 22A 4 in that order.
+  - A source sentence with two expected results becomes two rows.
+  - A table written after implementation also covers the section Requirements and the out-of-scope markers.
+  - A newly added AC enters the ledger as a `missing` row, and "검증 미정" is the single spelling for an unknown check.
+- **aphrodite**: Fixed gaps in resource composition (`site-benchmark-guide.md` section 8). (5cf6dee)
+  - A screen whose candidates are all rejected or could not be opened is searched again, and the candidate table lives in the brief for product-derived work.
+  - Verdicts follow a fixed order. A row with no adopted source is new design. A wrong reuse type or an unlicensed asset is a mismatch even without a capture pair. A row with no capture pair is `NOT RUN`, and only then is the pair compared.
+  - Code or asset reuse needs a recorded rights check, both to be used and to count as `반영`. A component that mixes copied assets with newly written code is split into two rows, and assets left out for rights reasons go to `Avoid`.
+  - Composition results list post-hoc reasons separately and count reuse types over result rows only.
+  - A screen with an unresolved mismatch is reported as a remaining issue rather than complete, together with skipped searches and `NOT RUN` rows.
+
+### Documentation
+
+- Updated the English, Korean, Japanese and Simplified Chinese READMEs. (0926bc5)
+
+### Verification
+
+- The second blind run used two new cases: a clinic booking app and a cafe ordering app. The expected verdicts were written before the workers' results arrived. Each worker read only the revised documents.
+  - Zephermine matched all nine expected verdicts, including both AI-dropped rows as `미결`, the user-decided row as `제외`, the SMS-to-banner substitution as `부분 반영`, and an AC added during design.
+  - Aphrodite matched every planted defect: the unopened candidate, the skipped search, the post-hoc variation, the unlicensed logo and a composition result of one row.
+  - The gaps the workers reported are the fixes above. The documents were not run again after these fixes.
+- The full repository Node suite passed all 423 tests, including new assertions for each fix. `install.bat --all` finished with exit code 0 and passed 12 of 12 install checks. The changed Zephermine and Aphrodite files match in the Claude, Codex and Antigravity skill homes.
+- Release assets are `zephermine.zip` and `design-plan.zip`.
+
 ## [7.20.0] - 2026-12-03
 
 ### Features
