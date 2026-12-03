@@ -51,6 +51,12 @@ test("the acceptance guide owns the source-requirement table, its four verdicts,
   assert.match(rules, /`사용자 확인 대기 — SRC-<n>`/);
   assert.match(rules, /남은 부분의 사유 `검증 누락`은/);
   assert.match(rules, /AC가 하나도 없는 행은 구현이 있어도 `반영`·`부분 반영`이 아니라 `미결`/);
+  // 블라인드 재실행(2026-12-04, 의원 예약 사례)이 짚은 빈틈.
+  assert.match(rules, /Step 23이 AC와 대조해 확정한다\. Step 22A는 표의 판정을 `## 원문 추적`으로 옮기기만 한다/);
+  assert.match(rules, /`검증 누락`만 남은 행의 권장안은 더할 AC 문장이다/);
+  assert.match(rules, /`미배정 원문`이 아니라 `제외 확인 대기`로만 센다/);
+  assert.match(rules, /결과마다 행을 나눈다/);
+  assert.match(rules, /AC와, 그 AC를 확인할 Test Scenarios 항목을 함께 더해 메운다/);
   // AC가 원문 행을 가리켜야 checklist.md의 원문 추적을 기계적으로 만든다.
   assert.match(between(guide, "## 항목 작성 규칙", "## checklist.md 형식"), /원문 행 ID\(`SRC-<n>`\)도 근거에 적는다/);
   assert.match(between(guide, "## checklist.md 형식", "## 원문 대조 (요구사항"), /## 원문 추적/);
@@ -68,7 +74,9 @@ test("zephermine carries the source table from intake through Step 15, sections,
   assert.match(checkpoint, /그 행을 맡을 섹션에 남긴 채 진행한다/);
   assert.match(checkpoint, /`제외`는 사용자가 정한 행에만 쓴다/);
   assert.match(section(skill, "### 23."), /AI 덜어내기만 근거면 `미결`로 내린다/);
-  assert.match(section(skill, "### 23."), /`검증 누락`\)이 있으면 지금은 설계 중이므로 그 섹션에 AC를 더해/);
+  assert.match(section(skill, "### 23."), /섹션이 맡은 모든 `SRC` 행이 그 섹션 Requirements에/);
+  assert.match(section(skill, "### 23."), /Step 15 3번 원문 판정 → Step 20 6번 섹션 이관·AC 근거 → Step 22A 4번 원문 추적 순으로/);
+  assert.match(section(skill, "### 23."), /`검증 누락`\)이 있으면 지금은 설계 중이므로 그 섹션에 AC와 그 AC를 확인할 Test Scenarios 항목을 함께 더해/);
   assert.match(section(skill, "### 24."), /제외 확인 대기 \{없음/);
   assert.match(section(skill, "### 20."), /`미결` 행은 Requirements 머리에/);
   assert.match(section(skill, "### 22A."), /`## 원문 추적`을 만들고/);
@@ -118,7 +126,14 @@ test("the benchmark guide owns resource composition: candidate review, mapping t
   // 라이브러리 캡처의 브랜드·코드도 권리 확인 없이 재사용하지 않는다.
   assert.match(compose, /Gate D와 4절의 자동 Avoid는 그대로입니다/);
   assert.match(compose, /\| `NOT RUN` \| 캡처 쌍을 만들 수 없음/);
-  assert.match(compose, /\*\*리소스 조합 실적\*\*은 `반영`과 `의도한 변형` 행만 셉니다/);
+  assert.match(compose, /\*\*리소스 조합 실적\*\*은 `반영`과 `의도한 변형` 행만 세고, 그중 `사후 기록` 행 수를 따로 적습니다/);
+  // 블라인드 재실행(2026-12-04, 카페 주문 사례)이 짚은 빈틈.
+  assert.match(compose, /판정은 이 순서로 정합니다\. ① 채택한 원본이 없으면/);
+  assert.match(compose, /캡처 쌍 없이도 `불일치`/);
+  assert.match(compose, /\*\*한 부품 안에서 방식이 섞이면 행을 나눕니다\.\*\*/);
+  assert.match(compose, /사용 권리 확인 기록이 있음/);
+  assert.match(compose, /모두 `탈락`·`미확인`이면/);
+  assert.match(compose, /`불일치`가 남은 화면은 리소스 조합을 마쳤다고 보고하지 않고 잔여 이슈로 올립니다/);
   for (const reuse of ["`시각 패턴 참고`", "`코드·자산 재사용`", "`신규 설계`"]) {
     assert.ok(compose.includes(reuse), `8절 is missing ${reuse}`);
   }
