@@ -339,6 +339,10 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## v7.20.1 — 补上第二次盲测发现的漏洞
+
+用从未见过的案例（诊所预约应用、咖啡店点单应用）重新做了盲测，并反映了结果。两个技能都找出了全部预埋缺陷，作业者指出的漏洞已修正。Zephermine 对只缺验收条件的行，会把应补充的验收条件写成建议方案；设计阶段新增的验收条件会附带测试场景；包含两个结果的句子拆成两行。Aphrodite 按固定顺序做原件对照判定，代码或资产复用要求有使用权确认记录，仍有未解决不一致的页面作为遗留问题报告，而不算完成。[发行说明](CHANGELOG.md#7201---2026-12-04)
+
 ## v7.20.0 — 减少每次会话都要读取的指令
 
 安装程序写入 `CLAUDE.md`、`AGENTS.md`、`GEMINI.md` 的 Mnemo 规则块现在只保留何时回忆、记录和交接。具体步骤移到了随每个适配器一起安装的 Mnemo 参考文档 `references/memory-rules.md`，每个规则块缩小约四分之一（Claude 21.4 → 16.1KB，Codex 19.7 → 14.4KB，Antigravity 22.8 → 17.4KB）。编辑文件后列出该文件所依赖决定的钩子，不再输出最多 20 行，而是按有效决定、最新决定的顺序显示 5 条，并附上其余条数。根目录 `AGENTS.md` 中的技能编写参考资料移到了 `docs/skill-authoring.md`，发布用 zip 不再放在 `skills/` 里。Zephermine 对于 AI 从指定原文中排除的需求，在用户确认排除之前一律记为「未决」；对于已实现但没有验收条件来确认的部分，标为「验证缺失」。移动后的规则由未读取本仓库记忆的 Codex 交叉检查。[发行说明](CHANGELOG.md#7200---2026-12-03)
