@@ -16,6 +16,8 @@ function improvementFiles(sourceDir) {
     [path.join(common, "references/session-learning.md"), "references/session-learning.md"],
     [path.join(common, "references/project-skill-evaluation.md"), "references/project-skill-evaluation.md"],
     [path.join(common, "references/recall.md"), "references/recall.md"],
+    // 전역 규칙 템플릿이 회상·기억·핸드오프 절차 본문을 이 문서로 넘긴다 — 세 CLI 모두에 있어야 한다.
+    [path.join(common, "references/memory-rules.md"), "references/memory-rules.md"],
     [path.join(common, "scripts/recall.py"), "scripts/recall.py"],
     [path.join(common, "scripts/mnemo_index.py"), "scripts/mnemo_index.py"],
     [path.join(common, "scripts/mnemo_markdown.py"), "scripts/mnemo_markdown.py"],

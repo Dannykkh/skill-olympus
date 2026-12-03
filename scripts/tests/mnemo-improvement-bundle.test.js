@@ -88,7 +88,7 @@ for (const name of ['mnemo', 'codex-mnemo', 'antigravity-mnemo', 'grok-mnemo']) 
     const dest = destinations[name];
     for (const relative of ['references/self-improvement.md', 'references/project-skill-improvement.md',
       'references/project-storage.md', 'references/session-learning.md',
-      'references/project-skill-evaluation.md', 'references/recall.md',
+      'references/project-skill-evaluation.md', 'references/recall.md', 'references/memory-rules.md',
       'scripts/recall.py', 'scripts/mnemo_markdown.py', 'scripts/mnemo_project_root.py',
       'scripts/mnemo_doctor.py', 'scripts/check_memory_anchors.py', 'scripts/harvest_lineage.py',
       'scripts/reclassify_observations.py', 'docs/memory-hygiene.md',
