@@ -692,7 +692,7 @@ See [section-splitting.md](references/section-splitting.md)
 3. `Overloaded`/timeout이 나면 실패한 섹션만 단일 writer 작업으로 재시도
 4. 각 섹션 파일은 **완전 자립형** (Background, Requirements, Dependencies, **Module Contract**, Reference Libraries, Implementation, Test Scenarios, Implementation Strategy, Quality Gate, Risk & Rollback, Acceptance Criteria, Files 포함)
 5. `Module Contract`는 Provides / Consumes / Owns / Composition Point를 채웁니다. Provides가 비면 모듈이 아니라 다른 섹션의 내부 작업이므로 합치고, Owns가 다른 섹션과 겹치면 공유 기반 섹션으로 올립니다
-6. `spec.md`에 `## 원문 대조`가 있으면 섹션이 맡은 `SRC` 행을 Requirements에 원문 위치·문장과 함께 옮기고, 그 행을 확인하는 AC의 근거에 `SRC` ID를 적습니다. `미결` 행은 Requirements 머리에 권장안과 함께 표시해 구현자가 착수 전에 봅니다
+6. `spec.md`에 `## 원문 대조`가 있으면 섹션이 맡은 `SRC` 행을 Requirements에 원문 위치·문장과 함께 옮기고, 그 행을 확인하는 AC의 근거에 `SRC` ID를 적습니다. `미결` 행은 Requirements 머리에 권장안과 함께 표시해 구현자가 착수 전에 봅니다(`부분 반영` 행의 남은 `미결`·`검증 누락`도 같습니다)
 
 Wait for each batch to complete before launching the next batch.
 

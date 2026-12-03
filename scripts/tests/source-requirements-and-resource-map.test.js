@@ -62,6 +62,20 @@ test("the acceptance guide owns the source-requirement table, its four verdicts,
   assert.match(between(guide, "## checklist.md 형식", "## 원문 대조 (요구사항"), /## 원문 추적/);
   // 실제 실패는 구현 완료 보고(11/11 proved)에서 났다. 완료 판정이 원문 행을 함께 보고해야 한다.
   assert.match(between(guide, "## checklist-status.md 형식", "## 작업자 반환 계약"), /\*\*원문 추적이 있으면 함께 보고한다\.\*\*/);
+  // 세 번째 블라인드 실행(2026-12-04, 세탁 수거 사례)이 짚은 빈틈.
+  // 부분 반영의 남은 미결도 섹션 머리에 오르고, 제외 확인 대기를 드러낼 곳이 정해져 있어야 한다.
+  assert.match(rules, /`부분 반영` 행의 남은 부분이 `미결`·`검증 누락`이면 그것도 같은 방식으로 적는다/);
+  assert.match(rules, /`integration-notes\.md`에는 적지 않는다/);
+  // 집계본 수정 금지와 사후 원문 대조 작성이 부딪히지 않게 예외를 파일 셋 표에 둔다.
+  const files = between(guide, "## 파일 셋", "## 항목 작성 규칙");
+  assert.match(files, /사후 원문 대조 작성은 예외 — 기준 문장·검증은 바꾸지 못함/);
+  assert.match(rules, /파일 셋 표에서 말한 예외가 이것이다/);
+  // 계약 변경은 시나리오와 원문 판정까지 함께 고치고, 판정은 checklist 재생성보다 먼저 바뀐다.
+  const change = between(guide, "## 계약 변경", "## checklist.md가 없는 경우");
+  assert.match(change, /새 AC면 그 AC를 확인할 Test Scenarios 항목도 함께 더하고/);
+  assert.match(change, /AC를 더할 때 `반영`\(남은 부분이 더 있으면 `부분 반영`\)으로 바꾸고/);
+  assert.match(change, /`proved` 여부는 장부가 따로 센다/);
+  assert.ok(change.indexOf("SRC` 행의 판정을 고친다") < change.indexOf("`checklist.md`를 다시 만든다"), "원문 판정은 checklist 재생성보다 먼저");
 });
 
 test("zephermine carries the source table from intake through Step 15, sections, 22A, 23 and the summary", () => {
@@ -79,6 +93,7 @@ test("zephermine carries the source table from intake through Step 15, sections,
   assert.match(section(skill, "### 23."), /`검증 누락`\)이 있으면 지금은 설계 중이므로 그 섹션에 AC와 그 AC를 확인할 Test Scenarios 항목을 함께 더해/);
   assert.match(section(skill, "### 24."), /제외 확인 대기 \{없음/);
   assert.match(section(skill, "### 20."), /`미결` 행은 Requirements 머리에/);
+  assert.match(section(skill, "### 20."), /`부분 반영` 행의 남은 `미결`·`검증 누락`도 같습니다/);
   assert.match(section(skill, "### 22A."), /`## 원문 추적`을 만들고/);
   assert.match(section(skill, "### 23."), /\*\*원문 대조\*\* — `research-decision\.md` `## Requirement Sources`에 원문 경로가 있는데/);
   assert.match(section(skill, "### 4."), /`## Requirement Sources`/);
@@ -142,6 +157,16 @@ test("the benchmark guide owns resource composition: candidate review, mapping t
     assert.ok(compose.includes(verdict), `8절 is missing ${verdict}`);
   }
   assert.match(compose, /캡처만 보고 새로 그린 컴포넌트를 `코드·자산 재사용`으로 보고하지 않습니다/);
+  // Experience Contract(2-3)는 Layout Blueprint(4-1)보다 먼저라, 근거는 1-2에서 쓰는 brief 기록이어야 한다.
+  assert.match(compose, /`Evidence`에 brief의 `## 원본 확인` 기록을 적습니다/);
+  assert.match(compose, /Layout Blueprint\(4-1\)보다 먼저 씁니다/);
+  assert.match(compose, /\| 채택 안 함 \|/);
+  // 사용자의 ui 레시피는 0-1에서 /recipe로 찾는다 — "찾지 않는다"의 유일한 예외.
+  assert.match(compose, /예외는 사용자의 `ui` 레시피 라이브러리입니다/);
+  // 세 번째 블라인드 실행(2026-12-04, 꽃 배달 사례)이 짚은 빈틈.
+  assert.match(compose, /권리 확인 없이 이미 들어간 자산은 `Avoid`와 함께 `Asset Provenance`에 Status `remove`로/);
+  assert.match(compose, /대조 뒤 방식을 고쳐 `반영`·`의도한 변형`이 된 행에도 `사후 기록`을 붙입니다/);
+  assert.match(compose, /복사한 파일 경로만으로는 원본과 화면이 이어졌다고 보지 않습니다/);
   // 6-1 대조는 원본과 구현 캡처 쌍이어야 하며 자체 시안 비교로 대신하지 않는다.
   assert.match(section(guide, "### Gate E"), /원본 캡처와 구현 캡처를 한 쌍으로/);
   // 리소스 조합에서 Adopt를 "해당 없음"으로 적지 않게 한다.
@@ -154,6 +179,8 @@ test("design-plan routes resource composition through 1-2, 4-1, 5-1, 5-3, 6-1 an
   assert.match(section(skill, "### 0-2."), /화면별 참고 원본\(캡처·요소·컴포넌트\)을 주고 조합 요청/);
   assert.match(section(skill, "### 0-2."), /사이트·앱 하나를 벤치마크로 지정/);
   assert.match(section(skill, "### 1-2."), /아프로디테가 후보를 찾지 않습니다/);
+  assert.match(section(skill, "### 1-2."), /`\/recipe`로 찾아 쓰기로 한 `ui` 레시피/);
+  assert.match(section(skill, "### 1-2."), /Experience Contract `Evidence`가 이 기록을 가리킵니다/);
   assert.doesNotMatch(skill, /재검색|리소스 후보/);
   assert.match(section(skill, "### 4-1."), /화면별 리소스 대응 표/);
   assert.match(section(skill, "### 5-1."), /리소스 대응 표가 있으면 맡은 화면의 행과 원본 캡처·코드 경로/);
@@ -164,4 +191,5 @@ test("design-plan routes resource composition through 1-2, 4-1, 5-1, 5-3, 6-1 an
   const evidence = between(skill, "## Completion Evidence", "## Options");
   assert.match(evidence, /`신규 설계` 화면은\s*리소스 조합 실적에 넣지 않음/);
   assert.match(evidence, /리소스 조합 실적은 `반영`·`의도한 변형` 행만/);
+  assert.match(evidence, /brief `## 원본 확인`\(채택하지 않은 원본과 이유 포함\)/);
 });

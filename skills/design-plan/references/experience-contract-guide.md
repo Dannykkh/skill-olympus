@@ -256,7 +256,8 @@ SUCCESS —
 ([site-benchmark-guide.md](site-benchmark-guide.md) 8절)이면 product-derived여도 채택·변형한 원본을 `Adopt`·`Adapt`에
 원본 경로·요소 ID와 함께 적고, `코드·자산 재사용` 행은 `Asset Provenance`에도 둡니다. 사용자 라이브러리에서
 가져온 코드·자산도 이 표에서는 외부 자산으로 보므로 `해당 없음 — 프로젝트 내부 자산만 사용`으로 적지 않습니다. 권리를 확인하지 못해
-가져오지 않기로 한 원본 요소(로고·사진·문구)는 `Avoid`에 적습니다.
+가져오지 않기로 한 원본 요소(로고·사진·문구)는 `Avoid`에 적습니다. 권리 확인 없이 이미 들어간 자산은 `Avoid`에 적고
+`Asset Provenance`에도 Status `remove`로 남깁니다.
 
 `Product Facts`에 표시할 사실이 없으면 행을 지우고 `해당 없음 — 사용자에게 제시할 사실 주장 없음`을
 기록합니다. `Asset Provenance`도 외부·생성 자산을 쓰지 않으면 `해당 없음 — 프로젝트 내부 자산만
