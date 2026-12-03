@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.20.3] - 2026-12-04
+
+### Bug fixes
+
+- **aphrodite**: Fixed the evidence order from v7.20.2 and the gaps the third blind run found in resource composition (`site-benchmark-guide.md` section 8). (7088572)
+  - The Experience Contract is drafted in 2-3, before the Layout Blueprint exists in 4-1. Phase 1-2 now records its check of each original in the brief under `## 원본 확인`, including originals it did not adopt, and `Evidence` points there.
+  - The user's `ui` recipes, which Aphrodite looks up through `/recipe` in 0-1, are named as the one exception to "Aphrodite does not search for candidates". A recipe chosen that way is checked like any original the user provides.
+  - An asset imported without a rights check goes to `Avoid` and to `Asset Provenance` with status `remove`. Its row is judged again after it is removed or a rights record arrives.
+  - A row that becomes a result only because its reuse type was corrected after comparison is marked `사후 기록`.
+  - "Where it is used" means the component or call site that actually uses the copied code or asset, not the path it was copied to.
+- **zephermine**: Fixed the gaps the third blind run found in source tracing (`acceptance-checklist-guide.md`). (7088572)
+  - The contract-change procedure adds the Test Scenarios entry along with a new AC. It also updates the source verdict and the section header marker before `checklist.md` is rebuilt. The verdict follows what the AC checks; the ledger tracks proof separately.
+  - The undecided or unverified remainder of a `부분 반영` row is shown in the section header, like an undecided row.
+  - Rows the AI dropped appear only in the spec table, the out-of-scope marker and the Step 24 line or completion report. They are not written to `integration-notes.md`.
+  - The file table names post-hoc source tracing as the one exception to the rule that sections change only through a contract change.
+
+### Documentation
+
+- Updated the English, Korean, Japanese and Simplified Chinese READMEs. (3276961)
+
+### Verification
+
+- These fixes come from the third blind run (laundry pickup and flower delivery cases, expected verdicts written first). That run matched every planted defect. The fixed documents were not blind-run again.
+- The full repository Node suite passed all 423 tests, including new assertions for each fix and for the contract-change order. `install.bat --all` finished with exit code 0 and passed 12 of 12 install checks. The changed Zephermine and Aphrodite files match in the Claude, Codex and Antigravity skill homes.
+- Release assets are `zephermine.zip` and `design-plan.zip`.
+
 ## [7.20.2] - 2026-12-04
 
 ### Bug fixes
