@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.20.2] - 2026-12-04
+
+### Bug fixes
+
+- **aphrodite**: Narrowed resource composition (`site-benchmark-guide.md` section 8) to what an Olympus install can run. (95c8068)
+  - Olympus ships no design candidate library and no candidate search tool. The candidate tool that section 8 assumed exists only in another project, so the candidate-review and re-search steps could never start on a plain install.
+  - Section 8 now applies when the user hands over per-screen originals: captures, library elements, components or `ui` recipes. Aphrodite opens each one and checks it against the screen's task. It does not adopt an original that does not fit or cannot be opened, tells the user, and marks screens without an original as new design without searching. Candidates from an external tool are checked the same way.
+  - The 0-2 routing table sends only a whole designated site or app to reference-driven, so library captures no longer match both paths.
+  - The mapping table, the paired source and implementation verdicts, the rights check and the composition counts are unchanged.
+
+### Documentation
+
+- Updated the English, Korean, Japanese and Simplified Chinese READMEs. (0ebfa46)
+
+### Verification
+
+- The third blind run (laundry pickup and flower delivery cases, expected verdicts written first) matched every planted defect in both documents. It ran against the v7.20.1 text and assumed that a tool had already sent candidates. That assumption is the gap this release removes; the narrowed section was not blind-run again.
+- The full repository Node suite passed all 423 tests, including assertions that the candidate-search wording is gone. `install.bat --all` finished with exit code 0 and passed 12 of 12 install checks. The changed Aphrodite files match in the Claude, Codex and Antigravity skill homes.
+- The release asset is `design-plan.zip`.
+
 ## [7.20.1] - 2026-12-04
 
 ### Bug fixes
