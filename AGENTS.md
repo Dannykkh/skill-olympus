@@ -74,6 +74,7 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, e
 |Security|OWASP Top 10 + API 직접 호출 검증|서버 인가·입력값·업무 상태 검증 및 거부 후 데이터 무변경 확인|
 |Type safety|Required|Add type hints (Python) / TypeScript|
 |DRY principle|No duplication|Extract reusable components|
+|Retrieval first|Local docs over training data|When this repo documents it, read the doc before relying on memory|
 
 ## API 직접 호출·서버 검증 (항상 적용)
 
@@ -160,87 +161,10 @@ A comprehensive collection of skills and agents for Claude Code and other AI cod
 
 ## Creating a New Skill
 
-### Directory Structure
-
-```
-skills/
-  {skill-name}/           # kebab-case directory name
-    SKILL.md              # Required: skill definition
-    scripts/              # Optional: deterministic helpers
-    references/           # Optional: details loaded only when needed
-    assets/               # Optional: files copied into generated output
-  {skill-name}.zip        # Release packaging only
-```
-
-### Naming Conventions
-
-- **Skill directory**: `kebab-case` (e.g., `vercel-deploy`, `log-monitor`)
-- **SKILL.md**: Always uppercase, always this exact filename
-- **Scripts**: `kebab-case.sh` (e.g., `deploy.sh`, `fetch-logs.sh`)
-- **Zip file**: Must match directory name exactly: `{skill-name}.zip`
-
-### SKILL.md Format
-
-```markdown
----
-name: {skill-name}
-description: {One sentence describing when to use this skill. Include trigger phrases like "Deploy my app", "Check logs", etc.}
----
-
-# {Skill Title}
-
-{Brief description of what the skill does.}
-
-## How It Works
-
-{Numbered list explaining the skill's workflow}
-
-## Usage
-
-```bash
-bash "<module_root>/scripts/{script}.sh" [args]
-```
-
-`module_root` is the directory containing the exact `SKILL.md` loaded for this run. Never hardcode
-`~/.claude`, `~/.codex`, or `~/.gemini` as the location of the skill's own resources.
-
-**Arguments:**
-- `arg1` - Description (defaults to X)
-
-**Examples:**
-{Show 2-3 common usage patterns}
-
-## Output
-
-{Show example output users will see}
-
-## Present Results to User
-
-{Template for how Claude should format results when presenting to users}
-
-## Troubleshooting
-
-{Common issues and solutions, especially network/permissions errors}
-```
-
-### Best Practices for Context Efficiency
-
-Skills are loaded on-demand — only the skill name and description are loaded at startup. The full `SKILL.md` loads into context only when the agent decides the skill is relevant. To minimize context usage:
-
-- **Keep SKILL.md concise** — put detailed reference material in separate files (progressive disclosure)
-- **Write short, routing-focused descriptions** — include trigger words and boundaries; put workflow details in the body
-- **Use progressive disclosure** — reference supporting files that get read only when needed
-- **Prefer scripts over inline code** — script execution doesn't consume context (only output does)
-- **File references work one level deep** — link directly from SKILL.md to supporting files
-
-### Script Requirements
-
-- Add a script only when repeated deterministic execution materially improves reliability.
-- For Bash helpers, use `#!/bin/bash`, `set -e`, stderr for status, stdout for machine-readable output,
-  and a cleanup trap when temporary files are created.
-- Resolve scripts, references, and assets from `module_root`; do not assume a runtime-specific install home.
-- When a helper is not portable across the supported operating systems, document the supported runtime and
-  provide a main-context fallback instead of claiming cross-CLI parity.
+Folder layout, naming, the `SKILL.md` template, context-efficiency practices, script requirements, release zip
+assets, end-user installation, the skills-vs-agents guidance and the hook reference are in
+[docs/skill-authoring.md](docs/skill-authoring.md). Read it when you add, modify, restructure, package or document
+the installation of a skill or hook. The gate below always applies.
 
 ### Cross-CLI Authoring and Sync Gate
 
@@ -277,127 +201,6 @@ Before calling a skill cross-CLI compatible:
 
 Running `install.bat` or `bash install.sh` without arguments synchronizes the canonical library for Claude,
 Codex, Antigravity, and Grok. Grok consumes the Claude compatibility surface; it has no separate skill copy.
-
-### Creating the Zip Package
-
-After creating or updating a skill:
-
-```bash
-cd skills
-zip -r {skill-name}.zip {skill-name}/
-```
-
-### End-User Installation
-
-For this repository, recommend the all-runtime installer:
-
-```bash
-# Windows
-install.bat
-
-# macOS/Linux/Git Bash
-bash install.sh
-```
-
-The managed global locations are:
-
-| Runtime | Skill location |
-|---------|----------------|
-| Claude Code | `~/.claude/skills/{skill-name}/SKILL.md` |
-| Codex CLI | `${CODEX_HOME:-~/.codex}/skills/{skill-name}/SKILL.md` |
-| Antigravity CLI | `~/.gemini/antigravity-cli/skills/{skill-name}/SKILL.md` |
-| Grok Build | Claude compatibility surface at `~/.claude/skills/` |
-
-Antigravity workspace-only skills use `.agents/skills/{skill-name}/SKILL.md`.
-
-For a standalone manual Claude installation:
-
-**Claude Code:**
-```bash
-cp -r skills/{skill-name} ~/.claude/skills/
-```
-
-**claude.ai:**
-Add the skill to project knowledge or paste SKILL.md contents into the conversation.
-
-If the skill requires network access, instruct users to add required domains at `claude.ai/settings/capabilities`.
-
----
-
-## Skills vs Agents: When to Use
-
-Based on [Vercel's agent evaluation research](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals):
-
-|Use Case|Recommended|Reason|
-|---|---|---|
-|Framework knowledge|AGENTS.md|Passive context = 100% pass rate|
-|Code generation rules|AGENTS.md|Always available, no decision point|
-|User-triggered workflows|Skills|기본 활성 진입점은 명시 호출; source-only는 자연어 요청으로 카탈로그 직접 로드|
-|Version migrations|Skills|One-time, explicit action|
-|Architecture changes|Skills|Requires user confirmation|
-
-### Key Insight
-
-> **Retrieval-led reasoning > Pre-training knowledge**
->
-> When documentation exists in this repo, READ IT before relying on training data.
-> Training data may be outdated; local docs are authoritative.
-
----
-
-## Hooks (Automatic Enforcement)
-
-훅은 특정 이벤트에서 자동 실행되어 규칙을 강제합니다.
-
-### Available Hooks
-
-|훅|타이밍|트리거|동작|
-|---|---|---|---|
-|check-new-file.sh|PreToolUse|새 파일 생성|유사 파일 경고|
-|protect-files.sh|PreToolUse|민감 파일 수정|.env, credentials 보호|
-|validate-api.sh|PostToolUse|API 파일 수정|구문/타입 검사|
-|save-conversation.sh|UserPromptSubmit|모든 입력|사용자 입력을 대화 파일에 저장|
-|save-response.sh|Stop|세션 종료|Assistant 응답을 대화 파일에 저장|
-|save-tool-use.sh|PostToolUse|도구 실행|도구 사용 로그 + gotchas/learned 관찰 저장|
-|reconcile-conversations.sh|SessionStart|세션 시작|Claude transcript + Codex rollout JSONL 기준으로 save-response/save-turn이 놓친 턴을 backfill (멱등)|
-|orchestrator-detector.js|UserPromptSubmit|workpm/pmworker 입력|PM/Worker 모드 감지|
-|loop-stop.sh|Stop|Chronos 루프 활성 시|세션 종료 가로채서 프롬프트 재투입 (자동 반복)|
-
-### 3-Layer Architecture
-
-```
-Layer 1: AGENTS.md (Passive Guidelines)
-  → 핵심 규칙이 항상 컨텍스트에 존재
-  → AI가 처음부터 좋은 코드 작성
-
-Layer 2: Hooks (Automatic Enforcement)
-  → 규칙 위반 자동 감지
-  → 즉시 피드백
-
-Layer 3: Skills (On-demand Analysis)
-  → 기본 활성 하네스는 slash/별칭으로 진입
-  → source-only 분석 모듈은 자연어 요청 시 카탈로그 원본 직접 로드
-```
-
-### Hook Configuration (settings.json)
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Write",
-        "hooks": ["bash hooks/check-new-file.sh"]
-      },
-      {
-        "matcher": "Edit|Write",
-        "hooks": ["bash hooks/protect-files.sh"]
-      }
-    ],
-    "PostToolUse": []
-  }
-}
-```
 
 <!-- CODEMAP_RULES_START -->
 
