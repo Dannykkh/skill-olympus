@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.20.0] - 2026-12-03
+
+### Features
+
+- **zephermine**: A requirement row from a user-designated source document is `제외` only when the user decided it, with the time and source recorded. Rows the AI dropped (Step 15 trimming, interview reconstruction, scope generalisation) stay `미결` with the recommendation `제외 — <reason>` and the user as owner. The matching out-of-scope item is marked `사용자 확인 대기`. Step 23 demotes an exclusion backed only by AI trimming, and Step 24 lists exclusions waiting for confirmation without stopping the run. (355f1b7)
+- **zephermine**: An implemented part that no acceptance criterion observes is named `검증 누락`. A row with no criterion at all is `미결` even when code exists. During design, Step 23 adds the criterion; after the ledger exists, it becomes a new-AC candidate under the contract-change approval. The guide and Aphrodite's section 8 examples now use a neutral library-loan domain. (355f1b7)
+
+### Bug fixes
+
+- **mnemo**: The edit hook that lists the decisions resting on a file now injects the five most relevant entries and one line with the remaining count and the `--file` command, instead of up to 21 lines. The anchor index orders each file's entries as CURRENT, then unlabelled, then SUPERSEDED, newest first, and the `--file` lookup uses the same order. The Claude/Grok PowerShell and Bash hooks and the Antigravity hook follow the same limit. (b1b9def)
+
+### Refactoring
+
+- **mnemo**: The rule blocks that the installer writes into `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` keep only when to recall, record and hand off, plus the guarantees the installer tests pin. The step-by-step recall order, memory entry format and handoff contents moved verbatim to `references/memory-rules.md`, which ships with every adapter. The templates shrink from 21.3, 19.6 and 22.7 KB to 16.0, 14.3 and 17.4 KB. (7f17bb9)
+
+### Documentation
+
+- The skill-authoring reference moved from the root `AGENTS.md` to `docs/skill-authoring.md`. The cross-CLI authoring gate stays in `AGENTS.md`, and the retrieval-first principle stays as one Core Rules row. Release zips are built outside the repository at release time instead of inside `skills/`. (5244eef)
+- Updated the English, Korean, Japanese and Simplified Chinese READMEs. (798a3f3)
+
+### Verification
+
+- The full repository Node suite passed all 423 tests and the Mnemo Python suite passed. New tests check the five-entry limit in the Bash, PowerShell and Antigravity hooks, the anchor index order, and the reference bundled with every adapter. They also cover the user-decision rule for exclusions and the `검증 누락` remainder.
+- A read-only Codex review (codex-cli 0.172.0) that had not read this repository's memory compared the rule blocks before and after the move. It found no lost rule text. It did find one narrowed trigger: the short handoff line required continuity to be at risk after a compaction, while the original hands off as soon as compaction is detected. That condition is restored, along with the record-when-it-settles timing, the recall order and the past-behaviour trigger.
+- `install.bat --all` finished with exit code 0 and passed 12 of 12 install checks. The installed `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md` contain the new templates (16.1, 14.4 and 17.4 KB). All three skill homes include `memory-rules.md`, and the installed hooks match the repository.
+- Not run: measuring how the smaller rule blocks change accuracy or cost.
+- Release assets are `zephermine.zip`, `design-plan.zip`, `mnemo.zip`, `codex-mnemo.zip` and `antigravity-mnemo.zip`.
+
 ## [7.19.0] - 2026-12-03
 
 ### Features
