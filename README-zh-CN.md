@@ -339,6 +339,10 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## v7.19.0 — 把需求原文和设计资源一路对照到实现
+
+Zephermine 和 Aphrodite 现在会拿用户实际提供的资料来对照结果。把 PPT、PDF 或现有策划书指定为需求基准后，Zephermine 会在 `research-decision.md` 中记录这一点，把每条需求作为 `SRC` 行（谁、何时、做什么、得到什么结果）写入 `spec.md` 的 `## 원문 대조` 表，并把每一行判定为已反映、部分反映、排除或未决。验证的是另一种结果的验收条件不算反映：打开应用才看到的提示，不能证明没打开应用的员工收到了消息。这些行会延续到章节需求、`checklist.md` 和最终检查；Poseidon、Daedalus 和 Clio 会在「M/N proved」旁边一并报告未完全反映的原文行。同类产品调研现在也覆盖内部应用的新业务流程，并把比较过的流程与它改变的设计决定连起来。让 Aphrodite 用自有设计资源组合页面时，它会把候选与页面任务对照，没有合适的就重新搜索，仍然没有就标为新设计；采用的元素会在对应表中固定到应用位置，实现后再把原始截图和实现截图配成一对来判定。两次盲测找出了全部预埋缺陷，并发现、补上了「指定了原文却没有对照表」会被漏掉的漏洞。[发行说明](CHANGELOG.md#7190---2026-12-03)
+
 ## v7.18.0 — `/iris`：单独设计、实现和检查 REST API 与 MCP 服务器
 
 新增 `/iris`，不必运行完整的 Zephermine 设计，就能单独处理 REST API 或 MCP 服务器。它会新写 `api-spec.md`、`mcp-spec.md`，或从现有代码反推出来，按规格实现并附带测试，然后对照规格与代码；服务器能启动时还会实际调用确认。规约直接读取 Zephermine 的 API 与 MCP 指南，不做复制。MCP 指南新增了何时选择 Code Mode 的标准。Code Mode 指 MCP 服务器只提供 `search` 和 `execute` 两个工具，由模型编写调用 API 的代码。由于按工具的开放开关、风险标注和调用上限都会消失，默认仍是按工具定义；选择 Code Mode 的规格必须写明防护手段，Argos 会检查这些内容。`/iris` 尚未进行盲测。[发行说明](CHANGELOG.md#7180---2026-11-24)
