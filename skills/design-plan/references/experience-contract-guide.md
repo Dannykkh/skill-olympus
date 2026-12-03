@@ -198,7 +198,7 @@ python <DESIGN_PLAN_SKILL_DIR>/scripts/validate_experience_contract.py \
 
 ## Adopt
 
-- {benchmark 모드에서 근거와 함께 채택할 원리}
+- {benchmark 모드 또는 보유 리소스 조합에서 근거와 함께 채택할 원리}
 
 ## Adapt
 
@@ -252,7 +252,10 @@ SUCCESS —
 `layout-block-anatomy.md` 공통 문법 #8).
 
 벤치마크가 없는 경우에도 `Benchmark Sources`, `Adopt`, `Adapt`, `Avoid` 제목은 남길 수 있지만
-`해당 없음 — product-derived`라고 명시합니다. 빈 제목으로 두지 않습니다.
+`해당 없음 — product-derived`라고 명시합니다. 빈 제목으로 두지 않습니다. 단, 보유 리소스 조합
+([site-benchmark-guide.md](site-benchmark-guide.md) 8절)이면 product-derived여도 채택·변형한 원본을 `Adopt`·`Adapt`에
+원본 경로·요소 ID와 함께 적고, `코드·자산 재사용` 행은 `Asset Provenance`에도 둡니다. 사용자 라이브러리에서
+가져온 코드·자산도 이 표에서는 외부 자산으로 보므로 `해당 없음 — 프로젝트 내부 자산만 사용`으로 적지 않습니다.
 
 `Product Facts`에 표시할 사실이 없으면 행을 지우고 `해당 없음 — 사용자에게 제시할 사실 주장 없음`을
 기록합니다. `Asset Provenance`도 외부·생성 자산을 쓰지 않으면 `해당 없음 — 프로젝트 내부 자산만

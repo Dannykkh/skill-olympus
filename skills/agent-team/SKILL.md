@@ -464,6 +464,7 @@ while (checklist-status.md에 proved가 아닌 행 존재):
 포세이돈: 실행 완료
 ═══════════════════════════════════════
 📋 완료 기준 (checklist-status.md): M/N proved (XX%) — 남은 ID: …
+📄 원문 추적 (checklist.md): {반영 a / 부분 반영 b / 제외 c / 미결 d — 반영 아닌 ID: SRC-… | 원문 추적 없음 — 원문 지정됨 | 해당 없음}
 📐 도면 매칭: K개 노드 중 J개 구현 (YY%)
 ⏱️ 총 Wave: W개 | 검증 루프: R회
 트립와이어: {Wave별 판정 — 계속/초기 신호/수정/중단 검토, 발동 지표·값 | NOT APPLICABLE}

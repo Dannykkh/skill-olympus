@@ -133,8 +133,11 @@ Run competitor analysis only when product shape matters:
 - new product, SaaS, marketplace, public website, onboarding, pricing, menu structure, dashboard IA, or user workflow design
 - user explicitly asks for market/product/competitor perspective
 - `unknowns.md` flags unknown knowns around UX taste, expected feature set, or category norms
+- 요구사항 원문이나 대화가 신규 제품의 메뉴·업무 흐름(출퇴근, 일지, 업무 배정, 알림·통지, 승인 등)을 정할 때. 사내·업무용 앱도 해당한다
 
 If competitors are unknown, auto-search from the spec. Do not ask for competitor names unless the category is ambiguous enough that the wrong category would change the plan.
+
+사내 앱에서 이 조사는 회사 고유 정책을 추측하려는 것이 아니라 같은 흐름을 다른 제품이 어떻게 나누는지(예: 대상자에게 통지가 도착하는 과정과 대상자가 작업함을 찾아가는 과정의 구분)를 확인하는 용도다. 그래서 "외부 제품은 우리 회사 정책을 입증하지 않는다"는 위 조건을 건너뛸 이유가 되지 않는다. 건너뛰려면 해당한 조건이 다른 근거(사용자 지정 사례, 기존 사내 시스템의 같은 흐름 등)로 이미 해소됐음을 적는다. 시간·접근 제약으로 공식 사용 가이드만 열람하면 그 방법을 그대로 적고, 실사용·로그인 확인을 했다고 쓰지 않는다.
 
 ### 4.7 Write `research-decision.md`
 
@@ -143,12 +146,15 @@ Before Step 5, write `<planning_dir>/research-decision.md`:
 ```markdown
 # Research Decision
 
+## Requirement Sources
+- {사용자가 요구사항 기준으로 지정한 원문 경로와 범위(예: reference/요구사항.pptx 3장) | 없음}
+
 ## Selected
 - Codebase: yes/no — {evidence}
 - Web: yes/no — {evidence}
 - GitHub: yes/no — {evidence}
 - Academic: yes/no — {evidence}
-- Competitors: yes/no — {evidence}
+- Competitors: yes/no — {해당한 4.6 조건 | 해당 없음} — {방법: 공식 가이드 열람 / 실사용 / 캡처 비교} — {evidence or 조건을 해소한 다른 근거}
 
 ## Assumptions
 - [inferred] {assumption}
@@ -412,6 +418,12 @@ Work item contract:
     - UX patterns we should adopt
     - UX anti-patterns we should avoid
 
+    ## Flow Comparison
+    For each user workflow the plan must decide ({flows_from_spec}, e.g. clock-in, assignment, notification):
+    | 흐름 | 제품 | 확인한 흐름 (단계·수신자·결과) | 방법 (공식 가이드 열람 / 실사용 / 캡처) | 출처 URL |
+    |------|------|-------------------------------|------------------------------------------|----------|
+    Record only what the source shows. Do not claim hands-on use when only documentation was read.
+
     Resource budget:
     - Max 5 competitors.
     - Capture pricing, features, navigation, and positioning.
@@ -475,9 +487,16 @@ Recommended structure:
 ## Competitor Analysis
 {content from research/competitors.md or "Skipped"}
 
+### 설계 영향
+| 확인한 흐름 (제품·출처) | 결정 | 반영 위치 |
+|------------------------|------|----------|
+| {Flow Comparison의 행} | 채택 / 변경 / 제외 — {이유} | {spec.md 절·SRC ID·plan.md 절} |
+
 ## Open Questions
 - {follow-up items from writer files}
 ```
+
+`### 설계 영향`은 조사 작업자가 아니라 Main/Lead가 Step 8 spec 합성 때 채우고 Step 12에서 결정이 바뀌면 고친다. 확인한 흐름마다 어떤 요구·설계 결정을 채택·변경·제외했는지와 그 위치를 잇는다. 영향이 없으면 `영향 없음 — 이유`로 적는다. 설계가 끝난 뒤(구현 시작 후) 한 비교는 날짜와 `사후 비교`를 붙여 별도 행으로 두고, 처음 설계 결정의 근거로 소급해 적지 않는다.
 
 ---
 

@@ -393,7 +393,7 @@ Phase 2가 `NOT APPLICABLE: unchanged flow`이면 도면 검증을 새로 만들
 4. PARTIAL MATCH인 경우 → 누락 노드를 남은 팀원에게 추가 구현 지시
 5. PARTIAL/MISMATCH가 추가 구현 2라운드 내 해결되지 않으면 → "미완"으로 명시 보고 (통과로 올리지 않음, 소진=미완)
 6. 재검증 → FULL MATCH 달성 시 최종 보고
-7. 최종 보고서에 **검증 결과 포함** (매칭률, 누락 항목, 완료 기준 M/N proved와 남은 AC ID, 트립와이어 판정 결과). `checklist-status.md`에 proved가 아닌 행이 남으면 완료로 보고하지 않음
+7. 최종 보고서에 **검증 결과 포함** (매칭률, 누락 항목, 완료 기준 M/N proved와 남은 AC ID, `checklist.md`에 `## 원문 추적`이 있으면 반영 아닌 원문 행(없는데 원문이 지정됐으면 `원문 추적 없음 — 원문 지정됨`), 트립와이어 판정 결과). `checklist-status.md`에 proved가 아닌 행이 남으면 완료로 보고하지 않음
 8. activity log에 최종 검증 결과 기록
 9. 실행 중 작업자를 현재 런타임의 shutdown/interrupt 절차로 종료. `TeamDelete`나 런타임 디렉터리 수동 삭제는 하지 않음
 

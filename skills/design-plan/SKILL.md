@@ -208,6 +208,8 @@ Product Design은 `DESIGN.md`, Experience Contract, Layout Blueprint를 소비�
 화면으로 정해 그 근거를 판정 줄에 적습니다. 맞는 `ui` 레시피를 쓰기로
 하면 `recipe: <id>@<version>`을 Experience Contract에 남기고, 견본은 기준일 뿐 `DESIGN.md` 토큰으로 다시
 구현합니다. 젭마인 산출물이 있으면 역할 ID와 거부 동작을 그대로 물려받고 새 역할명을 만들지 않습니다.
+spec에 `## 원문 대조`가 있으면 화면별 과업과 완료 조건은 그 `SRC` 행과 연결된 AC에서 받고, 판정이 `제외`인 행은
+화면에 되살리지 않으며 `미결` 행은 같은 이름으로 `Open Decisions`에 올립니다.
 `operation-scenarios.md`가 없으면 spec 역할 표의 `금지 행동`을 4-1-1 어휘로 옮기고, 거기서도 정해지지
 않는 칸과 역할 표 없이 보이는 관리 기능은 `Open Decisions`(structure)에 올립니다.
 
@@ -222,6 +224,7 @@ Product Design은 `DESIGN.md`, Experience Contract, Layout Blueprint를 소비�
 |---|---|
 | URL·스크린샷·영상·HTML 벤치마크 있음 | reference-driven |
 | 벤치마크 없음, 신규 디자인 | product-derived |
+| 보유 디자인 리소스에서 골라 조합 | product-derived + 리소스 조합([site-benchmark-guide.md](references/site-benchmark-guide.md) 8절) |
 | 승인된 디자인의 국소 변경 | delta |
 | Codex + Product Design `READY` | 위 경로로 설계 확정 후 Product Design adapter |
 | Stitch 프로젝트 | 위 경로로 설계 확정 후 Stitch adapter |
@@ -267,6 +270,11 @@ strategy·scope로 판정했으면 기기와 관계없이 브리프에 사람 �
 
 레퍼런스가 없으면 제품 세계의 실물·도구·유물·어휘에서 색, 구조, 카피, 미디어의 근거를 유도합니다.
 카테고리 클리셰를 제품 근거로 착각하지 않습니다.
+
+사용자가 보유 디자인 리소스에서 골라 조합해 달라고 하거나 리소스 도구가 화면별 후보를 넘겨주면
+[site-benchmark-guide.md](references/site-benchmark-guide.md) 8절로 핵심 화면마다 과업과 후보 원본을 대조합니다.
+후보가 비거나 과업과 무관하면 과업·화면 요소로 다시 찾고, 끝내 없으면 그 화면을 `신규 설계`로 표시해
+`## 리소스 후보` 표에 남깁니다. 후보 목록을 그대로 채택하지 않으며, 후보 0개인 화면도 표에서 지우지 않습니다.
 
 한국 사용자 대상 모바일 앱이면 같은 문제를 푸는 국내 앱 3~5개의 관례를
 [korean-mobile-app.md](references/korean-mobile-app.md) 6절로 판정해 브리프의 `시장 관례` 절에 남깁니다.
@@ -444,6 +452,8 @@ Phase 2-5에서 검증한 Layout Blueprint를 선택된 시각 방향과 대조�
 - 기능형 화면의 pane·표·필터·상태 위치
 - 기능형 화면은 공통 문법 #9의 주 작업 대상·상단 누적 높이·조작 배치 기록을 와이어프레임에서 이어받음
 - 사용 가능한 scaffold와 적용 범위
+- 보유 리소스 조합이면 화면별 리소스 대응 표(요구, 원본 경로·요소 ID, 범위, 채택할 배치·동작, 바꿀 점과 이유,
+  적용 위치, 재사용 방식 — [site-benchmark-guide.md](references/site-benchmark-guide.md) 8절)
 
 산출물: `docs/design-refs/YYYY-MM-DD-layout-{slug}.md`
 
@@ -528,10 +538,13 @@ Phase 5~6의 실제 렌더로 검증합니다. `## System Roles`가 있고 `NOT 
 2. 판정한 계층이 strategy·scope면 brief, 벤치마크 모드면 benchmark, structure면 sitemap, 재렌더면 critique
 3. 선택된 style recipe와 Interface Mode playbook의 해당 절
 4. 여러 화면 앱이면 [korean-mobile-app.md](references/korean-mobile-app.md) 2~5절
+5. 보유 리소스 조합이면 Layout Blueprint의 리소스 대응 표와 그 표가 가리키는 원본 캡처·코드 경로
 
 Experience Contract의 `Prompt Contract`를 구현 지시로 사용합니다. `예쁘게`, `모던하게` 같은
 소원으로 대체하지 않습니다. 여러 화면 앱을 작업자에게 나눠 맡기면 사람 카드, `Scenario Facts`,
 맡은 화면의 화면 유형 행을 함께 넘기고 "사실 표에 없는 날짜·숫자·상태를 지어내지 말 것"을 지시합니다.
+리소스 대응 표가 있으면 맡은 화면의 행과 원본 캡처·코드 경로를 함께 넘깁니다. `코드·자산 재사용` 행은 원본을
+가져와 쓰게 하고, `시각 패턴 참고` 행은 새로 작성하게 하되 어느 쪽이었는지 작업자가 돌려주게 합니다.
 
 ### 5-2. 구현 어댑터
 
@@ -553,7 +566,8 @@ Stitch는 디자인 정책을 다시 결정하지 않습니다. 루트 `DESIGN.m
 ### 5-3. 구현 로그
 
 페이지·작업당 하나의 `docs/design-refs/YYYY-MM-DD-impl-log-{slug}.md`에 실제 Prompt Contract,
-변경 범위, 보존 영역, 구현 중 계약 변경을 누적합니다.
+변경 범위, 보존 영역, 구현 중 계약 변경을 누적합니다. 리소스 대응 표가 있으면 행마다 실제로 쓴 방식과
+앱의 컴포넌트·호출 위치(`코드·자산 재사용`이면 원본 경로 → 사용처)를 적습니다.
 
 ### 5-4. Baseline-worthiness gate
 
@@ -589,8 +603,11 @@ Experience Contract 및 아래 게이트에 연결합니다. 브라우저 capabi
 
 ### 6-1. Benchmark conformance
 
-벤치마크 모드면 [site-benchmark-guide.md](references/site-benchmark-guide.md)의 Gate E~F를 실행합니다.
-픽셀 유사성이 아니라 Adopt·Adapt 결정, 데스크톱·모바일 변환, 제품 적용 근거를 대조합니다.
+벤치마크 모드이거나 리소스 대응 표가 있으면 [site-benchmark-guide.md](references/site-benchmark-guide.md)의
+Gate E~F를 실행합니다. 픽셀 유사성이 아니라 Adopt·Adapt 결정, 데스크톱·모바일 변환, 제품 적용 근거를 대조합니다.
+같은 과업·상태의 **원본 캡처와 구현 캡처를 한 쌍**으로 놓고 첫 화면의 정보 순서, 핵심 조작 위치, 화면 전환을
+봅니다. 리소스 대응 표의 행은 8절 어휘(`반영`/`의도한 변형`/`불일치`/`신규 설계`/`NOT RUN`)로 판정하고, `불일치`는 그
+화면의 미해결 항목으로 남깁니다. 자체 시안 간 비교와 6-4 품질 검증은 이 대조를 대신하지 않습니다.
 
 ### 6-2. 미학 비평
 
@@ -706,6 +723,10 @@ P0·P1은 완료 전에 고칩니다.
 - brief 첫 줄의 계층 판정과 Source Mode
 - strategy·scope 판정이면 `PRODUCT.md` 검증 결과와 남은 `Open Decisions`
 - 벤치마크가 있으면 캡처 근거와 Adopt·Adapt·Avoid
+- 보유 리소스 조합이면 화면별 후보 평가(후보 0개·재검색 결과 포함), 리소스 대응 표, 원본·구현 캡처 쌍과
+  행별 판정(`반영`/`의도한 변형`/`불일치`/`신규 설계`/`NOT RUN`). 리소스 조합 실적은 `반영`·`의도한 변형` 행만
+  세고, 재사용 방식은 판정 뒤 실제 방식으로 `시각 패턴 참고`와 `코드·자산 재사용`을 나눠 셈. `신규 설계` 화면은
+  리소스 조합 실적에 넣지 않음. 해당하지 않으면 `NOT APPLICABLE`
 - Experience Contract 검증 통과. strategy·scope 미결만 남았으면 통과가 아니라 `결정 대기`와 막는 결정 목록
 - 새 화면·구조 변경이면 시각 탐색 전에 만든 데스크톱·모바일 와이어프레임 파일, 덜어내기 기록(뺀 것과 남긴
   설명 문구의 이유), 다섯 기준의 판단 근거
