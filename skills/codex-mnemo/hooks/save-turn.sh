@@ -52,11 +52,13 @@ get_node_cmd() {
 
 run_hook_bridge() {
     local base_dir="$1"
+    local thread_session="$2"
     local bridge="$SCRIPT_DIR/codex-hook-bridge.js"
     local node_cmd=""
     local output=""
 
-    if [ ! -f "$bridge" ]; then
+    if [ -z "$thread_session" ] || [ ! -f "$bridge" ]; then
+        [ -n "$thread_session" ] || debug_log "hook-bridge-skip: no thread session"
         printf '%s' '{"warnings":0,"errors":0,"touchedFiles":[],"newFiles":[],"messages":[]}'
         return 0
     fi
@@ -68,7 +70,7 @@ run_hook_bridge() {
         return 0
     fi
 
-    if ! output="$(printf '%s' "$PAYLOAD" | "$node_cmd" "$bridge" "--base-dir=$base_dir" 2>&1)"; then
+    if ! output="$(printf '%s' "$PAYLOAD" | "$node_cmd" "$bridge" "--base-dir=$base_dir" "--session-file=$thread_session" 2>&1)"; then
         debug_log "hook-bridge-failed: $output"
         printf '%s' '{"warnings":0,"errors":0,"touchedFiles":[],"newFiles":[],"messages":[]}'
         return 0
@@ -79,6 +81,9 @@ run_hook_bridge() {
         return 0
     fi
 
+    if [[ "$output" == *'"hook-bridge-skip:'* ]]; then
+        debug_log "hook-bridge-skip: session or turn unavailable"
+    fi
     printf '%s' "$output"
 }
 
@@ -364,7 +369,7 @@ if [ -n "$THREAD_SESSION" ] && is_subagent_session "$THREAD_SESSION"; then
     debug_log "skip: subagent turn, thread=$THREAD_ID, turnId=$TURN_ID"
     BASE_DIR="$(resolve_mnemo_project_root "$PAYLOAD")"
     if [ -n "$BASE_DIR" ]; then
-        run_hook_bridge "$BASE_DIR" >/dev/null
+        run_hook_bridge "$BASE_DIR" "$THREAD_SESSION" >/dev/null
     fi
     exit 0
 fi
@@ -393,75 +398,7 @@ case "$STORE_STATUS" in
     *) log_mnemo_error 'conv-append' "완료 턴 저장 대기: $STORE_ERROR; pending=$STORE_PENDING"
        if [ "${MNEMO_STRICT:-}" = "1" ]; then exit 1; fi ;;
 esac
-HOOK_SUMMARY="$(run_hook_bridge "$BASE_DIR")"
-
-# ─────────────────────────────────────────────
-# Gotchas/Learned 관찰 기록 (memory/gotchas/ + memory/learned/)
-# 응답 텍스트에서 에러/성공 패턴을 감지하여 observations.jsonl에 기록
-# ─────────────────────────────────────────────
-if [ -n "$RESPONSE" ] && [ -n "$BASE_DIR" ]; then
-    OBS_EVENT_TYPE=""
-    OBS_TARGET_DIR=""
-
-    if echo "$RESPONSE" | grep -qE '^[[:space:]]*(([Ff]atal|[Ee]rror|ERR)[[:space:]]*:|Traceback \(most recent call last\)|[A-Za-z_.]*(Error|Exception)[[:space:]]*:|.{0,40}(command not found|No such file or directory|Permission denied)|ENOENT|ERR_[A-Z_]+|npm ERR!|error TS[0-9]+|error CS[0-9]+)' 2>/dev/null; then
-        OBS_TARGET_DIR="$BASE_DIR/memory/gotchas"
-        OBS_EVENT_TYPE="turn_error"
-    else
-        OBS_TARGET_DIR="$BASE_DIR/memory/learned"
-        OBS_EVENT_TYPE="turn_success"
-    fi
-
-    mkdir -p "$OBS_TARGET_DIR"
-    OBS_FILE="$OBS_TARGET_DIR/observations.jsonl"
-
-    SAFE_RESPONSE="$(echo "$RESPONSE" | head -c 3000 | sed -E 's/(api[_-]?key|token|secret|password|authorization)([\"'"'"' :=]+)[A-Za-z0-9_\\/\\.+=]{8,}/\1\2[REDACTED]/gi' 2>/dev/null || echo "$RESPONSE" | head -c 3000)"
-    SAFE_USER="$(echo "$USER_TEXT" | head -c 1000)"
-    OBS_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-    OBS_SESSION="${TURN_ID:-unknown}"
-
-    if command -v jq &>/dev/null; then
-        jq -n -c \
-            --arg ts "$OBS_TS" \
-            --arg ev "$OBS_EVENT_TYPE" \
-            --arg cli "codex" \
-            --arg inp "$SAFE_USER" \
-            --arg out "$SAFE_RESPONSE" \
-            --arg sess "$OBS_SESSION" \
-            '{timestamp:$ts, event:$ev, cli:$cli, input:$inp, output:$out, session:$sess}' \
-            >> "$OBS_FILE" 2>/dev/null
-    fi
-
-    # MNEMO_ROTATION_START
-    # 기준값이 없거나 잘못됐으면 상태 알림의 초기화 이후에 회전한다.
-    if [ -f "$OBS_FILE" ] && [ "$(wc -c < "$OBS_FILE")" -ge 10485760 ]; then
-        ROTATION_MARKER="$(dirname "$OBS_TARGET_DIR")/.mnemo-distill-offset"
-        ROTATION_TEXT=$(cat "$ROTATION_MARKER" 2>/dev/null || true)
-        if [[ "$ROTATION_TEXT" =~ ^(-?[0-9]+)[[:space:]]+(-?[0-9]+)[[:space:]]+([0-9]+)$ ]]; then
-            ROTATION_G=${BASH_REMATCH[1]}; ROTATION_L=${BASH_REMATCH[2]}; ROTATION_REF=${BASH_REMATCH[3]}
-            ROTATION_COUNT=$(awk 'END { print NR }' "$OBS_FILE")
-            if [ "$(basename "$OBS_TARGET_DIR")" = gotchas ]; then
-                ROTATION_G=$((ROTATION_G - ROTATION_COUNT))
-            else
-                ROTATION_L=$((ROTATION_L - ROTATION_COUNT))
-            fi
-            ROTATION_ARCHIVE="$OBS_TARGET_DIR/archive"
-            if mkdir -p "$ROTATION_ARCHIVE"; then
-                ROTATION_DEST=$(mktemp "$ROTATION_ARCHIVE/observations-$(date +%Y%m%d-%H%M%S)-XXXXXXXX") || ROTATION_DEST=""
-                if [ -n "$ROTATION_DEST" ]; then
-                   if mv "$OBS_FILE" "$ROTATION_DEST.jsonl"; then
-                        ROTATION_TEMP=$(mktemp "$ROTATION_MARKER.XXXXXXXX") || ROTATION_TEMP=""
-                        if [ -z "$ROTATION_TEMP" ] || ! { printf '%s %s %s\n' "$ROTATION_G" "$ROTATION_L" "$ROTATION_REF" > "$ROTATION_TEMP" && mv "$ROTATION_TEMP" "$ROTATION_MARKER"; }; then
-                           mv "$ROTATION_DEST.jsonl" "$OBS_FILE"
-                       fi
-                        [ -z "$ROTATION_TEMP" ] || rm -f "$ROTATION_TEMP"
-                   fi
-                    rm -f "$ROTATION_DEST"
-                fi
-            fi
-        fi
-    fi
-    # MNEMO_ROTATION_END
-fi
+run_hook_bridge "$BASE_DIR" "$THREAD_SESSION" >/dev/null
 
 CHRONOS_CONTINUE="$CODEX_ROOT/skills/auto-continue-loop/scripts/continue-loop.sh"
 if [ -x "$CHRONOS_CONTINUE" ]; then

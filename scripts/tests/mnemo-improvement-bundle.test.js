@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { bundleImprovement } = require('../../skills/mnemo/scripts/bundle-improvement');
+const { copyMnemoSupportFiles } = require('../skill-catalog');
 const { isolatedHomeEnv } = require('./isolated-home-env');
 
 const repo = path.resolve(__dirname, '../..');
@@ -17,6 +18,24 @@ function fixture(t) {
   });
   return root;
 }
+
+test('Devin source-only support contains just the shared recording dependencies', t => {
+  const dest = path.join(fixture(t), 'skills', 'devin-mnemo');
+  fs.mkdirSync(dest, { recursive: true });
+  copyMnemoSupportFiles(path.join(repo, 'skills/devin-mnemo'), dest);
+  const expected = {
+    'hooks/mnemo-project-root.js': 'hooks/mnemo-project-root.js',
+    'hooks/mnemo-record-store.js': 'hooks/mnemo-record-store.js',
+    'references/record-storage.md': 'skills/mnemo/references/record-storage.md',
+  };
+  const files = fs.readdirSync(dest, { recursive: true })
+    .filter(file => fs.statSync(path.join(dest, file)).isFile())
+    .map(file => file.split(path.sep).join('/'));
+  assert.deepEqual(files.sort(), Object.keys(expected).sort());
+  for (const [file, source] of Object.entries(expected)) {
+    assert.deepEqual(fs.readFileSync(path.join(dest, file)), fs.readFileSync(path.join(repo, source)));
+  }
+});
 
 test('Devin uses shared Claude Mnemo to upgrade and recall its installed producer output', async t => {
   const root = fixture(t);
@@ -86,6 +105,22 @@ for (const name of ['mnemo', 'codex-mnemo', 'antigravity-mnemo', 'grok-mnemo']) 
       { env, cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true });
     assert.equal(run.status, 0, run.stderr + run.stdout);
     const dest = destinations[name];
+    if (name === 'antigravity-mnemo' || name === 'grok-mnemo') {
+      const check = () => spawnSync(process.execPath, [path.join(repo, 'skills', name, 'install.js'), '--check'],
+        { env, cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true });
+      const original = check();
+      assert.equal(original.status, 0, original.stderr + original.stdout);
+      const validator = path.join(dest, 'scripts/validate_handoff.py');
+      const source = fs.readFileSync(validator);
+      fs.appendFileSync(validator, '\n# outdated copy\n');
+      const drift = check();
+      assert.equal(drift.status, 1, drift.stderr + drift.stdout);
+      assert.match(drift.stderr + drift.stdout, /stale module: scripts\/validate_handoff\.py/);
+      fs.writeFileSync(validator, source);
+    }
+    assert.deepEqual(fs.readFileSync(path.join(dest, 'scripts/component_review.py')),
+      fs.readFileSync(path.join(repo, 'skills/atlas/scripts/component_review.py')),
+      `${name}: standalone install must include the Atlas review module`);
     for (const relative of ['references/self-improvement.md', 'references/project-skill-improvement.md',
       'references/project-storage.md', 'references/session-learning.md',
       'references/project-skill-evaluation.md', 'references/recall.md', 'references/memory-rules.md',
@@ -187,7 +222,7 @@ for (const name of ['mnemo', 'codex-mnemo', 'antigravity-mnemo', 'grok-mnemo']) 
       'references/session-learning.md', 
       'references/project-skill-evaluation.md',
       'references/recall.md', 'scripts/recall.py', 'scripts/mnemo_markdown.py',
-      'scripts/mnemo_project_root.py', 'hooks/mnemo-project-root.js',
+      'scripts/mnemo_project_root.py', 'scripts/component_review.py', 'hooks/mnemo-project-root.js',
       'scripts/mnemo_doctor.py', 'docs/memory-hygiene.md',
     ];
     const before = required.map(f => fs.readFileSync(path.join(installed, f)));

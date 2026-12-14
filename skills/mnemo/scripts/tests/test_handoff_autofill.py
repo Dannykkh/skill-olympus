@@ -118,6 +118,44 @@ class HandoffAutofillTests(unittest.TestCase):
             self.assertNotIn("skills/old/thing.py", text)
             self.assertNotIn("skills/mnemo/SKILL.md", text)
 
+    def test_codex_turn_files_are_scoped_by_session_across_midnight_and_log_rotation(self):
+        session = "aaaaaaaa-1234-4567-8123-000000000001"
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.project(temp)
+            log = root / "memory/learned/observations.jsonl"
+            rotated = log.parent / "archive/observations-yesterday.jsonl"
+            rotated.parent.mkdir(parents=True)
+            record = {"cli": "codex", "timestamp": "2026-01-01T23:59:00",
+                      "session": session, "turn_id": "first", "files": ["src/a.ts"]}
+            rotated.write_text(json.dumps(record), encoding="utf-8")
+            log.write_text("\n".join(json.dumps(row) for row in [
+                dict(record, session="different", turn_id=session, files=["unrelated.ts"]),
+                dict(record, timestamp="2026-01-02T00:02:00", turn_id="second",
+                     files=["src/a.ts", "src/b.ts", "x/../../outside.ts", None]),
+                dict(record, files="unexpected"),
+            ]), encoding="utf-8")
+            text = self.scaffold(root, "two-days", "--origin", "continue", "--origin-source", session)
+            for name in ("src/a.ts", "src/b.ts"):
+                self.assertEqual(text.count(f"| {name} |"), 1)
+            self.assertNotIn("unrelated.ts", text)
+            self.assertNotIn("outside.ts", text)
+
+    def test_grok_and_antigravity_supply_files_without_git_candidates(self):
+        session = "aaaaaaaa-1234-4567-8123-000000000001"
+        for cli in ("grok", "antigravity"):
+            with self.subTest(cli=cli), tempfile.TemporaryDirectory() as temp:
+                root = self.project(temp)
+                log = root / "memory/learned/observations.jsonl"
+                log.parent.mkdir(parents=True, exist_ok=True)
+                row = {"cli": cli, "session": session, "timestamp": "2026-01-01T23:59:00",
+                       "files": ["src/a.ts", "../outside.ts", "src/a.ts"]}
+                log.write_text(json.dumps(row) + "\n" + json.dumps(dict(row, session="other",
+                    files=["src/b.ts"])), encoding="utf-8")
+                text = self.scaffold(root, cli, "--origin", "continue", "--origin-source", session)
+                self.assertEqual(1, text.count("| src/a.ts |"))
+                self.assertNotIn("src/b.ts", text)
+                self.assertNotIn("outside.ts", text)
+
     def test_observed_edits_use_local_calendar_day_across_source_time_zones(self):
         sys.path.insert(0, str(SCRIPTS))
         from create_handoff import observed_files

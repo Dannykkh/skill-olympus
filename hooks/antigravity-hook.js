@@ -23,6 +23,16 @@ function workspaceRoot(payload) {
 
 function toolPaths(payload) {
   const args = payload.toolCall?.args || payload.tool_call?.args || payload.toolInput || {};
+  const name = payload.toolCall?.name || payload.tool_call?.name || payload.toolName;
+  if (name === "edit_file" || name === "write_file") {
+    // edit_file의 Target은 교체 전 본문이다. 경로로 판정하거나 앵커에 남기지 않는다.
+    const file = args.Path ?? args.path ?? args.filePath;
+    if (typeof file !== "string" || !file) return [];
+    if (file.startsWith('"')) {
+      try { return [JSON.parse(file)]; } catch { /* 일반 경로는 원문을 쓴다. */ }
+    }
+    return [file];
+  }
   const values = [];
   function visit(value, key = "", depth = 0) {
     if (depth > 4 || value == null) return;
@@ -75,7 +85,7 @@ function safety(payload) {
 // 그래서 두 단이다. 앞단이 경로만 적고, 뒷단이 그걸 읽어 넘긴다.
 //
 // 앞단은 새 프로세스를 띄우지 않는다. 이미 편집 도구에만 걸려 도는 safety 훅에 얹는다
-// (matcher: write_to_file|replace_file_content|multi_replace_file_content).
+// (설치기의 PreToolUse matcher에 등록한 최신·구형 편집 도구).
 // 근거: memory/architecture/057-hook-budget-llm-never-process-rarely-constant-time-per-tool.md
 const ANCHOR_INDEX = "memory/.mnemo-anchor-index.md";
 const ANCHOR_PENDING = "memory/.mnemo-anchor-pending";
@@ -221,31 +231,23 @@ function lastModelOutput(transcriptPath) {
   return output;
 }
 
-function findStateFile(root) {
-  for (const relative of [".chronos/loop-state.md", ".claude/loop-state.md", ".codex/loop-state.md"]) {
-    const candidate = path.join(root, relative);
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
 function chronos(payload) {
-  const statePath = findStateFile(workspaceRoot(payload));
-  if (!statePath) return { decision: "allow" };
+  const statePath = path.join(workspaceRoot(payload), ".chronos/loop-state.md");
+  if (!fs.existsSync(statePath)) return { decision: "allow" };
   const parsed = parseFrontmatter(fs.readFileSync(statePath, "utf8"));
   if (!parsed || !parsed.prompt) {
     fs.rmSync(statePath, { force: true });
     return { decision: "allow", reason: "Chronos state was invalid and has been disabled." };
   }
   const values = parsed.values;
+  if (values.session_id && values.session_id !== payload.conversationId) {
+    return { decision: "allow" };
+  }
   const iteration = Number(values.iteration);
   const maximum = Number(values.max_iterations);
   if (!Number.isInteger(iteration) || !Number.isInteger(maximum)) {
     fs.rmSync(statePath, { force: true });
     return { decision: "allow", reason: "Chronos state counters were invalid and the loop was disabled." };
-  }
-  if (values.session_id && payload.conversationId && values.session_id !== payload.conversationId) {
-    return { decision: "allow" };
   }
   if (values.started_at) {
     const started = Date.parse(values.started_at);
@@ -256,10 +258,6 @@ function chronos(payload) {
   }
   const output = lastModelOutput(payload.transcriptPath);
   const promise = values.completion_promise;
-  const promiseMatch = output.match(/<promise>([\s\S]*?)<\/promise>/i);
-  const promiseSatisfied = promise && promise !== "null" && promiseMatch && (
-    promiseMatch[1].trim().includes(promise) || promise.includes(promiseMatch[1].trim())
-  );
   // A parked report is terminal but incomplete, even if its body discusses completion.
   // Only the first nonblank line can be a terminal report heading.
   const firstReportLine = output.split(/\r?\n/).find((line) => line.trim()) || "";
@@ -267,7 +265,11 @@ function chronos(payload) {
     fs.rmSync(statePath, { force: true });
     return { decision: "allow", reason: "Chronos Blocked: unresolved requirements are parked; loop stopped incomplete (not success). See the Owner Decision Brief." };
   }
-  if (/Chronos Complete/i.test(output) || promiseSatisfied) {
+  const complete = promise && promise !== "null"
+    ? output.trimEnd().replace(/(?:^|\n)\s*#tags:[^\r\n]*$/, "").trimEnd()
+      .split(/\r?\n/).at(-1).trim().match(/^<promise>(.*)<\/promise>$/)?.[1].trim() === promise
+    : /^[ \t#=*═_-]*Chronos[ \t]+Complete[ \t\r#=*═_-]*$/i.test(firstReportLine);
+  if (complete) {
     fs.rmSync(statePath, { force: true });
     return { decision: "allow" };
   }
@@ -280,8 +282,8 @@ function chronos(payload) {
   const content = fs.readFileSync(statePath, "utf8").replace(/^iteration:\s*\d+$/m, `iteration: ${next}`);
   fs.writeFileSync(statePath, content, "utf8");
   const maxLabel = maximum > 0 ? String(maximum) : "unlimited";
-  let reason = `${parsed.prompt}\n\nChronos loop ${next}/${maxLabel}: verify the previous result and continue with the next highest-priority issue. Report Chronos Complete only after every requirement is proved and external verification passes. If only parked unproved requirements remain, start the report with Chronos Blocked and include an Owner Decision Brief per parked issue; do not output a completion promise.`;
-  if (promise && promise !== "null") reason += ` Verified completion may be reported as <promise>${promise}</promise>.`;
+  let reason = `${parsed.prompt}\n\nChronos loop ${next}/${maxLabel}: verify the previous result and continue with the next highest-priority issue. Write Chronos Complete alone on the first line only after every requirement is proved and external verification passes. If only parked unproved requirements remain, start the report with Chronos Blocked and include an Owner Decision Brief per parked issue; do not output a completion promise.`;
+  if (promise && promise !== "null") reason += ` Verified completion requires this exact final line before any tags: <promise>${promise}</promise>.`;
   return { decision: "continue", reason };
 }
 

@@ -14,6 +14,40 @@ from mnemo_index import IndexErrorDuringRecovery
 
 
 class IndexWriteTests(unittest.TestCase):
+    def test_late_conflict_blocks_every_planned_page_and_preserves_index(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            file = directory / reconciler.INDEX_FILENAME
+            file.write_bytes(b'{"version":1,"claude":{}}')
+            index = reconciler.load_index(directory)
+            first = directory / "2026-11-23-claude.md"
+            last = directory / "2026-11-24-claude.md"
+            for page in (first, last):
+                page.write_bytes(b"before")
+                index.snapshot(page)
+                index.stage(page, "recovered")
+            last.write_bytes(b"live")
+            with self.assertRaisesRegex(IndexErrorDuringRecovery, "changed during recovery"):
+                reconciler.save_index(directory, index)
+            self.assertEqual(b"before", first.read_bytes())
+            self.assertEqual(b"live", last.read_bytes())
+            self.assertEqual(index.original, file.read_bytes())
+
+    def test_recovery_rejects_untracked_updates_and_non_daily_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "conversations"
+            directory.mkdir()
+            for name in ("../outside", "2026-11-23-codex.md", "notes.md", "untracked"):
+                with self.subTest(name=name):
+                    index = reconciler.load_index(directory)
+                    if name != "untracked":
+                        index.expected[name] = "missing"
+                    index.updates[name] = "must never be written"
+                    with self.assertRaisesRegex(IndexErrorDuringRecovery, "invalid recovery"):
+                        reconciler.save_index(directory, index)
+                    self.assertEqual([], list(directory.iterdir()))
+                    self.assertFalse((directory.parent / "outside").exists())
+
     def test_invalid_index_blocks_recovery_before_history_changes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

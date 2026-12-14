@@ -99,13 +99,13 @@ def work_events(file: Path, meta: rollout.SessionMeta) -> Iterator[dict[str, Any
                             text=safe_text(payload.get("content")))
             elif obj_type == "response_item" and kind == "message":
                 role = payload.get("role")
-                raw = rollout.extract_text(payload.get("content"))
-                if role not in ("user", "assistant") or (role == "user" and rollout.is_injected_user_text(raw)):
+                raw = rollout.extract_text(payload.get("content"), user=role == "user")
+                if role not in ("user", "assistant") or (role == "user" and not raw):
                     continue
                 item.update(role=role, phase=str(payload.get("phase") or ""), text=safe_text(raw))
             elif obj_type == "event_msg" and kind == "user_message":
                 raw = rollout.event_message_text(payload)
-                if rollout.is_injected_user_text(raw):
+                if not raw:
                     continue
                 item.update(role="user", text=safe_text(raw))
             elif obj_type == "response_item" and kind in ("function_call", "custom_tool_call"):

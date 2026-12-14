@@ -1,7 +1,11 @@
 """Use the same project boundary as the live hooks, including installed helpers."""
 
+from contextlib import contextmanager
+import os
 from pathlib import Path
 import subprocess
+import time
+from typing import Callable, Iterator
 
 
 def _resolve(start: Path, *, explicit: bool = False, validate_only: bool = False) -> Path:
@@ -38,3 +42,40 @@ def detect_project_root(start: Path, *, explicit: bool = False) -> Path:
     if candidate.is_file():
         candidate = candidate.parent
     return _resolve(candidate, explicit=explicit)
+
+
+MEMORY_LOCK = "memory/.mnemo-write.lock"
+
+
+def retry_sharing(operation: Callable[[], None], timeout: float) -> None:
+    """Retry brief Windows sharing conflicts without swallowing persistent failures."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            operation()
+            return
+        except PermissionError as error:
+            if (os.name != "nt" or getattr(error, "winerror", None) not in (None, 5, 32, 33)
+                    or time.monotonic() >= deadline):
+                raise
+            time.sleep(0.025)
+
+
+@contextmanager
+def memory_write_lock(root: Path) -> Iterator[None]:
+    """Serialize cooperating writers of a project's derived memory files."""
+    path = root / MEMORY_LOCK
+    if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
+        raise OSError(f"unsafe memory lock path: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Keep one stable file across atomic replacements. Closing it releases the OS lock.
+    with path.open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            # LK_LOCK sleeps a full second per collision, exhausting its ten attempts in bursts.
+            retry_sharing(lambda: msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1), timeout=10.0)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield

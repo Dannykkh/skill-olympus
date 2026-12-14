@@ -14,36 +14,24 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 
-COMPONENT_MAP = "codemap/component-map.json"
-COMPONENT_OWNERS = "codemap/components/owners.json"
-OWNERS_FORMAT = "termsnap-component-owners/"
-# 장부와 결과는 지도와 같은 폴더에 둔다 — 지도와 함께 생기고 함께 사라져야 어긋나지 않는다.
-# TermSnap의 codemap/reviews/ledger.json과 같은 자리 잡기다.
-WORK_DIR = "codemap/atlas"
-DEFAULT_NO_OPEN = (COMPONENT_MAP, "codemap/components/", WORK_DIR + "/", "memory/", "MEMORY.md",
-                   "docs/handoffs/", "conversations/")
-LEDGER = f"{WORK_DIR}/ledger.json"
-LEDGER_FORMAT = "atlas-ledger/1"
-CHECK_VERSION = 2  # 이전 check를 통과했지만 아직 병합하지 않은 결과는 새 규칙으로 대조한다.
+from component_review import (
+    AtlasError, CHECK_VERSION, COMPONENT_MAP, COMPONENT_OWNERS, DEFAULT_NO_OPEN, LEDGER, LEDGER_FORMAT,
+    WORK_DIR, _closed_paths, _file_hash, _is_binary, _is_closed, _selected, current_owners, edit_ledger, load_owners,
+    matches, read_ledger, remember, safe_path, write_ledger,
+)
 
 # minimal: 바이트 수로 묶음 크기를 어림한다 — 묶음이 작업자 모델의 프롬프트 한도를 넘었다는
 # 보고가 나오면 토큰 계산으로 바꾼다. 20만 바이트는 한글·코드가 섞인 글에서 대략 10만 토큰 아래다.
 DEFAULT_MAX_BYTES = 200_000
 DEFAULT_MAX_FILES = 30
 MAX_CLAIMS = 5
-CLOCK_SLACK = timedelta(seconds=2)
 STATUSES = ("pending", "read", "checked", "needs-review", "merged", "skipped")
 EVIDENCE = re.compile(r"^(?P<path>.+?):(?P<start>\d+)(?:-(?P<end>\d+))?$")
-
-
-class AtlasError(Exception):
-    """계속할 수 없는 상태. 메시지에 다음 행동을 적는다."""
 
 
 def find_root(start: Path) -> Path:
@@ -55,70 +43,11 @@ def find_root(start: Path) -> Path:
     return start
 
 
-def load_owners(root: Path, allow_stale: bool = False) -> dict:
-    """owners.json 계약을 읽는다. 묶음을 나눌 수 없는 상태면 이유와 다음 행동을 담아 멈춘다."""
-    owners_file = root / COMPONENT_OWNERS
-    if not owners_file.is_file():
-        # 코드맵을 쓰지 않는 프로젝트와, 코드맵은 있는데 부품 산출물이 없는 프로젝트는 다음 행동이 다르다.
-        if not (root / "codemap").is_dir():
-            raise AtlasError("codemap/ 폴더가 없다 — TermSnap 코드맵을 쓰지 않는 프로젝트라 아틀라스가 할 일이 없다.")
-        raise AtlasError(
-            f"codemap/은 있는데 {COMPONENT_OWNERS}이 없다 — TermSnap이 부품 지도를 내지 않는 버전이거나 "
-            "아직 생성 전이다. TermSnap을 갱신하거나 프로젝트를 다시 연 뒤 실행한다.")
-    try:
-        contract = json.loads(owners_file.read_text(encoding="utf-8-sig"))
-        if not str(contract.get("format", "")).startswith(OWNERS_FORMAT):
-            raise ValueError(contract.get("format"))
-        generated = datetime.fromisoformat(str(contract["generatedAt"]))
-        owners = contract.get("owners") or {}
-        if not isinstance(owners, dict):
-            raise ValueError("owners")
-    except (OSError, UnicodeError, ValueError, KeyError, AttributeError, TypeError) as error:
-        raise AtlasError(f"{COMPONENT_OWNERS}의 형식을 읽지 못함({error}) — TermSnap에서 다시 생성한다.")
-    source_map = root / COMPONENT_MAP
-    regenerate = "MCP codemap_component_map을 호출하거나 TermSnap에서 프로젝트를 다시 연 뒤 실행한다"
-    if contract.get("mapExists") is False:
-        # 지도 없이 만든 스텁에는 부품별 파일이 없다. 지도 유무에 따라 다음 행동이 다르다.
-        if source_map.is_file():
-            raise AtlasError(f"지도는 있는데 산출물이 지도 없이 만든 스텁이다 — {regenerate}.")
-        raise AtlasError(f"지도가 아직 없다 — 뼈대(부품과 범위)를 먼저 쓰고, {regenerate}.")
-    if generated.tzinfo is None:
-        generated = generated.astimezone()
-    if source_map.is_file() and not allow_stale:
-        saved = datetime.fromtimestamp(source_map.stat().st_mtime, timezone.utc)
-        if saved > generated + CLOCK_SLACK:
-            raise AtlasError(
-                "산출물이 지도보다 오래됨 — 지도를 고친 뒤 TermSnap이 다시 생성하지 않았다. "
-                f"{regenerate} (파일 목록이 낡아도 괜찮으면 --allow-stale).")
-    return contract
-
-
-def _selected(component: str, names: list[str]) -> bool:
-    return any(component == name or component.startswith(name + ".") for name in names)
-
-
-def _closed_paths(root: Path, extra: list[str]) -> set[Path]:
-    paths = {Path(os.path.abspath(root / name.replace("\\", "/"))) for name in (*DEFAULT_NO_OPEN, *extra)}
-    return paths | {path.resolve() for path in paths}
-
-
-def _is_closed(path: Path, closed: set[Path]) -> bool:
-    for candidate in (path, path.resolve()):
-        if candidate in closed or any(parent in closed for parent in candidate.parents):
-            return True
-    return False
-
-
-def _is_binary(path: Path) -> bool:
-    with path.open("rb") as handle:
-        return b"\0" in handle.read(4096)
-
-
-def _digest(root: Path, files: list[str]) -> str:
+def _digest(hashes: dict[str, str], files: list[str]) -> str:
     """묶음의 내용 지문. 파일이 바뀌면 달라져서 다시 읽을 묶음을 가려낸다."""
     total = hashlib.sha1()
     for name in files:
-        total.update(f"{name}\t{hashlib.sha1((root / name).read_bytes()).hexdigest()}\n".encode("utf-8"))
+        total.update(f"{name}\t{hashes[name]}\n".encode("utf-8"))
     return total.hexdigest()
 
 
@@ -126,124 +55,154 @@ def _slug(batch_id: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", batch_id)
 
 
-def read_ledger(root: Path) -> dict:
-    ledger_file = root / LEDGER
-    if not ledger_file.is_file():
-        return {"format": LEDGER_FORMAT, "batches": []}
-    try:
-        ledger = json.loads(ledger_file.read_text(encoding="utf-8-sig"))
-        if ledger.get("format") != LEDGER_FORMAT or not isinstance(ledger.get("batches"), list):
-            raise ValueError(ledger.get("format"))
-    except (OSError, UnicodeError, ValueError, AttributeError) as error:
-        raise AtlasError(f"{LEDGER}를 읽지 못함({error}) — 파일을 옮겨 두고 plan을 다시 실행한다.")
-    for batch in ledger["batches"]:
-        prior_check = batch.get("checked")
-        if (batch.get("status") == "checked" and isinstance(prior_check, dict)
-                and prior_check.get("version") != CHECK_VERSION):
-            batch["status"] = "read"
-    return ledger
-
-
-def write_ledger(root: Path, ledger: dict) -> None:
-    ledger_file = root / LEDGER
-    ledger_file.parent.mkdir(parents=True, exist_ok=True)
-    temporary = ledger_file.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(ledger, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    os.replace(temporary, ledger_file)
-
-
-def _file_hash(path: Path) -> str | None:
-    return hashlib.sha1(path.read_bytes()).hexdigest() if path.is_file() else None
-
-
 def _citations_changed(root: Path, batch: dict, closed: set[Path]) -> bool:
-    return any(_is_closed(root / name, closed) or _file_hash(root / name) != seen
+    return any(_is_closed(safe_path(root, name), closed) or _file_hash(root / name) != seen
                for name, seen in (batch.get("cited") or {}).items())
+
+
+def _result_changed(root: Path, batch: dict) -> bool:
+    """작업자가 대조 이후 완독 범위나 근거를 정정하면 그 결과를 다시 확인한다."""
+    checked = batch.get("checked", {}).get("resultDigest")
+    return not checked or _file_hash(safe_path(root, batch["result"])) != checked
 
 
 def plan(root: Path, only: list[str] | None = None, skip: list[str] | None = None,
          max_bytes: int | None = None, max_files: int | None = None,
-         allow_stale: bool = False, no_open: list[str] | None = None, reset: bool = False) -> dict:
+         allow_stale: bool = False, no_open: list[str] | None = None, reset: bool = False,
+         gaps: bool = False) -> dict:
     """owners.json의 부품별 파일을 묶음으로 나눠 장부에 적는다.
 
     다시 실행해도 안전하다. 범위(only·skip·열지 않을 곳)와 상한은 장부에 남아, 인자 없이 다시 부르면
     지난 것을 그대로 쓴다 — 이어서 할 때 범위가 풀려 건너뛴 부품까지 읽히는 일을 막는다.
-    내용이 그대로인 묶음은 상태를 지키고, 파일 구성이나 내용이 바뀐 묶음만 pending으로 되돌린다.
+    배정과 내용이 같은 확인 파일은 재사용하고 아직 확인하지 않은 파일만 작업자에게 보낸다.
     """
-    contract = load_owners(root, allow_stale)
-    by_component: dict[str, list[str]] = {}
-    for raw, component in contract.get("owners", {}).items():
-        by_component.setdefault(str(component), []).append(str(raw).replace("\\", "/"))
+    if gaps and (reset or only):
+        raise AtlasError("--gaps는 --all, --only와 함께 쓸 수 없다.")
+    if not safe_path(root, COMPONENT_MAP).is_file():
+        load_owners(root, allow_stale)  # 지도 없는 프로젝트에는 장부 폴더를 만들기 전에 원인을 알린다.
+    with edit_ledger(root) as ledger:
+        # 장부를 기다리는 동안 앞선 인계가 새 배정표로 확인을 마쳤을 수 있다.
+        contract = load_owners(root, allow_stale)
+        notes = _plan(root, ledger, contract, only, skip, max_bytes, max_files, no_open, reset, gaps,
+                      not allow_stale and not int(contract.get("status", {}).get("errors", 0)))
+        if load_owners(root, allow_stale)["owners"] != contract["owners"]:
+            raise AtlasError("계획 중 부품 배정이 바뀌었다 — plan을 다시 실행한다.")
+    return {**ledger, "notes": notes}
 
-    old_ledger = read_ledger(root)
-    stored = {} if reset else (old_ledger.get("selection") or {})
-    limits = {} if reset else (old_ledger.get("limits") or {})
-    given = any(value for value in (only, skip, no_open))
-    only = only if only else list(stored.get("only") or [])
-    skip = skip if skip else list(stored.get("skip") or [])
-    no_open = no_open if no_open else list(stored.get("noOpen") or [])
+
+def _plan(root: Path, ledger: dict, contract: dict, only: list[str] | None, skip: list[str] | None,
+          max_bytes: int | None, max_files: int | None, no_open: list[str] | None, reset: bool,
+          gaps: bool, can_migrate: bool) -> dict:
+    by_component: dict[str, list[str]] = {}
+    for name, component in contract["owners"].items():
+        by_component.setdefault(component, []).append(name)
+
+    stored = {} if reset else (ledger.get("selection") or {})
+    limits = {} if reset else (ledger.get("limits") or {})
+    given = gaps or any((only, skip, no_open))
+    only = [] if gaps else only or list(stored.get("only") or [])
+    if gaps:
+        skip = list(dict.fromkeys([*stored.get("skip", []), *(skip or [])]))
+        no_open = list(dict.fromkeys([*stored.get("noOpen", []), *(no_open or [])]))
+    else:
+        skip = skip or stored.get("skip", [])
+        no_open = no_open or stored.get("noOpen", [])
     closed = _closed_paths(root, no_open)
     max_bytes = max_bytes or int(limits.get("maxBytes") or DEFAULT_MAX_BYTES)
     max_files = max_files or int(limits.get("maxFiles") or DEFAULT_MAX_FILES)
 
-    previous = {batch["id"]: batch for batch in old_ledger["batches"]}
+    previous = {batch["id"]: batch for batch in ledger["batches"]}
     batches, notes = [], {"missing": [], "binary": [], "changed": [], "recheck": [],
                           "reused": bool(not given and (only or skip or no_open))}
+    coverage: dict[str, dict] = {}
+    reviews = ledger.setdefault("reviews", {})
     for component in sorted(by_component):
-        if only and not _selected(component, only):
-            continue
         if skip and _selected(component, skip):
             continue
+        active = not only or _selected(component, only)
         groups, current, size = [], [], 0
+        hashes, sizes = {}, {}
         for name in sorted(by_component[component]):
-            path = root / name
+            path = safe_path(root, name)
             if _is_closed(path, closed):
                 continue
-            if not path.is_file():
-                notes["missing"].append(name)
-                continue
-            if _is_binary(path):
+            if path.is_file() and _is_binary(path):
                 notes["binary"].append(name)
                 continue
-            length = path.stat().st_size
+            digest = _file_hash(path)
+            if digest is None:
+                notes["missing"].append(name)
+                continue
+            hashes[name] = digest
+            length = sizes[name] = path.stat().st_size
             # 폴더 순서대로 채워서 같은 폴더 파일이 한 묶음에 모이게 한다.
             if current and (size + length > max_bytes or len(current) >= max_files):
-                groups.append((current, size))
+                groups.append(current)
                 current, size = [], 0
             current.append(name)
             size += length
         if current:
-            groups.append((current, size))
-        for number, (files, size) in enumerate(groups, 1):
+            groups.append(current)
+        if not hashes:
+            continue
+        # 옛 장부는 파일별 지문이 없다. 끝까지 읽고 대조한 바로 그 묶음만 한 번 승계한다.
+        if can_migrate:
+            for number, group in enumerate(groups, 1):
+                old = previous.get(f"{component}#{number}", {})
+                checked = old.get("checked") or {}
+                if (old.get("status") == "merged" and checked.get("version") in (None, 1, 2)
+                        and checked.get("readFully") == checked.get("files") == len(group)
+                        and checked.get("bad") == checked.get("problems") == 0
+                        and old.get("digest") == _digest(hashes, group)):
+                    for name in group:
+                        remember(ledger, name, component, hashes[name], "atlas", old["id"])
+
+        # only는 작업자 배정 범위다. 그 밖의 부품도 빠진 파일 수는 드러낸다.
+        remaining = {name for name, digest in hashes.items() if not matches(reviews.get(name), component, digest)}
+        coverage[component] = {"files": len(hashes), "remaining": len(remaining), "active": active,
+                               "changed": sum(name in reviews for name in remaining)}
+        if not active:
+            continue
+        for number, group in enumerate(groups, 1):
             batch_id = f"{component}#{number}"
+            pending = [name for name in group if name in remaining]
+            files = pending or group
+            size = sum(sizes[name] for name in files)
             batch = {"id": batch_id, "component": component, "files": files, "bytes": size,
-                     "digest": _digest(root, files), "status": "pending",
+                     "digest": _digest(hashes, files), "status": "pending" if pending else "merged",
                      "result": f"{WORK_DIR}/results/{_slug(batch_id)}.json"}
             if size > max_bytes:
-                batch["oversize"] = True  # 파일 하나가 상한보다 크다 — 나눠 읽으라고 작업자에게 알린다.
+                batch["oversize"] = True
             old = previous.get(batch_id)
-            if old and old.get("digest") == batch["digest"]:
-                for key in ("status", "checked", "cited"):
+            if not pending:
+                batch["reused"] = True
+                if old and old.get("status") == "merged" and old.get("digest") == batch["digest"]:
+                    batch.update({key: old[key] for key in ("checked", "cited", "fullFiles") if key in old})
+            elif old and old.get("digest") == batch["digest"] and old.get("status") != "merged":
+                for key in ("status", "checked", "cited", "fullFiles"):
                     if key in old:
                         batch[key] = old[key]
                 # 묶음 밖의 파일을 근거로 인용했는데 그 파일이 바뀌었으면, 줄 번호는 맞아도 내용이 다르다.
                 # 아직 지도에 넣지 않은 묶음은 다시 대조하게 한다.
-                if batch["status"] in ("checked", "needs-review") and _citations_changed(root, batch, closed):
-                    batch["status"] = "read"
-                    notes["recheck"].append(batch_id)
+                if batch["status"] in ("checked", "needs-review", "read"):
+                    if not safe_path(root, batch["result"]).is_file():
+                        batch["status"] = "pending"
+                    elif _result_changed(root, batch) or _citations_changed(root, batch, closed):
+                        batch["status"] = "read"
+                        notes["recheck"].append(batch_id)
             elif old and old.get("status") not in (None, "pending"):
                 notes["changed"].append(batch_id)
             batches.append(batch)
 
-    ledger = {"format": LEDGER_FORMAT, "plannedAt": datetime.now().astimezone().isoformat(timespec="seconds"),
-              "ownersGeneratedAt": contract.get("generatedAt"),
-              "selection": {"only": only, "skip": skip, "noOpen": no_open},
-              "limits": {"maxBytes": max_bytes, "maxFiles": max_files},
-              "mapErrors": int((contract.get("status") or {}).get("errors", 0) or 0),
-              "uncovered": len(contract.get("uncovered") or []), "batches": batches}
-    write_ledger(root, ledger)
-    ledger["notes"] = notes
-    return ledger
+    ledger.update({
+        "coverage": coverage, "plannedAt": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "ownersGeneratedAt": contract["generatedAt"],
+        "selection": {"only": only, "skip": skip, "noOpen": no_open},
+        "limits": {"maxBytes": max_bytes, "maxFiles": max_files},
+        "mapErrors": int(contract.get("status", {}).get("errors", 0)),
+        "uncovered": len(contract.get("uncovered", [])), "batches": batches,
+    })
+    return notes
 
 
 def _batch(ledger: dict, batch_id: str) -> dict:
@@ -253,30 +212,45 @@ def _batch(ledger: dict, batch_id: str) -> dict:
     raise AtlasError(f"장부에 '{batch_id}' 묶음이 없다 — status로 묶음 이름을 확인한다.")
 
 
-def _verify_batch(root: Path, batch: dict, closed: set[Path]) -> None:
+def _verify_batch(root: Path, batch: dict, closed: set[Path]) -> dict[str, str]:
     for name in batch["files"]:
-        if _is_closed(root / name, closed):
+        if _is_closed(safe_path(root, name), closed):
             raise AtlasError(f"열람 금지 경로가 묶음에 있다({name}) — plan --no-open으로 범위를 다시 정한다.")
     try:
-        digest = _digest(root, batch["files"])
+        hashes = {}
+        for name in batch["files"]:
+            value = _file_hash(root / name)
+            if value is None:
+                raise FileNotFoundError(name)
+            hashes[name] = value
+        digest = _digest(hashes, batch["files"])
     except OSError as error:
         raise AtlasError(f"묶음 파일을 읽을 수 없다({error}) — 파일을 확인하고 plan을 다시 실행한다.") from error
     if digest != batch["digest"]:
         raise AtlasError("묶음 파일이 계획 이후 바뀌었다 — plan을 다시 실행한 뒤 새 brief로 읽는다.")
+    return hashes
 
 
 def mark(root: Path, batch_id: str, status: str) -> dict:
     if status not in STATUSES:
         raise AtlasError(f"상태는 {', '.join(STATUSES)} 중 하나다.")
-    ledger = read_ledger(root)
-    batch = _batch(ledger, batch_id)
-    if status == "merged" and batch["status"] != "merged":
-        closed = _closed_paths(root, (ledger.get("selection") or {}).get("noOpen") or [])
-        _verify_batch(root, batch, closed)
-        if batch["status"] == "read" or _citations_changed(root, batch, closed):
-            raise AtlasError(f"{batch_id}의 근거를 다시 확인해야 한다 — check에 묶음 이름을 주어 대조한다.")
-    batch["status"] = status
-    write_ledger(root, ledger)
+    with edit_ledger(root) as ledger:
+        batch = _batch(ledger, batch_id)
+        if status == "merged" and batch["status"] != "merged":
+            closed = _closed_paths(root, ledger.get("selection", {}).get("noOpen", []))
+            hashes = _verify_batch(root, batch, closed)
+            checked = batch.get("checked", {})
+            if (batch["status"] != "checked" or "fullFiles" not in batch
+                    or checked.get("version") != CHECK_VERSION or checked.get("bad") != 0
+                    or checked.get("problems") != 0 or _result_changed(root, batch)
+                    or _citations_changed(root, batch, closed)):
+                raise AtlasError(f"{batch_id}의 근거를 다시 확인해야 한다 — check에 묶음 이름을 주어 대조한다.")
+            owners = current_owners(root)
+            if any(owners.get(name) != batch["component"] for name in hashes):
+                raise AtlasError("부품 배정이 바뀌었다 — plan을 다시 실행한다.")
+            for name in batch["fullFiles"]:
+                remember(ledger, name, batch["component"], hashes[name], "atlas", batch_id)
+        batch["status"] = status
     return batch
 
 
@@ -310,7 +284,7 @@ def brief(root: Path, batch_id: str, no_open: list[str] | None = None) -> str:
     _verify_batch(root, batch, _closed_paths(root, extra))
     values = {
         "<<ROOT>>": str(root),
-        "<<RESULT>>": str(root / batch["result"]),
+        "<<RESULT>>": str(safe_path(root, batch["result"])),
         "<<COMPONENT>>": batch["component"],
         "<<BATCH>>": batch["id"],
         "<<DIGEST>>": batch["digest"],
@@ -339,18 +313,21 @@ def _cite(root: Path, raw, cache: dict, closed: set[Path]) -> tuple[str, str]:
     if _is_closed(root / name, closed):
         return f"{raw} | !! 열람 금지 경로", "bad"
     if name not in cache:
-        cache[name] = (target.read_text(encoding="utf-8-sig", errors="replace").splitlines()
-                       if target.is_file() else None)
-    content = cache[name]
-    if content is None:
+        # 표시한 줄과 장부의 지문은 반드시 같은 바이트에서 얻는다.
+        data = target.read_bytes() if target.is_file() else None
+        cache[name] = None if data is None else (
+            data.decode("utf-8-sig", errors="replace").splitlines(), hashlib.sha1(data).hexdigest())
+    entry = cache[name]
+    if entry is None:
         return f"{raw} | !! 파일 없음", "bad"
+    content, _ = entry
     if start < 1 or end < start or end > len(content):
         return f"{raw} | !! 줄 범위 밖(파일은 {len(content)}줄)", "bad"
     text = next((line.strip() for line in content[start - 1:end] if line.strip()), "")
     return f"{raw} | {text[:140]}", "ok"
 
 
-def _listed(entries) -> set[str]:
+def _listed(entries: object) -> set[str]:
     """'install.bat (64-69행)'처럼 설명이 붙은 항목에서 경로만 꺼낸다."""
     found = set()
     for entry in entries if isinstance(entries, list) else []:
@@ -375,9 +352,11 @@ def check_result(root: Path, batch: dict, result: dict, no_open: list[str] | Non
                 "problems": [str(error)], "warnings": [], "claims": [], "defects": [], "citedFiles": []}
     # 지시문에 실어 보낸 지문이 그대로 돌아와야 한다. 다르면 파일이 바뀌기 전에 읽은 옛 결과다 —
     # 다시 읽을 묶음에 옛 결과 파일이 남아 있을 때 그것이 통과하는 일을 막는다.
+    if result.get("component", batch["component"]) != batch["component"] or result.get("batch", batch["id"]) != batch["id"]:
+        problems.append("결과의 부품이나 묶음 이름이 다르다 — 새 brief로 다시 맡긴다")
     if str(result.get("digest", "")).strip() != batch["digest"]:
         problems.append("결과의 digest가 이 묶음의 지금 내용과 다르다 — 파일이 바뀌기 전에 읽은 결과이니 다시 맡긴다")
-    if not str(result.get("responsibility", "")).strip():
+    if not isinstance(result.get("responsibility"), str) or not result["responsibility"].strip():
         problems.append("responsibility가 비어 있다")
     claims = result.get("co_changes")
     if not isinstance(claims, list):
@@ -386,7 +365,7 @@ def check_result(root: Path, batch: dict, result: dict, no_open: list[str] | Non
     if len(claims) > MAX_CLAIMS:
         warnings.append(f"함께 고칠 것 {len(claims)}건 — 중요도 순 {MAX_CLAIMS}건까지만 받는다")
 
-    cache: dict[str, list[str] | None] = {}
+    cache: dict[str, tuple[list[str], str] | None] = {}
     cited = bad = 0
     for index, claim in enumerate(claims, 1):
         if not isinstance(claim, dict) or not str(claim.get("claim", "")).strip():
@@ -437,57 +416,83 @@ def check_result(root: Path, batch: dict, result: dict, no_open: list[str] | Non
             bad += verdict == "bad"
         defects.append({"note": str(candidate["note"]).strip(), "evidence": lines})
 
-    reported = (_listed(result.get("files_read_fully")) | _listed(result.get("files_read_partly"))
-                | _listed(result.get("files_not_opened")))
-    files = [name.casefold() for name in batch["files"]]
-    unreported = [name for name in batch["files"] if name.casefold() not in reported]
+    files = batch["files"]
+    partial = _listed(result.get("files_read_partly")) | _listed(result.get("files_not_opened"))
+    reported = _listed(result.get("files_read_fully")) | partial
+    unreported = [name for name in files if name.casefold() not in reported]
     if unreported:
         warnings.append(f"읽었는지 밝히지 않은 파일 {len(unreported)}개: {', '.join(unreported[:5])}")
-    fully = len(_listed(result.get("files_read_fully")) & set(files))
+    # 부분 열람·미열람 표시가 우선한다. 대소문자만 다른 이웃 파일까지 확인 처리하지 않는다.
+    raw = result.get("files_read_fully")
+    declared = {entry.replace("\\", "/").strip() for entry in (raw if isinstance(raw, list) else [])
+                if isinstance(entry, str)}
+    full_files = [name for name in files if name.casefold() not in partial and name in declared]
 
+    digests = {name: entry[1] for name, entry in cache.items() if entry is not None}
     summary = {"claims": len(claims), "citations": cited, "bad": bad, "problems": len(problems),
-               "readFully": fully, "files": len(files), "defects": len(defects)}
+               "readFully": len(full_files), "files": len(files), "defects": len(defects)}
     return {"ok": not problems and not bad, "summary": summary, "problems": problems,
             "warnings": warnings, "claims": shown, "defects": defects,
-            "citedFiles": sorted(name for name, content in cache.items() if content is not None)}
+            "fullFiles": full_files, "citedFiles": sorted(digests), "citedDigests": digests}
 
 
 def check(root: Path, batch_id: str) -> dict:
-    ledger = read_ledger(root)
+    with edit_ledger(root) as ledger:
+        return _check(root, batch_id, ledger)
+
+
+def _check(root: Path, batch_id: str, ledger: dict) -> dict:
     batch = _batch(ledger, batch_id)
-    result_file = root / batch["result"]
+    result_file = safe_path(root, batch["result"])
     if not result_file.is_file():
         raise AtlasError(f"{batch['result']} 없음 — 작업자가 결과를 아직 쓰지 않았다.")
+    raw = result_file.read_bytes()
+    no_open = (ledger.get("selection") or {}).get("noOpen", [])
     try:
-        result = json.loads(result_file.read_text(encoding="utf-8-sig"))
+        result = json.loads(raw.decode("utf-8-sig"))
         if not isinstance(result, dict):
             raise ValueError("객체가 아니다")
     except (OSError, UnicodeError, ValueError) as error:
         report = {"ok": False, "summary": {"problems": 1}, "problems": [f"결과 JSON을 읽지 못함({error})"],
                   "warnings": [], "claims": [], "defects": []}
     else:
-        report = check_result(root, batch, result, (ledger.get("selection") or {}).get("noOpen"))
+        report = check_result(root, batch, result, no_open)
+    batch["cited"] = report.pop("citedDigests", {})
+    if report["ok"] and _citations_changed(root, batch, _closed_paths(root, no_open)):
+        report["problems"].append("대조 중 인용 파일이 바뀌었다 — check로 다시 대조한다.")
+        report["summary"]["problems"] += 1
+        report["ok"] = False
     batch["status"] = "checked" if report["ok"] else "needs-review"
-    batch["checked"] = {**report["summary"], "version": CHECK_VERSION}
-    # 인용한 파일의 지문을 남겨, 병합 전에 그 파일이 바뀌면 plan이 다시 대조하게 한다.
-    batch["cited"] = {name: _file_hash(root / name) for name in report.get("citedFiles", [])}
-    write_ledger(root, ledger)
+    # 검사한 바로 그 바이트의 지문을 쓴다. 파일을 다시 열면 그사이 바뀐 결과를 승인할 수 있다.
+    batch["checked"] = {**report["summary"], "version": CHECK_VERSION,
+                        "resultDigest": hashlib.sha1(raw).hexdigest()}
+    batch["fullFiles"] = report.get("fullFiles", []) if report["ok"] else []
     report["id"] = batch_id
     return report
 
 
 def _print_plan(ledger: dict) -> None:
+    coverage = ledger["coverage"]
     rows: dict[str, list[dict]] = {}
     for batch in ledger["batches"]:
         rows.setdefault(batch["component"], []).append(batch)
     print(f"부품 {len(rows)}개 · 묶음 {len(ledger['batches'])}개 · 전체 미분류 {ledger['uncovered']}"
           f" · 지도 오류 {ledger['mapErrors']}")
     for component, batches in rows.items():
-        files = sum(len(batch["files"]) for batch in batches)
+        row = coverage[component]
         size = sum(batch["bytes"] for batch in batches)
         states = ",".join(sorted({batch["status"] for batch in batches}))
         mark_ = " [상한보다 큰 파일]" if any(batch.get("oversize") for batch in batches) else ""
-        print(f"  {size / 1024:8.0f} KB {files:4}파일 묶음 {len(batches):2}  {states:12} {component}{mark_}")
+        print(f"  {size / 1024:8.0f} KB 남음 {row['remaining']}/{row['files']}파일 묶음 {len(batches):2}"
+              f"  {states:12} {component}{mark_}")
+    total = sum(row["files"] for row in coverage.values())
+    remaining = sum(row["remaining"] for row in coverage.values())
+    changed = sum(row["changed"] for row in coverage.values())
+    print(f"전체 확인 범위 {len(coverage)}부품 · 파일 {total}개 중 확인 {total - remaining} · "
+          f"미확인 {remaining - changed} · 변경 {changed}")
+    for name, row in coverage.items():
+        if not row["active"] and row["remaining"]:
+            print(f"  범위 밖 — {name} 남음 {row['remaining']}/{row['files']} (plan --gaps로 포함)")
     notes = ledger.get("notes") or {}
     selection = ledger.get("selection") or {}
     parts = [f"{label} {', '.join(selection[key])}" for key, label in
@@ -498,7 +503,7 @@ def _print_plan(ledger: dict) -> None:
     if notes.get("changed"):
         print(f"파일이 바뀌어 다시 읽을 묶음: {', '.join(notes['changed'])}")
     if notes.get("recheck"):
-        print(f"근거로 인용한 파일이 바뀌어 다시 대조할 묶음: {', '.join(notes['recheck'])}")
+        print(f"작업자 결과나 인용 근거를 다시 대조할 묶음: {', '.join(notes['recheck'])}")
     if notes.get("missing"):
         print(f"산출물에는 있으나 지금 없는 파일 {len(notes['missing'])}개 — 다시 생성이 필요할 수 있다")
     if notes.get("binary"):
@@ -534,7 +539,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-root", help="프로젝트 루트(기본: 현재 폴더에서 가장 가까운 Git 루트)")
     commands = parser.add_subparsers(dest="command", required=True)
     planner = commands.add_parser("plan", help="owners.json에서 읽을 묶음을 나눠 장부에 적는다")
-    planner.add_argument("--only", nargs="*", default=[], help="이 부품(과 그 아래)만")
+    scope = planner.add_mutually_exclusive_group()
+    scope.add_argument("--gaps", action="store_true", help="지난 only 밖도 포함한다. skip과 no-open은 유지한다")
+    scope.add_argument("--only", nargs="*", default=[], help="이 부품(과 그 아래)만")
     planner.add_argument("--skip", nargs="*", default=[], help="이 부품(과 그 아래)은 뺀다")
     planner.add_argument("--no-open", nargs="*", default=[], help="작업자가 열지 않을 경로(장부에 남는다)")
     planner.add_argument("--all", action="store_true", dest="reset", help="장부에 남은 범위와 상한을 버리고 다시 정한다")
@@ -556,11 +563,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "plan":
             _print_plan(plan(root, args.only, args.skip, args.max_bytes, args.max_files, args.allow_stale,
-                             args.no_open, args.reset))
+                             args.no_open, args.reset, args.gaps))
             print(f"장부: {LEDGER}")
             return 0
         if args.command == "status":
             ledger = read_ledger(root)
+            if ledger.get("reviews"):
+                print(f"파일별 확인 기록 {len(ledger['reviews'])}개 — 현재 유효 범위는 plan으로 다시 계산한다.")
             counts: dict[str, int] = {}
             for batch in ledger["batches"]:
                 counts[batch["status"]] = counts.get(batch["status"], 0) + 1
@@ -573,11 +582,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "mark":
             batch = mark(root, args.batch, args.status)
             print(f"{batch['id']} → {batch['status']}")
+            if args.status == "merged" and "fullFiles" in batch:
+                remaining = len(batch["files"]) - len(batch["fullFiles"])
+                if remaining:
+                    print(f"부분 확인 — {remaining}개 파일은 다음 plan에서 다시 배정한다.")
             return 0
         # 이름이 없으면 결과 파일이 있고 아직 통과하지 않은 묶음 전부 — 다시 맡겨 덮어쓴 결과도 여기 걸린다.
         targets = args.batch or [batch["id"] for batch in read_ledger(root)["batches"]
-                                 if batch["status"] in ("pending", "read", "needs-review")
-                                 and (root / batch["result"]).is_file()]
+                                 if (batch["status"] in ("pending", "read", "needs-review")
+                                     or batch["status"] == "checked" and _result_changed(root, batch))
+                                 and safe_path(root, batch["result"]).is_file()]
         if not targets:
             print("대조할 결과가 없다 — 작업자가 결과 파일을 쓴 묶음이 없다.")
             return 0
@@ -585,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
         for report in reports:
             _print_check(report)
         return 0 if all(report["ok"] for report in reports) else 1
-    except AtlasError as error:
+    except (AtlasError, OSError) as error:
         print(f"중단: {error}", file=sys.stderr)
         return 2
 

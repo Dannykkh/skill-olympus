@@ -19,13 +19,21 @@ Usage:
 
 import argparse
 import json
+import os
+import tempfile
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from mnemo_project_root import detect_project_root
+
+# 설치본에는 공용 모듈이 번들된다. 소스 checkout에서만 Atlas 정본을 직접 읽는다.
+if not Path(__file__).with_name("component_review.py").is_file():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "atlas" / "scripts"))
+import component_review as reviews
+from component_review import CLOCK_SLACK, COMPONENT_MAP, COMPONENT_OWNERS, OWNERS_FORMAT
 
 # Windows에서 print()가 한글을 cp949로 출력하다 깨지는 것을 방지.
 if hasattr(sys.stdout, "reconfigure"):
@@ -66,6 +74,8 @@ def get_git_info(project_path: str) -> dict:
         "modified_files": [],
         "staged_files": [],
         "untracked_files": [],
+        "added_files": [],
+        "deleted_files": [],
         "renamed_files": [],
     }
 
@@ -89,23 +99,7 @@ def get_git_info(project_path: str) -> dict:
     if success and log:
         info["recent_commits"] = log.split("\n")
 
-    # Get modified files (unstaged)
-    success, modified = run_cmd(
-        ["git", "diff", "--name-only", "-z"],
-        cwd=project_path
-    )
-    if success and modified:
-        info["modified_files"] = modified.rstrip("\0").split("\0")
-
-    # Get staged files
-    success, staged = run_cmd(
-        ["git", "diff", "--name-only", "-z", "--cached"],
-        cwd=project_path
-    )
-    if success and staged:
-        info["staged_files"] = staged.rstrip("\0").split("\0")
-
-    # 새 파일과 이름 변경 — 부품 지도 점검용이며 Files Modified에는 넣지 않는다.
+    # 미추적 파일은 부품 지도 점검용이며 Files Modified에는 넣지 않는다.
     # -z: 한글 경로가 8진 이스케이프로 따옴표에 싸이지 않고 원문 그대로 나온다.
     success, untracked = run_cmd(
         ["git", "ls-files", "-z", "--others", "--exclude-standard"],
@@ -114,74 +108,32 @@ def get_git_info(project_path: str) -> dict:
     if success and untracked:
         info["untracked_files"] = [p for p in untracked.split("\0") if p]
 
-    for extra in ([], ["--cached"]):
+    for key, extra in (("modified_files", []), ("staged_files", ["--cached"])):
         success, status = run_cmd(
             ["git", "diff", "--name-status", "-M", "-z", "--relative", *extra],
             cwd=project_path
         )
-        if success and status:
-            info["renamed_files"] += _renames(status.split("\0"))
-
-    return info
-
-
-def _renames(tokens: list[str]) -> list[tuple[str, str]]:
-    """`git diff --name-status -z` 토큰열에서 (옛 경로, 새 경로). R·C는 경로 둘, 나머지는 하나."""
-    found, i = [], 0
-    while i < len(tokens):
-        status = tokens[i]
-        if not status:
-            i += 1
+        if not success or not status:
             continue
-        if status[0] in "RC" and i + 2 < len(tokens):
-            if status[0] == "R":
-                found.append((tokens[i + 1], tokens[i + 2]))
-            i += 3
-        else:
-            i += 2
-    return found
+        # 같은 diff에서 상태와 경로를 함께 얻는다. R·C는 옛 경로와 새 경로가 연달아 온다.
+        tokens = iter(status.rstrip("\0").split("\0"))
+        for change in tokens:
+            old = next(tokens)
+            name = next(tokens) if change[0] in "RC" else old
+            info[key].append(name)
+            if change[0] == "R":
+                info["renamed_files"].append((old, name))
+            elif change[0] in "AC":
+                info["added_files"].append(name)
+            elif change[0] == "D":
+                info["deleted_files"].append(name)
+    return info
 
 
 def find_previous_handoffs(project_path: str) -> list[dict]:
     """Find existing handoffs in the project."""
-    handoffs_dir = Path(project_path) / "docs" / "handoffs"
-    if not handoffs_dir.exists():
-        return []
-
-    handoffs = []
-    for filepath in handoffs_dir.glob("*.md"):
-        # Extract title from file
-        try:
-            # encoding 명시: Windows cp949 기본을 피하고 한국어 핸드오프 안전 처리
-            content = filepath.read_text(encoding="utf-8")
-            match = re.search(r'^#\s+(?:Handoff:\s*)?(.+)$', content, re.MULTILINE)
-            title = match.group(1).strip() if match else filepath.stem
-        except Exception:
-            title = filepath.stem
-
-        # Parse date from filename
-        date_match = re.match(r'(\d{4}-\d{2}-\d{2})-(\d{6})', filepath.name)
-        if date_match:
-            try:
-                date = datetime.strptime(
-                    f"{date_match.group(1)} {date_match.group(2)}",
-                    "%Y-%m-%d %H%M%S"
-                )
-            except ValueError:
-                date = None
-        else:
-            date = None
-
-        handoffs.append({
-            "filename": filepath.name,
-            "path": str(filepath),
-            "title": title,
-            "date": date,
-        })
-
-    # Sort by date, most recent first
-    handoffs.sort(key=lambda x: x["date"] or datetime.min, reverse=True)
-    return handoffs
+    from list_handoffs import scan_handoffs
+    return scan_handoffs(Path(project_path) / "docs" / "handoffs")
 
 
 def get_previous_handoff_info(project_path: str, continues_from: str = None) -> dict:
@@ -191,7 +143,7 @@ def get_previous_handoff_info(project_path: str, continues_from: str = None) -> 
     if continues_from:
         # Find specific handoff
         for h in handoffs:
-            if continues_from in h["filename"]:
+            if continues_from == h["filename"]:
                 return {
                     "exists": True,
                     "filename": h["filename"],
@@ -200,13 +152,14 @@ def get_previous_handoff_info(project_path: str, continues_from: str = None) -> 
         return {"exists": False, "filename": continues_from, "title": "Not found"}
 
     elif handoffs:
-        # Suggest most recent
-        most_recent = handoffs[0]
+        from list_handoffs import resume_candidate
+        # Keep the latest filename available for inspection even if no candidate is usable.
+        most_recent = resume_candidate(handoffs) or handoffs[0]
         return {
             "exists": True,
             "filename": most_recent["filename"],
             "title": most_recent["title"],
-            "suggested": True,
+            "suggested": most_recent["status"] == "Complete",
         }
 
     return {"exists": False}
@@ -302,50 +255,78 @@ SESSION_ID = re.compile(
     r'\bsession(?:[\s_-]*id)?[\s:]+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})', re.I)
 
 
-def observed_files(root: Path, day: str | None = None, session: str | None = None) -> list[str]:
-    """관찰 로그가 기록한 편집·생성 파일. 기본은 오늘 전체, session을 주면 그 세션만.
+def source_session(source: str) -> str | None:
+    """출처 셀에 적은 session UUID 또는 UUID 하나만 받는다."""
+    match = SESSION_ID.search(source) or SESSION_ID.fullmatch("session " + source.strip())
+    return match.group(1).lower() if match else None
 
-    git이 없는 프로젝트에서도 "이 세션이 무엇을 고쳤나"가 남는 유일한 자리다.
-    회전된 `.bak`은 읽지 않는다 — 오늘 것은 현재 로그에 있다.
-    """
-    today = day or datetime.now().strftime("%Y-%m-%d")
-    found: list[str] = []
-    for log in sorted((root / "memory").glob("*/observations.jsonl")):
-        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+
+def observation_paths(record: dict, root: Path) -> list[str]:
+    if record.get("cli") in ("codex", "antigravity", "grok"):
+        names = record.get("files")
+        if not isinstance(names, list):
+            return []
+    elif record.get("tool") in ("Edit", "Write", "NotebookEdit", "MultiEdit"):
+        payload = record.get("input")
+        if isinstance(payload, str):
             try:
-                record = json.loads(line)
+                payload = json.loads(payload)
             except ValueError:
-                continue
-            if not isinstance(record, dict) or record.get("tool") not in ("Edit", "Write", "NotebookEdit"):
-                continue
-            if session and record.get("session") != session:
-                continue
-            timestamp = record.get("timestamp")
-            if not isinstance(timestamp, str):
-                continue
-            try:
-                # Bash records UTC, while older observations use local dates or naive times.
-                if timestamp.endswith("Z"):
-                    timestamp = timestamp[:-1] + "+00:00"
-                observed = datetime.fromisoformat(timestamp)
-                if observed.tzinfo is not None:
-                    observed = observed.astimezone()
-            except (ValueError, OSError, OverflowError):
-                continue
-            if observed.date().isoformat() != today:
-                continue
-            payload = record.get("input")
-            if isinstance(payload, str):
+                return []
+        if not isinstance(payload, dict):
+            return []
+        names = [payload.get("file_path") or payload.get("notebook_path") or payload.get("path")]
+    else:
+        return []
+    result = []
+    for name in names:
+        if not isinstance(name, str):
+            continue
+        path = _relativize(name, root)
+        if path and ".." not in path.split("/") and "\n" not in path and "\r" not in path:
+            result.append(path)
+    return result
+
+
+def observations(root: Path, session: str | None, day: str | None = None):
+    """세션을 지정하면 자정과 로그 회전을 넘어 추적한다. 시각은 프로젝트를 연 PC의 현지 시각이다."""
+    memory = root / "memory"
+    logs = sorted(memory.glob("*/observations.jsonl"))
+    if session:
+        session = session.lower()
+        logs.extend(sorted(memory.glob("*/archive/observations-*.jsonl")))
+    elif not day:
+        day = datetime.now().date().isoformat()
+    for log in logs:
+        with log.open(encoding="utf-8-sig", errors="replace") as stream:
+            for line in stream:
+                if session and session not in line.lower():
+                    continue
                 try:
-                    payload = json.loads(payload)
-                except ValueError:
-                    payload = None
-            if not isinstance(payload, dict):
-                continue
-            path = _relativize(payload.get("file_path") or payload.get("notebook_path"), root)
-            if path and path not in found:
-                found.append(path)
-    return found
+                    record = json.loads(line)
+                    if not isinstance(record, dict):
+                        continue
+                    if session and str(record.get("session", "")).lower() != session:
+                        continue
+                    timestamp = record.get("timestamp")
+                    if not isinstance(timestamp, str):
+                        continue
+                    if timestamp.endswith("Z"):
+                        timestamp = timestamp[:-1] + "+00:00"
+                    stamp = datetime.fromisoformat(timestamp)
+                    if stamp.tzinfo is not None:
+                        stamp = stamp.astimezone().replace(tzinfo=None)
+                except (ValueError, OSError, OverflowError):
+                    continue
+                if day and stamp.date().isoformat() != day:
+                    continue
+                yield stamp, record
+
+
+def observed_files(root: Path, day: str | None = None, session: str | None = None) -> list[str]:
+    """같은 세션이 여러 차례 수정한 파일은 한 번만 제시한다."""
+    return list(dict.fromkeys(path for _, record in observations(root, session, day)
+                              for path in observation_paths(record, root)))
 
 
 def anchored_entries(root: Path, files: list[str]) -> list[tuple[str, str]]:
@@ -410,12 +391,10 @@ def refresh_anchor_index(root: Path) -> str:
     except ImportError:
         return "SKIPPED — build_anchor_index 없음"
     try:
-        index = anchors.build(root)
-        target = root / "memory" / ".mnemo-anchor-index.md"
-        if not index and not target.exists():
+        result = anchors.refresh_index(root, Path("memory/.mnemo-anchor-index.md"), skip_absent=True)
+        if result is None:
             return "SKIPPED — 앵커를 가진 항목 없음"
-        anchors.write_index(root, index, target)
-        return f"RAN — 파일 {len(index)}개"
+        return f"RAN — 파일 {result[1]}개"
     except (OSError, UnicodeError, ValueError) as error:
         return f"ERROR — {error}"
 
@@ -458,17 +437,12 @@ def memory_preflight(root: Path) -> str:
 # 코드는 "미분류다"까지만 알고 고치지 못하므로, 변경 맥락을 쥔 에이전트가 인계하는 지금 상기시킨다.
 # 판정 규칙(소스 확장자·제외 폴더·glob)은 복제하지 않는다 — 두 곳에 생기면 어긋난다.
 # 닥터와 섞지 않는다: 닥터는 기억 구조를 30일 주기로, 이것은 코드 구조를 세션 변경으로 본다.
-COMPONENT_MAP = "codemap/component-map.json"
-COMPONENT_OWNERS = "codemap/components/owners.json"
-OWNERS_FORMAT = "termsnap-component-owners/"
 # mnemo 기록과 TermSnap 산출물 — 핸드오프 세션이 늘 고치는 자리라 소스 판정에서 뺀다.
 NOT_SOURCE_PREFIXES = ("memory/", "conversations/", "docs/handoffs/", "codemap/")
 # 루트의 기억 인덱스도 같은 기록이다. 폴더가 아니라 접두로는 걸리지 않는다.
-NOT_SOURCE_FILES = ("memory.md",)
+NOT_SOURCE_FILES = ("memory.md", ".mnemo-root")
 # MCP가 없는 세션도 다음 행동을 알도록 두 경로를 함께 적는다(실전 첫 핸드오프에서 MCP만 안내해 막혔다).
 REGENERATE = "MCP codemap_component_map 호출(없으면 TermSnap에서 프로젝트를 다시 열기)"
-# generatedAt은 초 단위, mtime은 소수 초다. 지도 저장 직후 재생성하면 같은 초 안에서 역전된다.
-CLOCK_SLACK = timedelta(seconds=2)
 
 
 def _shown(paths: list[str], limit: int = 5) -> str:
@@ -480,25 +454,45 @@ def _is_record(key: str) -> bool:
     return key in NOT_SOURCE_FILES or key.startswith(NOT_SOURCE_PREFIXES)
 
 
-def session_files(root: Path, observed: list[str], git_info: dict) -> list[str]:
-    """이번 세션이 고친 파일(기억·인계·코드맵 산출물 제외, 지금 있는 것만).
+def session_files(root: Path, observed: list[str], git_info: dict) -> tuple[list[str], list[str]]:
+    """관찰된 파일과 Git에만 있는 후보를 구분한다. 기억·인계·코드맵 산출물과 삭제 파일은 뺀다.
 
-    관찰(Edit/Write)이 없는 CLI는 git의 수정·스테이징·새 파일로 대신한다 — 다른 세션 작업이 섞일 수 있다.
+    양쪽에 있으면 관찰을 우선하고, Git 후보의 세션 소속은 추정하지 않는다.
     """
-    raw = observed or (git_info.get("modified_files", []) + git_info.get("staged_files", [])
-                       + git_info.get("untracked_files", []))
-    files, seen = [], set()
-    for item in raw:
-        path = item.replace("\\", "/")
-        key = path.casefold()
-        if key in seen or _is_record(key) or not (root / path).is_file():
+    git = (git_info.get("modified_files", []) + git_info.get("staged_files", [])
+           + git_info.get("untracked_files", []) + [new for _, new in git_info.get("renamed_files", [])])
+    files, extra_git, seen = [], [], set()
+    for paths, target in ((observed, files), (git, extra_git)):
+        for item in paths:
+            path = item.replace("\\", "/")
+            key = path.casefold()
+            if key in seen or _is_record(key) or not reviews.safe_path(root, path).is_file():
+                continue
+            seen.add(key)
+            target.append(path)
+    return files, extra_git
+
+
+def review_candidates(root: Path, names: list[str], observed: list[str],
+                      owners: dict[str, str]) -> tuple[set[str], list[str]]:
+    """인계 작성은 후보와 지문만 남긴다. 확인 기록은 완성된 문서에서 명시적으로 확정한다."""
+    ledger = reviews.read_ledger(root)
+    files = reviews.handoff_files(root, ledger, names, owners)
+    observed_set = {name.replace("\\", "/") for name in observed}
+    reused, rows = set(), []
+    for name, (component, digest) in files.items():
+        if reviews.matches(ledger.get("reviews", {}).get(name), component, digest):
+            reused.add(name)
             continue
-        seen.add(key)
-        files.append(path)
-    return files
+        if any(c in name + component for c in "`\r\n"):
+            continue
+        source = "관찰" if name in observed_set else "Git 후보"
+        signature = reviews.fingerprint(name, component, digest)
+        rows.append(f"- [ ] `{name}` · `{component}` ({source}) <!-- atlas:{signature} -->")
+    return reused, rows
 
 
-def missing_map_notice(owners_file: Path, touched: list[str], observed: bool = True) -> str | None:
+def missing_map_notice(owners_file: Path, touched: list[str], extra_git: list[str] | None = None) -> str | None:
     """지도가 없을 때, TermSnap이 "지도 없음" 스텁을 낸 프로젝트에만 작성을 알린다.
 
     스텁(owners.json의 mapExists=false)은 TermSnap이 부품 지도를 지원하고 이 프로젝트에 지도가 없다는
@@ -517,24 +511,29 @@ def missing_map_notice(owners_file: Path, touched: list[str], observed: bool = T
         return None
     count = f"소스 {sources}개" if sources > 0 else "소스 수 미상"
     head = f"NONE — 지도 없음({count}, TermSnap 코드맵은 있음)"
-    if not touched:
+    if not touched and not extra_git:
         return f"{head} · 이번 세션 파일 변경 없음"
-    note = "" if observed else " [관찰 없음 — git 변경으로 판정, 다른 세션 것이 섞일 수 있음]"
-    return (f"{head} · 이번 세션이 고친 파일 {len(touched)} ({_shown(touched)}) — "
-            f"이 부분만 부품으로 적어 지도를 시작(references/component-map.md){note}")
+    if touched:
+        head += f" · 이번 세션이 고친 파일 {len(touched)} ({_shown(touched)})"
+    if extra_git:
+        head += f" · Git 추가 후보 {len(extra_git)}개 ({_shown(extra_git)}) [다른 세션 변경일 수 있음]"
+    return f"{head} — 이번 세션 소속을 확인한 부분만 부품으로 적어 지도를 시작(references/component-map.md)"
 
 
-def component_map_check(root: Path, observed: list[str], git_info: dict) -> str | None:
+def component_map_check(root: Path, observed: list[str], git_info: dict,
+                        *, checklist: list[str] | None = None) -> str | None:
     """이번 세션 파일을 owners.json으로 판정한다. 지도도 TermSnap 스텁도 없는 프로젝트는 None(줄 생략).
 
     owners.json의 약속: TermSnap이 소스로 본 파일은 전부 owners나 uncovered 한쪽에 있다.
-    둘 다에 없는 파일은 생성 뒤에 생겼거나 소스가 아니다. 다만 "생성 뒤 수정"과 "생성 뒤 생성"은
-    mtime으로 구분되지 않으므로, 계약 데이터에 나온 최상위 폴더·확장자일 때만 재생성 필요로 본다.
+    둘 다에 없는 파일의 소스 여부는 단정하지 않는다. Git의 추가·삭제는 시각과 별개로
+    배정표의 기존 경로·확장자에 근거해 재생성 후보로 알린다.
     """
-    source_map = root / COMPONENT_MAP
-    owners_file = root / COMPONENT_OWNERS
+    if not (root / "codemap").is_dir():
+        return None
+    source_map = reviews.safe_path(root, COMPONENT_MAP)
+    owners_file = reviews.safe_path(root, COMPONENT_OWNERS)
     if not source_map.is_file():
-        return missing_map_notice(owners_file, session_files(root, observed, git_info), bool(observed))
+        return missing_map_notice(owners_file, *session_files(root, observed, git_info))
     rerun = f"{REGENERATE} 후 다시 확인"
     if not owners_file.is_file():
         return f"NOT RUN — owners.json 없음(TermSnap 구버전 또는 생성 전); {rerun}"
@@ -543,14 +542,9 @@ def component_map_check(root: Path, observed: list[str], git_info: dict) -> str 
     except (OSError, UnicodeError, ValueError) as error:
         return f"ERROR — owners.json을 읽지 못함({error}); {rerun}"
     try:
-        if not str(contract.get("format", "")).startswith(OWNERS_FORMAT):
-            raise ValueError(contract.get("format"))
-        generated = datetime.fromisoformat(str(contract["generatedAt"]))
-        if generated.tzinfo is None:
-            generated = generated.astimezone()  # 오프셋 없는 옛 표기는 로컬 시각으로 본다
+        generated, assignments = reviews.parse_owners(contract)
         generated += CLOCK_SLACK
-        owner_of = {str(k).replace("\\", "/").casefold(): str(v) for k, v in contract.get("owners", {}).items()}
-        owners = set(owner_of)
+        owners = {name.casefold(): name for name in assignments}
         uncovered = {str(p).replace("\\", "/").casefold() for p in contract.get("uncovered", [])}
         errors = int((contract.get("status") or {}).get("errors", 0))
     except (AttributeError, KeyError, TypeError, ValueError):
@@ -564,48 +558,63 @@ def component_map_check(root: Path, observed: list[str], git_info: dict) -> str 
         return f"RAN — 산출물이 지도보다 오래됨(지도 없이 만든 스텁) — {rerun}"
     stale = newer(source_map)
 
-    # 관찰(Edit/Write)이 없는 CLI는 git 새 파일로 대신한다 — untracked에는 다른 세션 작업도 섞인다.
-    fallback = not observed
-    candidates = list(observed or git_info.get("untracked_files", []))
+    observed_paths, extra_git = session_files(root, observed, git_info)
+    candidates = observed_paths + extra_git
     renamed_from = {}
     for old, new in git_info.get("renamed_files", []):
         renamed_from[new.replace("\\", "/").casefold()] = old.replace("\\", "/").casefold()
-        candidates.append(new)
 
-    known = owners | uncovered
+    known = owners.keys() | uncovered
     known_tops = {p.split("/", 1)[0] if "/" in p else "" for p in known}
     known_suffixes = {Path(p).suffix for p in known}
-    unassigned, regenerate, assigned, seen = [], [], 0, set()
-    for raw in candidates:
-        path = raw.replace("\\", "/")
+    # 루트의 README.md 하나만으로 새 폴더의 모든 문서를 소스 후보로 보지 않는다.
+    nested_suffixes = {Path(p).suffix for p in known if "/" in p}
+    added = {p.replace("\\", "/").casefold()
+             for p in git_info.get("added_files", []) + git_info.get("untracked_files", [])}
+    unassigned, regenerate, assigned = [], [], []
+    for path in candidates:
         key = path.casefold()
-        if key in seen or _is_record(key) or not (root / path).is_file():
-            continue
-        seen.add(key)
+        top = key.split("/", 1)[0] if "/" in key else ""
+        suffix = Path(key).suffix
         if key in owners:
-            assigned += 1
+            assigned.append(owners[key])
         elif key in uncovered:
             unassigned.append(path)
         elif renamed_from.get(key) in known:
             regenerate.append(path)  # git mv는 mtime을 보존하므로 옛 경로가 소스였는지로 판정한다
-        elif ((key.split("/", 1)[0] if "/" in key else "") in known_tops
-              and Path(key).suffix in known_suffixes and newer(root / path)):
+        elif key in added and suffix and suffix in known_suffixes and (top in known_tops or suffix in nested_suffixes):
+            regenerate.append(f"Git 추가 후보 {path}")
+        elif top in known_tops and suffix in known_suffixes and newer(root / path):
             regenerate.append(path)
+    # 같은 경로를 삭제 후 다시 만든 경우에는 현재 파일의 배정만 확인한다.
+    for path in dict.fromkeys(git_info.get("deleted_files", [])):
+        key = path.replace("\\", "/").casefold()
+        if key in known and not _is_record(key) and not reviews.safe_path(root, path).is_file():
+            regenerate.append(f"Git 삭제 {path}")
 
     # 배정만으로는 지도가 얕아진다 — 설명은 그 부품을 방금 고친 세션이 가장 잘 쓴다.
     # 이번 세션이 고친 파일의 주인 부품을 내밀어, 인계할 때 설명을 확인·보강하게 한다.
-    touched = {}
-    for path in session_files(root, observed, git_info):
-        component = owner_of.get(path.casefold())
-        if component:
+    touched, reused, note = {}, set(), ""
+    if assigned and not stale and not errors:
+        try:
+            reused, rows = review_candidates(root, assigned, observed, assignments)
+            if checklist is not None:
+                checklist.extend(rows)
+        except (OSError, ValueError, reviews.AtlasError) as error:
+            note = f" [부품 검증 기록 NOT RUN — {error}]"
+    for path in assigned:
+        if path not in reused:
+            component = assignments[path]
             touched[component] = touched.get(component, 0) + 1
     ranked = [f"{name}({count})" for name, count in sorted(touched.items(), key=lambda kv: (-kv[1], kv[0]))]
     review = f" — 고친 부품: {_shown(ranked)} — 설명이 이번 변경과 맞는지 확인" if ranked else ""
 
-    note = " [관찰 없음 — git 새 파일로 판정, 다른 세션 것이 섞일 수 있음]" if fallback else ""
+    if reused:
+        note += f" [이미 확인한 파일 {len(reused)}개]"
+    if extra_git:
+        note += f" [Git 추가 후보 {len(extra_git)}개 — 다른 세션 변경일 수 있음]"
     if not (unassigned or regenerate or stale or errors):
-        # 관찰이 없으면 배정 판정은 새 파일만 보지만 고친 부품은 git 수정분도 본다 — 큰 쪽이 실제 변경 수다.
-        changed = max(assigned, sum(touched.values()))
+        changed = len(assigned)
         scope = f"이번 세션 소스 {changed}개 모두 배정" if changed else "이번 세션 소스 변경 없음"
         return f"RAN — OK({scope} · 지도 오류 0 · 전체 미분류 {len(uncovered)}){review}{note}"
     parts = [f"이번 세션 미배정 {len(unassigned)}" + (f" ({_shown(unassigned)})" if unassigned else ""),
@@ -614,6 +623,34 @@ def component_map_check(root: Path, observed: list[str], git_info: dict) -> str 
         parts.append("산출물이 지도보다 오래됨")
     parts += [f"전체 미분류 {len(uncovered)}", f"지도 오류 {errors}"]
     return f"RAN — {' · '.join(parts)} — 배정 후 MCP codemap_component_map으로 검증{review}{note}"
+
+
+def publish_handoff(filepath: Path, content: str) -> Path:
+    """Publish a complete scaffold without overwriting another CLI's file."""
+    staged = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=filepath.parent, prefix=".mnemo-handoff-", suffix=".tmp", delete=False
+    )
+    temporary = Path(staged.name)
+    try:
+        with staged:
+            staged.write(content)
+            staged.flush()
+            os.fsync(staged.fileno())
+        target = filepath
+        number = 1
+        while True:
+            try:
+                # Windows rename and POSIX link both fail if target already exists.
+                if os.name == "nt":
+                    os.rename(temporary, target)
+                else:
+                    os.link(temporary, target)
+                return target
+            except FileExistsError:
+                number += 1
+                target = filepath.with_name(f"{filepath.stem}-{number}.md")
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def generate_handoff(
@@ -647,6 +684,10 @@ def generate_handoff(
 
     filename = f"{file_timestamp}-{slug}.md"
 
+    prev_handoff = get_previous_handoff_info(project_path, continues_from) if continues_from else {}
+    if continues_from and not prev_handoff["exists"]:
+        raise ValueError(f"Previous handoff not found. Use the exact filename: {continues_from}")
+
     # Create handoffs directory
     handoffs_dir = Path(project_path) / "docs" / "handoffs"
     handoffs_dir.mkdir(parents=True, exist_ok=True)
@@ -659,9 +700,6 @@ def generate_handoff(
 
     # Gather git info
     git_info = get_git_info(project_path)
-
-    # Get previous handoff info for chaining
-    prev_handoff = get_previous_handoff_info(project_path, continues_from) if continues_from else {}
 
     # Build pre-filled sections
     branch_line = git_info["branch"] if git_info["branch"] else "[not a git repo or detached HEAD]"
@@ -676,28 +714,31 @@ def generate_handoff(
     # git과 관찰 로그를 합친다. git이 없는 프로젝트에서는 관찰이 유일한 근거이고,
     # git이 있어도 커밋 전 편집은 관찰에만 남는다.
     # 출처에 세션 ID가 있으면 그 세션의 관찰만 모은다. 없으면 오늘 전체(다른 세션이 섞일 수 있다).
-    session_match = SESSION_ID.search(origin_source or "")
-    session = session_match.group(1) if session_match else None
+    session = source_session(origin_source or "")
     observed = observed_files(project_root, session=session)
     all_modified = sorted(set(git_info["modified_files"] + git_info["staged_files"]) | set(observed))
 
     # 부품 지도가 있거나 TermSnap이 "지도 없음" 스텁을 낸 프로젝트만 줄을 둔다 —
     # 코드맵을 쓰지 않는 프로젝트의 핸드오프는 늘리지 않는다.
+    checklist = []
     try:
-        component_check = component_map_check(project_root, observed, git_info)
-    except (OSError, UnicodeError, ValueError) as error:
+        component_check = component_map_check(project_root, observed, git_info, checklist=checklist)
+    except (OSError, UnicodeError, ValueError, reviews.AtlasError) as error:
         component_check = f"ERROR — {error}; 수동 확인 필요"
     component_line = ""
     if component_check:
         print(f"[Mnemo] 부품 지도: {component_check}")
         component_line = f"\n- Component map: {component_check}"
+        if checklist:
+            component_line += ("\n- 이번 세션에서 파일 전체와 부품 설명을 확인한 항목만 [x]로 표시하고 "
+                               "`validate_handoff.py <파일> --record-reviews`로 기록한다.\n" + "\n".join(checklist))
     if all_modified:
         modified_section = "\n".join(f"| {f} | [describe changes] | [why changed] |" for f in all_modified[:10])
         if len(all_modified) > 10:
             modified_section += f"\n| ... and {len(all_modified) - 10} more files | | |"
         if observed:
             scope = f"세션 {session[:8]}" if session else "오늘 전체 세션"
-            modified_section += f"\n\n<!-- 관찰 로그에서 {len(observed)}개 자동 수집 ({scope} Edit/Write/NotebookEdit) -->"
+            modified_section += f"\n\n<!-- 관찰 로그에서 {len(observed)}개 자동 수집 ({scope} 편집·생성) -->"
     else:
         modified_section = "| [no modified files detected] | | |"
 
@@ -793,7 +834,7 @@ This is the session's implemented-feature map. Always fill **Implemented Feature
 
 | Feature/Change | Visible Behavior | Entry Point | Implementation Anchors | Verification |
 |----------------|------------------|-------------|------------------------|--------------|
-| [TODO: Feature or change name] | [TODO: What user/agent can now do or observe] | [TODO: UI/API/command/hook/file] | [TODO: files/classes/methods] | [검증함: 근거 / NOT RUN: 이유 / 기록 없음] |
+| [TODO: Feature or change name] | [TODO: What user/agent can now do or observe] | [TODO: UI/API/command/hook/file] | [TODO: files/classes/methods] | [검증함: 근거 / NOT RUN: 이유 / 기록 없음] (구현·QA 인계 시 계획·장부·QA 원본과 결과 경로, 관련 AC·시나리오 ID) |
 
 ### Feature Boundary
 
@@ -926,10 +967,7 @@ flowchart LR
 **Security Reminder**: Before finalizing, run `validate_handoff.py` to check for accidental secret exposure.
 """
 
-    # Write the file (UTF-8 명시: Windows cp949 fallback 방지)
-    filepath.write_text(content, encoding="utf-8")
-
-    return str(filepath)
+    return str(publish_handoff(filepath, content))
 
 
 def main():
@@ -963,7 +1001,8 @@ def main():
         prev_handoffs = find_previous_handoffs(project_path)
         if prev_handoffs:
             print(f"Found {len(prev_handoffs)} existing handoff(s).")
-            print(f"Most recent: {prev_handoffs[0]['filename']}")
+            from list_handoffs import print_resume_candidate
+            print_resume_candidate(prev_handoffs)
             print(f"Use --continues-from <filename> to link handoffs.\n")
 
     # Generate handoff
@@ -978,7 +1017,9 @@ def main():
     print(f"1. Open {filepath}")
     print(f"2. Replace [TODO: ...] placeholders with actual content")
     print(f"3. Focus especially on 'Origin', 'Feature/Flow/Decision Snapshot', 'Important Context', and 'Immediate Next Steps'")
-    print(f"4. Run: python validate_handoff.py {filepath}")
+    print(f'4. Run: python validate_handoff.py "{filepath}"')
+    if "<!-- atlas:" in Path(filepath).read_text(encoding="utf-8"):
+        print("   부품 설명 확인 항목을 [x]로 표시한 경우 --record-reviews 추가")
     print(f"   (Checks for completeness and accidental secrets)")
 
     return filepath

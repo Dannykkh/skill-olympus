@@ -216,20 +216,6 @@ try {
     if ($LASTEXITCODE -ne 0 -or -not $ProjectRoot) { exit 0 }
     $ProjectRoot = "$ProjectRoot".Trim()
 } catch { exit 0 }
-$boundary = Join-Path $ProjectRoot '.mnemo-root'
-if (-not (Test-Path -LiteralPath $boundary)) { [System.IO.File]::WriteAllText($boundary, '', $Utf8NoBom) }
-
-# 대화 디렉토리 및 파일
-$ConvDir = Join-Path $ProjectRoot "conversations"
-$Today = Get-Date -Format "yyyy-MM-dd"
-$ConvFile = Join-Path $ConvDir "$Today-grok.md"
-
-Ensure-MemoryScaffold -BaseDir $ProjectRoot
-
-# 폴더 생성
-if (-not (Test-Path $ConvDir)) {
-    New-Item -ItemType Directory -Path $ConvDir -Force | Out-Null
-}
 
 # Node helper owns append + durable event identity under one lock.
 $appendHelper = Join-Path $PSScriptRoot 'append-event.js'
@@ -241,78 +227,10 @@ try {
     if ("$appendResult".Trim() -ne 'saved') { exit 0 }
 } catch { Exit-MnemoError -Context 'append-event' -Message $_.Exception.Message }
 
-# ─────────────────────────────────────────────
-# Gotchas/Learned 관찰 기록 (memory/gotchas/ + memory/learned/)
-# stop 이벤트에서만 수행 (턴 단위 관찰)
-# ─────────────────────────────────────────────
-if ($response -and $response.Length -ge 5) {
-    # 턴 텍스트에 error라는 단어가 있다는 이유로 실패로 보면, 에러를 '설명한' 응답까지
-    # gotchas로 들어간다. 줄 머리의 에러 형태만 실패로 본다 (Claude 훅과 같은 규칙).
-    $errorShape = '(?im)^\s*(?:(?:fatal|error|err)\s*:|Traceback \(most recent call last\)|' +
-                  '[A-Za-z_.]*(?:Error|Exception)\s*:|' +
-                  '(?:bash|sh|cmd|zsh)?:?[^\n]{0,40}(?:command not found|No such file or directory|Permission denied)|' +
-                  'ENOENT|ERR_[A-Z_]+|npm ERR!|error TS\d+|error CS\d+)'
-    $hasError = $response -match $errorShape
-    $secretPattern = '(?i)(api[_-]?key|token|secret|password|authorization)["''\s:=]+[A-Za-z0-9_\-/.+=]{8,}'
-    $safeResponse = $response
-    if ($safeResponse.Length -gt 3000) { $safeResponse = $safeResponse.Substring(0, 3000) + "...[truncated]" }
-    $safeResponse = $safeResponse -replace $secretPattern, '$1: [REDACTED]'
-
-    $sessionId = "$($payload.sessionId)"
-    if (-not $sessionId) { $sessionId = "unknown" }
-
-    # PS 5.1 호환: Join-Path는 3개 인수 미지원. 중첩 호출로 처리.
-    $memoryDir = Join-Path $ProjectRoot "memory"
-    if ($hasError) {
-        $obsTargetDir = Join-Path $memoryDir "gotchas"
-        $obsEventType = "turn_error"
-    } else {
-        $obsTargetDir = Join-Path $memoryDir "learned"
-        $obsEventType = "turn_success"
-    }
-
-    if (-not (Test-Path $obsTargetDir)) {
-        New-Item -ItemType Directory -Path $obsTargetDir -Force | Out-Null
-    }
-    $obsFile = Join-Path $obsTargetDir "observations.jsonl"
-    $obs = @{
-        timestamp = (Get-Date -Format "o")
-        event = $obsEventType
-        cli = "grok"
-        input = ""
-        output = $safeResponse
-        session = $sessionId
-    } | ConvertTo-Json -Compress
-    [System.IO.File]::AppendAllText($obsFile, "$obs`n", $Utf8NoBom)
-
-    # MNEMO_ROTATION_START
-    # 기준값이 없거나 잘못됐으면 상태 알림의 초기화 이후에 회전한다.
-    if ((Test-Path -LiteralPath $obsFile) -and (Get-Item -LiteralPath $obsFile).Length -ge 10MB) {
-        $rotationMarker = Join-Path (Split-Path $obsTargetDir -Parent) ".mnemo-distill-offset"
-        $rotationText = if (Test-Path -LiteralPath $rotationMarker) { [IO.File]::ReadAllText($rotationMarker).Trim() } else { "" }
-        if ($rotationText -match '^(-?\d+)\s+(-?\d+)\s+(\d+)$') {
-            $rotationG = [long]$Matches[1]; $rotationL = [long]$Matches[2]; $rotationRef = $Matches[3]
-            $rotationCount = [long]0
-            foreach ($line in [IO.File]::ReadLines($obsFile)) { $rotationCount++ }
-            if ((Split-Path $obsTargetDir -Leaf) -eq "gotchas") { $rotationG -= $rotationCount } else { $rotationL -= $rotationCount }
-            $archiveDir = Join-Path $obsTargetDir "archive"
-            [IO.Directory]::CreateDirectory($archiveDir) | Out-Null
-           $archiveFile = Join-Path $archiveDir ("observations-" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N") + ".jsonl")
-            $rotationTemp = $rotationMarker + "." + [guid]::NewGuid().ToString("N") + ".tmp"
-           Move-Item -LiteralPath $obsFile -Destination $archiveFile -ErrorAction Stop
-           try {
-                [IO.File]::WriteAllText($rotationTemp, "$rotationG $rotationL $rotationRef", $Utf8NoBom)
-                Move-Item -LiteralPath $rotationTemp -Destination $rotationMarker -Force -ErrorAction Stop
-           } catch {
-               Move-Item -LiteralPath $archiveFile -Destination $obsFile -ErrorAction Stop
-               throw
-            } finally {
-                if (Test-Path -LiteralPath $rotationTemp) { Remove-Item -LiteralPath $rotationTemp -Force }
-           }
-        }
-    }
-    # MNEMO_ROTATION_END
-}
+# 자식 세션만 실행된 작업 공간에는 기억 파일을 만들지 않는다.
+$boundary = Join-Path $ProjectRoot '.mnemo-root'
+if (-not (Test-Path -LiteralPath $boundary)) { [System.IO.File]::WriteAllText($boundary, '', $Utf8NoBom) }
+Ensure-MemoryScaffold -BaseDir $ProjectRoot
 
 # ── mnemo status notify (LLM 호출 X, 비용 0) ──────────────────
 # 주의: stop 이벤트의 stdout은 결정 JSON으로 파싱되므로 stderr만 사용한다.

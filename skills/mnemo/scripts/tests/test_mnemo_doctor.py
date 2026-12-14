@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from unittest.mock import patch
 from pathlib import Path
 
@@ -439,6 +441,55 @@ class MnemoDoctorTests(unittest.TestCase):
                 self.assertIn(expected, row["detail"])
             self.assertIn("--fix", row["hint"])
             self.assertEqual(before, self.snapshot(project), "진단만으로는 아무것도 쓰지 않는다")
+
+    def test_fix_does_not_erase_an_edit_after_record_scan(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, _, _ = self.make_records_project(temp)
+            handoff = root / "docs/handoffs/2026-01-01-000000-a.md"
+            expected = handoff.read_bytes() + b"extra work from another CLI\n"
+
+            def edit_after_scan(project):
+                handoff.write_bytes(expected)
+                return []
+
+            report = doctor.Report()
+            with patch.object(doctor, "memory_files", side_effect=edit_after_scan):
+                doctor.check_record_paths(root, report, fix=True)
+            self.assertEqual(handoff.read_bytes(), expected)
+            self.assertEqual(report.rows[0]["level"], "WARN")
+            self.assertIn(handoff.name, report.rows[0]["detail"])
+            self.assertNotIn("보정함:", report.rows[0]["detail"])
+
+    def test_first_concurrent_chart_visits_share_one_header(self):
+        with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(2) as pool:
+            root = self.make_project(temp)
+            chart = root / "memory" / doctor.CHART_NAME
+            first_seen, release = Event(), Event()
+            is_file = Path.is_file
+
+            def delay_first_header_check(path):
+                exists = is_file(path)
+                if path == chart and not first_seen.is_set():
+                    first_seen.set()
+                    self.assertTrue(release.wait(10))
+                return exists
+
+            with patch.object(Path, "is_file", delay_first_header_check):
+                first = pool.submit(doctor.append_chart, root, {"slot": 1}, [], False)
+                self.assertTrue(first_seen.wait(10))
+                second = pool.submit(doctor.append_chart, root, {"slot": 2}, [], False)
+                try:
+                    second.result(timeout=0.3)
+                except TimeoutError:
+                    pass
+                finally:
+                    release.set()
+                first.result(timeout=10)
+                second.result(timeout=10)
+            saved = chart.read_text(encoding="utf-8")
+            self.assertEqual(saved.count("# Mnemo 진료 기록"), 1)
+            for slot in (1, 2):
+                self.assertEqual(saved.count(f'<!-- metrics {{"slot": {slot}}} -->'), 1)
 
     def test_fix_relativizes_records_with_backups_and_preserves_line_counts(self):
         with tempfile.TemporaryDirectory() as temp:

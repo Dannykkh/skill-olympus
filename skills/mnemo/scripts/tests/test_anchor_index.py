@@ -11,10 +11,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event, Timer
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 BUILD = SCRIPTS / "build_anchor_index.py"
+sys.path.insert(0, str(SCRIPTS))
+import build_anchor_index as anchors
+import create_handoff as creator
 
 
 class AnchorIndexTests(unittest.TestCase):
@@ -92,6 +98,53 @@ class AnchorIndexTests(unittest.TestCase):
             self.assertIn("077-b", text)
             # 파생 색인이다 — 원본을 고치지 않는다.
             self.assertIn("직접 편집하지 마세요", text)
+
+    def test_delayed_handoff_cannot_overwrite_a_later_cli_refresh(self):
+        with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(1) as pool:
+            root = self.project(temp)
+            self.entry(root, "architecture", "010-a.md", "files: src/a.py")
+            read, release = Event(), Event()
+            build = anchors.build
+
+            def delayed(path):
+                snapshot = build(path)
+                read.set()
+                self.assertTrue(release.wait(10))
+                return snapshot
+
+            with patch.object(anchors, "build", delayed):
+                earlier = pool.submit(creator.refresh_anchor_index, root)
+                self.assertTrue(read.wait(10))
+                self.entry(root, "architecture", "020-b.md", "files: src/b.py")
+                with subprocess.Popen([sys.executable, "-B", str(BUILD), "--out"], cwd=root,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as later:
+                    try:
+                        later.wait(timeout=0.6)
+                    except subprocess.TimeoutExpired:
+                        pass  # A coordinated writer waits until the first refresh finishes.
+                    finally:
+                        release.set()
+                    self.assertIn("RAN", earlier.result(timeout=10))
+                    self.assertEqual(later.wait(timeout=15), 0, later.stderr.read())
+            saved = (root / "memory/.mnemo-anchor-index.md").read_text(encoding="utf-8")
+            self.assertIn("## src/a.py", saved)
+            self.assertIn("## src/b.py", saved)
+
+    def test_refresh_survives_a_short_read_of_the_previous_index(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.project(temp)
+            self.entry(root, "architecture", "010-a.md", "files: src/a.py")
+            target = root / "memory/.mnemo-anchor-index.md"
+            target.write_text("# previous", encoding="utf-8")
+            with target.open("rb") as reader:
+                release = Timer(0.1, reader.close)
+                release.start()
+                try:
+                    result = creator.refresh_anchor_index(root)
+                finally:
+                    release.join()
+            self.assertIn("RAN", result)
+            self.assertIn("## src/a.py", target.read_text(encoding="utf-8"))
 
     def test_each_file_lists_living_and_recent_decisions_first(self):
         """편집 훅은 앞의 몇 건만 싣는다 — 대체된 옛 결정이 상위를 차지하면 지금 기대는 결정이 잘린다."""

@@ -23,9 +23,8 @@ Safety
 - Idempotent: assistant turns are keyed on JSONL line uuid via a sidecar index
   file at conversations/.mnemo-index.json; user inputs are keyed on the same
   `mnemo-claude-event` marker the hooks write (session id + promptId)
-- Legacy-compatible: on first run, inspects an existing conversations file,
-  matches by 80-char fingerprint, and marks already-present turns as "seen"
-  so they are not duplicated
+- Legacy-compatible: each existing, unindexed Assistant entry can cover one
+  transcript UUID via the old 80-character fingerprint.
 - Dry-run supported (--dry-run)
 
 Usage
@@ -45,11 +44,14 @@ Called from hooks/reconcile-conversations.ps1/.sh at SessionStart or via
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -68,7 +70,8 @@ if hasattr(sys.stdout, "reconfigure"):
 # ---------- config ----------
 
 CONV_FILENAME_TEMPLATE = "{date}-claude.md"
-FINGERPRINT_LEN = 80  # matches save-response.ps1/.sh fingerprint length
+FINGERPRINT_LEN = 80  # legacy save-response fingerprint length
+TURN_HEADER = re.compile(r"(?m)^##[ \t]+\[\d{1,2}:\d{2}(?::\d{2})?\][ \t]+(User|Assistant)[ \t]*$")
 # 이 시간 안에 바뀐 원본의 마지막 열린 턴은 아직 진행 중일 수 있어 복구하지 않는다.
 # 다음 SessionStart가 7일 창 안에서 다시 본다.
 OPEN_TURN_GRACE_SECONDS = 600
@@ -123,7 +126,7 @@ if not (_mnemo_module_dir / "mnemo_project_root.py").is_file():
     _mnemo_module_dir = Path(__file__).resolve().parents[2] / "mnemo" / "scripts"
 sys.path.insert(0, str(_mnemo_module_dir))
 from mnemo_index import INDEX_FILENAME, load_index, save_index
-from mnemo_markdown import PRIVATE
+from mnemo_markdown import PRIVATE, mask_fences
 from mnemo_project_root import detect_project_root, validate_project_root
 
 
@@ -387,13 +390,9 @@ def utc_iso_to_local(ts: str) -> tuple[str, str]:
 
 # ---------- conversations file I/O ----------
 
-def ensure_conv_header(conv_path: Path, project_root: Path, date: str) -> None:
-    """Create conversations file with frontmatter if it does not exist."""
-    if conv_path.exists():
-        return
-    conv_path.parent.mkdir(parents=True, exist_ok=True)
+def conversation_header(project_root: Path, date: str) -> str:
     project_name = project_root.name
-    header = (
+    return (
         f"---\n"
         f"date: {date}\n"
         f"project: {project_name}\n"
@@ -402,17 +401,17 @@ def ensure_conv_header(conv_path: Path, project_root: Path, date: str) -> None:
         f"---\n\n"
         f"# {date}\n\n"
     )
-    conv_path.write_text(header, encoding="utf-8")
 
 
-def append_turn(conv_path: Path, turn: AssistantTurn) -> None:
-    """Append an assistant turn in the save-response.ps1 format."""
+def render_turn(turn: AssistantTurn) -> str:
+    """Format an assistant response without writing ahead of the shared index."""
     # <private> blocks are redacted at save-response time, but we also redact
     # here defensively in case the transcript contains raw content.
     text = redact_private(turn.text)
-    entry = f"\n## [{turn.local_time}] Assistant\n\n{text}\n"
-    with conv_path.open("a", encoding="utf-8") as f:
-        f.write(entry)
+    # A delayed Stop can arrive after recovery. It checks this UUID marker and
+    # the complete answer before deciding that delivery is a replay.
+    marker = hashlib.sha256(f"assistant-uuid:{turn.uuid}".encode("utf-8")).hexdigest()
+    return f"\n## [{turn.local_time}] Assistant\n\n{text}\n<!-- mnemo-claude-event:{marker} -->\n"
 
 
 def redact_private(text: str) -> str:
@@ -422,10 +421,6 @@ def redact_private(text: str) -> str:
 
 # ---------- sidecar index ----------
 
-def is_indexed(index: dict, date: str, uuid: str) -> bool:
-    return uuid in set(index.get("claude", {}).get(date, []))
-
-
 def add_to_index(index: dict, date: str, uuid: str) -> None:
     bucket = index.setdefault("claude", {}).setdefault(date, [])
     if uuid not in bucket:
@@ -434,17 +429,17 @@ def add_to_index(index: dict, date: str, uuid: str) -> None:
 
 # ---------- legacy fingerprint compatibility ----------
 
-def legacy_fingerprint_present(conv_text: str, turn_text: str) -> bool:
-    """
-    save-response.ps1/.sh uses the first 80 chars of the response as a
-    fingerprint. If an existing conversations file already contains that
-    fingerprint, the turn is already saved — mark it seen in the index
-    without writing a duplicate.
-    """
-    if not conv_text or not turn_text:
-        return False
-    fp = turn_text[:FINGERPRINT_LEN]
-    return fp in conv_text
+def assistant_fingerprints(content: str) -> Counter[str]:
+    """복구 전 Assistant 본문만 센다. 사용자 입력과 예시의 제목은 답이 아니다."""
+    counts: Counter[str] = Counter()
+    text = content.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    headers = list(TURN_HEADER.finditer(mask_fences(text, closed_only=True)))
+    for i, header in enumerate(headers):
+        if header.group(1) == "Assistant":
+            end = headers[i + 1].start() if i + 1 < len(headers) else len(text)
+            body = text[header.end():end].split("\n<!-- mnemo-claude-event:", 1)[0].strip()
+            counts[redact_private(body)[:FINGERPRINT_LEN]] += 1
+    return counts
 
 
 # ---------- main reconcile loop ----------
@@ -488,29 +483,39 @@ def reconcile(
     # Sort chronologically so appends arrive in the right order.
     all_turns.sort(key=lambda t: t.timestamp_utc)
 
-    # Cache conversation file contents for legacy fingerprint checks.
-    conv_text_cache: dict[str, str] = {}
+    # Stop 수신일이 원본의 응답일과 다를 수 있다. UUID는 날짜 전체에서 먼저 대조한다.
+    indexed = {uuid for ids in index["claude"].values() for uuid in ids}
+    known = {turn.uuid: redact_private(turn.text)[:FINGERPRINT_LEN]
+             for turn in all_turns if turn.uuid in indexed}
+    legacy: dict[str, Counter[str]] = {}
+    pages: dict[Path, list[str]] = {}
 
     for turn in all_turns:
         if not turn.text:
             stats.skipped_empty += 1
             continue
 
-        if is_indexed(index, turn.local_date, turn.uuid):
+        if turn.uuid in indexed:
             stats.already_indexed += 1
             continue
 
         conv_path = conv_dir / CONV_FILENAME_TEMPLATE.format(date=turn.local_date)
 
-        # Load (and cache) existing conversation text for legacy match.
-        if turn.local_date not in conv_text_cache:
-            conv_text_cache[turn.local_date] = (
-                conv_path.read_text(encoding="utf-8", errors="replace")
-                if conv_path.exists()
-                else ""
-            )
+        # 먼저 저장한 답을 다른 UUID에 다시 배정하지 않는다. 뒤에 추가한 답도 후보에 넣지 않는다.
+        if turn.local_date not in legacy:
+            original = index.snapshot(conv_path)
+            saved = assistant_fingerprints(original or "")
+            pages[conv_path] = [original if original is not None else conversation_header(project_root, turn.local_date)]
+            ids = index["claude"].get(turn.local_date, [])
+            if sum(saved.values()) <= len(ids):
+                saved.clear()
+            else:
+                saved.subtract(known[uuid] for uuid in ids if uuid in known)
+            legacy[turn.local_date] = saved
 
-        if legacy_fingerprint_present(conv_text_cache[turn.local_date], turn.text):
+        fingerprint = redact_private(turn.text)[:FINGERPRINT_LEN]
+        if legacy[turn.local_date][fingerprint] > 0:
+            legacy[turn.local_date][fingerprint] -= 1
             add_to_index(index, turn.local_date, turn.uuid)
             stats.legacy_matched += 1
             continue
@@ -524,17 +529,15 @@ def reconcile(
                 print(f"[dry-run] would append {turn.local_date} {turn.local_time} {preview}")
             continue
 
-        ensure_conv_header(conv_path, project_root, turn.local_date)
-        append_turn(conv_path, turn)
-        # Update cache so subsequent turns in the same date see the new content.
-        conv_text_cache[turn.local_date] = conv_path.read_text(
-            encoding="utf-8", errors="replace"
-        )
+        pages[conv_path].append(render_turn(turn))
         add_to_index(index, turn.local_date, turn.uuid)
         stats.newly_written += 1
         stats.dates_touched.add(turn.local_date)
 
     if not dry_run:
+        for path, chunks in pages.items():
+            if len(chunks) > 1:
+                index.stage(path, "".join(chunks))
         save_index(conv_dir, index)
 
     stats.unique_turns = len(all_turns)

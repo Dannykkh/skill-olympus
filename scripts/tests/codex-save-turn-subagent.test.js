@@ -20,6 +20,26 @@ const hasPowerShell = spawnSync(ps, ['-NoProfile', '-Command', 'exit 0'], { wind
 const AGENTS_TEXT = '# AGENTS.md instructions for D:\\example\n\n<INSTRUCTIONS>\n## 규칙\n- 답변은 한국어로\n</INSTRUCTIONS>';
 const ENV_TEXT = '<environment_context>\n  <cwd>D:\\example</cwd>\n</environment_context>';
 
+test('mixed notify and rollout input keeps the real prompt, without injected context', t => {
+  const { prepareTurn } = require(path.join(hooksDir, 'store-turn.js'));
+  const file = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'codex-mixed-')), 'session.jsonl');
+  t.after(() => { fs.unlinkSync(file); fs.rmdirSync(path.dirname(file)); });
+  const title = '# AGENTS.md instructions 제목을 검토해 줘';
+  for (const heading of [AGENTS_TEXT, AGENTS_TEXT.replace(' for D:\\example', '')]) {
+    const content = [heading, title, ENV_TEXT, '두 번째 줄'].map(text => ({ type: 'input_text', text }));
+    const message = { type: 'message', role: 'user', content };
+    const payload = { 'turn-id': 'mixed-1', 'last-assistant-message': '완료' };
+    fs.writeFileSync(file, [
+      { type: 'event_msg', payload: { type: 'task_started', turn_id: 'mixed-1' } },
+      { type: 'response_item', payload: message },
+    ].map(item => JSON.stringify(item)).join('\n'));
+    for (const turn of [prepareTurn({ ...payload, 'input-messages': [message] }), prepareTurn(payload, file)]) {
+      assert.equal(turn.userCount, 1);
+      assert.equal(turn.userText, title + '\n두 번째 줄');
+    }
+  }
+});
+
 function pad(n) { return String(n).padStart(2, '0'); }
 
 function uuidv7(ms) {
@@ -81,6 +101,11 @@ function history(project) {
     .map(name => fs.readFileSync(path.join(dir, name), 'utf8')).join('\n');
 }
 
+function observations(project, category = 'learned') {
+  const file = path.join(project, 'memory', category, 'observations.jsonl');
+  return fs.readFileSync(file, 'utf8').trim().split(/\r?\n/).map(line => JSON.parse(line));
+}
+
 function debugLog(codexHome) {
   const file = path.join(codexHome, 'hooks', 'save-turn-debug.log');
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -92,18 +117,109 @@ for (const shell of ['PowerShell', 'Bash']) {
   const slash = value => (isBash ? value.replaceAll('\\', '/') : value);
 
   // Codex는 notify 입력 JSON을 마지막 인수로 넘긴다. 따옴표 이스케이프를 피하려고 파일 경로로 넘긴다(훅이 지원).
-  function run(fx, payload, { viaStdin = false } = {}) {
+  function run(fx, payload, { viaStdin = false, bridgeProbe = false } = {}) {
     const payloadFile = path.join(fx.base, `payload-${crypto.randomUUID()}.json`);
     const payloadText = JSON.stringify({ type: 'agent-turn-complete', cwd: fx.project, ...payload });
     fs.writeFileSync(payloadFile, payloadText);
     const script = path.join(hooksDir, `save-turn.${isBash ? 'sh' : 'ps1'}`);
     const args = isBash ? [slash(script), slash(payloadFile)] : ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, payloadFile];
     if (viaStdin) args.pop();
-    const env = { ...process.env, CODEX_HOME: isBash ? slash(fx.codexHome) : fx.codexHome, MNEMO_DISABLE: '0', CODEX_HOOK_BRIDGE_HOOKS: 'none' };
+    const env = { ...process.env, CODEX_HOME: isBash ? slash(fx.codexHome) : fx.codexHome, MNEMO_DISABLE: '0', CODEX_HOOK_BRIDGE_HOOKS: bridgeProbe ? 'protect-files' : 'none' };
     for (const key of ['CODEX_WORKSPACE_ROOT', 'MNEMO_STRICT']) delete env[key];
     const result = spawnSync(isBash ? bash : ps, args, { env, input: viaStdin ? payloadText : undefined, encoding: 'utf8', timeout: 60000, windowsHide: true });
     assert.equal(result.status, 0, result.stderr || String(result.error));
   }
+
+  test(`${shell} bridges only the notifying thread and turn, including workers`, { skip }, t => {
+    const fx = fixture(t);
+    const hooks = path.join(fx.codexHome, 'hooks');
+    fs.mkdirSync(hooks);
+    const log = path.join(hooks, 'probe.jsonl');
+    // stdin을 기록하는 가짜 훅으로 실제 검사 경로와 호출 횟수를 확인한다.
+    if (process.platform === 'win32') {
+      fs.writeFileSync(path.join(hooks, 'protect-files.ps1'),
+        '[IO.File]::AppendAllText((Join-Path $PSScriptRoot "probe.jsonl"), [Console]::In.ReadToEnd() + [Environment]::NewLine)');
+    } else {
+      fs.writeFileSync(path.join(hooks, 'protect-files.sh'), '{ cat; echo; } >> "$CODEX_HOME/hooks/probe.jsonl"\n');
+    }
+    const checked = () => fs.readFileSync(log, 'utf8').trim().split(/\r?\n/)
+      .map(line => path.basename(JSON.parse(line).tool_input.file_path));
+    const patch = name => ({ type: 'response_item', payload: {
+      type: 'custom_tool_call', name: 'apply_patch', input: `*** Begin Patch\n*** Update File: ${name}\n*** End Patch`,
+    } });
+    const event = (type, turn_id) => ({ type: 'event_msg', payload: { type, turn_id } });
+    const now = Date.now();
+    const parent = uuidv7(now), worker = uuidv7(now + 1);
+    const first = uuidv7(now + 2), second = uuidv7(now + 3), child = uuidv7(now + 4);
+    const parentFile = writeSession(fx.codexHome, {
+      id: parent, cwd: fx.project, mtime: new Date(now - 5000),
+      lines: [
+        event('task_started', first), patch('parent.txt'), userLine('Follow-up'), patch('follow-up.txt'),
+        event('task_complete', first), event('task_started', second), patch('next.txt'), event('task_complete', second),
+      ],
+    });
+    writeSession(fx.codexHome, {
+      id: worker, subagent: true, cwd: fx.project,
+      lines: [
+        { type: 'session_meta', payload: { id: parent, cwd: fx.project } },
+        event('task_started', child), patch('worker.txt'), event('task_complete', child),
+      ],
+    });
+    const notify = fields => run(fx, {
+      'input-messages': ['Question'], 'last-assistant-message': 'Answer', ...fields,
+    }, { bridgeProbe: true });
+    notify({ 'thread-id': parent, 'turn-id': first });
+    assert.ok(fs.existsSync(log), debugLog(fx.codexHome));
+    assert.deepEqual(checked(), ['follow-up.txt', 'parent.txt']);
+    fs.utimesSync(parentFile, new Date(now + 5000), new Date(now + 5000));
+    notify({ thread_id: worker, turn_id: child, 'input-messages': [] });
+    assert.deepEqual(checked(), ['follow-up.txt', 'parent.txt', 'worker.txt']);
+    const missing = uuidv7(now + 5), unsaved = uuidv7(now + 6);
+    notify({ 'thread-id': missing, 'turn-id': unsaved });
+    notify({ 'turn-id': second });
+    assert.deepEqual(checked(), ['follow-up.txt', 'parent.txt', 'worker.txt']);
+    assert.equal((debugLog(fx.codexHome).match(/hook-bridge-skip: no thread session/g) || []).length, 2);
+    assert.ok(history(fx.project).includes(second));
+    assert.ok(!history(fx.project).includes(child));
+    assert.deepEqual(observations(fx.project).map(o => [o.session, o.turn_id, o.files]), [
+      [parent, first, ['follow-up.txt', 'parent.txt']],
+      [missing, unsaved, []],
+      ['unknown', second, []],
+    ]);
+  });
+
+  test(`${shell} records completed Codex file changes from a long turn once and relative to the project`, { skip }, t => {
+    const fx = fixture(t);
+    const cwd = path.join(fx.project, 'src');
+    fs.mkdirSync(cwd);
+    const id = crypto.randomUUID(), turn = crypto.randomUUID(), later = crypto.randomUUID();
+    const event = (type, turn_id, item) => ({ type: 'event_msg', payload: { type, turn_id, item } });
+    const edit = (turnId, changes, status = 'completed') =>
+      event('item_completed', turnId, { type: 'FileChange', status, changes });
+    writeSession(fx.codexHome, { id, cwd, lines: [
+      event('task_started', turn),
+      edit(turn, {
+        [path.join(cwd, '새 파일.ts')]: { type: 'add' },
+        'old.ts': { type: 'update', move_path: 'moved.ts' },
+        [path.join(fx.base, 'outside.ts')]: { type: 'update' },
+      }),
+      edit(turn, { 'moved.ts': { type: 'update' } }),
+      edit(turn, { 'failed.ts': { type: 'update' } }, 'failed'),
+      edit(later, { 'unrelated.ts': { type: 'add' } }),
+      assistantLine('x'.repeat(4 * 1024 * 1024)),
+      event('task_complete', turn),
+      event('task_started', later), edit(later, { 'later.ts': { type: 'add' } }), event('task_complete', later),
+    ] });
+    const payload = { cwd, thread_id: id, turn_id: turn,
+      'input-messages': ['질문'], 'last-assistant-message': 'Error: test fixture' };
+    run(fx, payload);
+    run(fx, payload);
+    const records = observations(fx.project, 'gotchas');
+    assert.equal(records.length, 1);
+    assert.equal(records[0].session, id);
+    assert.equal(records[0].turn_id, turn);
+    assert.deepEqual(records[0].files.sort(), ['src/moved.ts', 'src/old.ts', 'src/새 파일.ts']);
+  });
 
   test(`${shell} save-turn accepts stdin payloads with Unicode, private redaction and replay deduplication`, { skip }, t => {
     const fx = fixture(t);
@@ -142,6 +258,32 @@ for (const shell of ['PowerShell', 'Bash']) {
     assert.ok(!saved.includes('hidden-follow-up'));
     run(fx, payload);
     assert.equal(history(fx.project), saved);
+  });
+
+  test(`${shell} saves only the notified turn from cumulative input, including repeated prompts`, { skip }, t => {
+    const fx = fixture(t);
+    const stamp = Date.now();
+    const id = uuidv7(stamp), old = uuidv7(stamp + 1), wanted = uuidv7(stamp + 2), later = uuidv7(stamp + 3);
+    const event = (type, turn_id) => ({ type: 'event_msg', payload: { type, turn_id } });
+    writeSession(fx.codexHome, { id, cwd: fx.project, lines: [
+      event('task_started', old), userLine('이전 요청'), userLine('계속'), event('task_complete', old),
+      event('task_started', wanted), userLine(ENV_TEXT), userLine('계속'), userLine('같은 턴의 추가 요청'),
+      event('task_complete', wanted), event('task_started', later),
+      { type: 'event_msg', payload: { type: 'user_message', message: '다음 작업' } },
+      event('task_complete', later),
+    ] });
+    const cumulative = ['이전 요청', '계속', '계속', '같은 턴의 추가 요청'];
+    const notify = (turn, input) => run(fx, { 'thread-id': id, 'turn-id': turn, 'input-messages': input,
+      'last-assistant-message': '확인' });
+    notify(wanted, cumulative);
+    notify(later, [...cumulative, '다음 작업']);
+    const saved = history(fx.project);
+    assert.ok(!saved.includes('이전 요청'));
+    for (const phrase of ['계속', '같은 턴의 추가 요청', '다음 작업']) {
+      assert.equal(saved.split(phrase).length - 1, 1);
+    }
+    notify(old, ['보존할 첫 입력', '입력이 일치하지 않는 경우']);
+    assert.ok(history(fx.project).includes('보존할 첫 입력'));
   });
 
   test(`${shell} save-turn preserves short answers and literal backslashes`, { skip }, t => {

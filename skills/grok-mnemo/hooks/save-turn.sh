@@ -218,18 +218,6 @@ ROOT_HELPER="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/mnemo-project-r
 [ -f "$ROOT_HELPER" ] || ROOT_HELPER="${ROOT_HELPER%/mnemo-project-root.js}/../../../hooks/mnemo-project-root.js"
 PROJECT_ROOT=$(printf '%s' "$INPUT" | node "$ROOT_HELPER" --grok 2>/dev/null) || exit 0
 [ -n "$PROJECT_ROOT" ] || exit 0
-[ -e "$PROJECT_ROOT/.mnemo-root" ] || : > "$PROJECT_ROOT/.mnemo-root"
-
-# 대화 디렉토리 및 파일
-CONV_DIR="$PROJECT_ROOT/conversations"
-TODAY=$(date +%Y-%m-%d)
-CONV_FILE="$CONV_DIR/$TODAY-grok.md"
-PROJECT_NAME=$(basename "$PROJECT_ROOT")
-
-ensure_memory_scaffold "$PROJECT_ROOT"
-
-# 폴더 생성
-mkdir -p "$CONV_DIR"
 
 # Keep persistence identical to the Windows adapter; stdout stays internal.
 APPEND_HELPER="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/append-event.js"
@@ -238,73 +226,9 @@ APPEND_RESULT=$(printf '%s' "$INPUT" | node "$APPEND_HELPER" "$PROJECT_ROOT") ||
 [ "$APPEND_RESULT" != "pending" ] || exit_mnemo_error 'append-event' 'event queued for retry'
 [ "$APPEND_RESULT" = "saved" ] || exit 0
 
-# ─────────────────────────────────────────────
-# Gotchas/Learned 관찰 기록 (memory/gotchas/ + memory/learned/)
-# stop 이벤트에서만 수행 (턴 단위 관찰)
-# ─────────────────────────────────────────────
-if [ -n "$RESPONSE" ] && [ ${#RESPONSE} -ge 5 ]; then
-    OBS_TARGET_DIR=""
-    OBS_EVENT_TYPE=""
-
-    if echo "$RESPONSE" | grep -qE '^[[:space:]]*(([Ff]atal|[Ee]rror|ERR)[[:space:]]*:|Traceback \(most recent call last\)|[A-Za-z_.]*(Error|Exception)[[:space:]]*:|.{0,40}(command not found|No such file or directory|Permission denied)|ENOENT|ERR_[A-Z_]+|npm ERR!|error TS[0-9]+|error CS[0-9]+)' 2>/dev/null; then
-        OBS_TARGET_DIR="$PROJECT_ROOT/memory/gotchas"
-        OBS_EVENT_TYPE="turn_error"
-    else
-        OBS_TARGET_DIR="$PROJECT_ROOT/memory/learned"
-        OBS_EVENT_TYPE="turn_success"
-    fi
-
-    mkdir -p "$OBS_TARGET_DIR"
-    OBS_FILE="$OBS_TARGET_DIR/observations.jsonl"
-
-    SAFE_RESPONSE="$(echo "$RESPONSE" | head -c 3000 | sed -E 's/(api[_-]?key|token|secret|password|authorization)([\"'"'"' :=]+)[A-Za-z0-9_\\/\\.+=]{8,}/\1\2[REDACTED]/gi' 2>/dev/null || echo "$RESPONSE" | head -c 3000)"
-    OBS_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-    SESSION_ID=$(json_field 'sessionId')
-    [ -z "$SESSION_ID" ] && SESSION_ID="unknown"
-
-    if command -v jq &>/dev/null; then
-        jq -n -c \
-            --arg ts "$OBS_TS" \
-            --arg ev "$OBS_EVENT_TYPE" \
-            --arg cli "grok" \
-            --arg inp "" \
-            --arg out "$SAFE_RESPONSE" \
-            --arg sess "$SESSION_ID" \
-            '{timestamp:$ts, event:$ev, cli:$cli, input:$inp, output:$out, session:$sess}' \
-            >> "$OBS_FILE" 2>/dev/null
-    fi
-
-    # MNEMO_ROTATION_START
-    # 기준값이 없거나 잘못됐으면 상태 알림의 초기화 이후에 회전한다.
-    if [ -f "$OBS_FILE" ] && [ "$(wc -c < "$OBS_FILE")" -ge 10485760 ]; then
-        ROTATION_MARKER="$(dirname "$OBS_TARGET_DIR")/.mnemo-distill-offset"
-        ROTATION_TEXT=$(cat "$ROTATION_MARKER" 2>/dev/null || true)
-        if [[ "$ROTATION_TEXT" =~ ^(-?[0-9]+)[[:space:]]+(-?[0-9]+)[[:space:]]+([0-9]+)$ ]]; then
-            ROTATION_G=${BASH_REMATCH[1]}; ROTATION_L=${BASH_REMATCH[2]}; ROTATION_REF=${BASH_REMATCH[3]}
-            ROTATION_COUNT=$(awk 'END { print NR }' "$OBS_FILE")
-            if [ "$(basename "$OBS_TARGET_DIR")" = gotchas ]; then
-                ROTATION_G=$((ROTATION_G - ROTATION_COUNT))
-            else
-                ROTATION_L=$((ROTATION_L - ROTATION_COUNT))
-            fi
-            ROTATION_ARCHIVE="$OBS_TARGET_DIR/archive"
-            if mkdir -p "$ROTATION_ARCHIVE"; then
-                ROTATION_DEST=$(mktemp "$ROTATION_ARCHIVE/observations-$(date +%Y%m%d-%H%M%S)-XXXXXXXX") || ROTATION_DEST=""
-                if [ -n "$ROTATION_DEST" ]; then
-                   if mv "$OBS_FILE" "$ROTATION_DEST.jsonl"; then
-                        ROTATION_TEMP=$(mktemp "$ROTATION_MARKER.XXXXXXXX") || ROTATION_TEMP=""
-                        if [ -z "$ROTATION_TEMP" ] || ! { printf '%s %s %s\n' "$ROTATION_G" "$ROTATION_L" "$ROTATION_REF" > "$ROTATION_TEMP" && mv "$ROTATION_TEMP" "$ROTATION_MARKER"; }; then
-                           mv "$ROTATION_DEST.jsonl" "$OBS_FILE"
-                       fi
-                        [ -z "$ROTATION_TEMP" ] || rm -f "$ROTATION_TEMP"
-                   fi
-                    rm -f "$ROTATION_DEST"
-                fi
-            fi
-        fi
-    fi
-    # MNEMO_ROTATION_END
-fi
+# 자식 세션만 실행된 작업 공간에는 기억 파일을 만들지 않는다.
+[ -e "$PROJECT_ROOT/.mnemo-root" ] || : > "$PROJECT_ROOT/.mnemo-root"
+ensure_memory_scaffold "$PROJECT_ROOT"
 
 # ── mnemo status notify (LLM 호출 X, 비용 0) ──────────────────
 # 주의: stop 이벤트의 stdout은 결정 JSON으로 파싱되므로 stderr만 사용한다.

@@ -212,6 +212,11 @@ function removeLine(content, regex) {
   return lines.filter((l) => !regex.test(l)).join("\n");
 }
 
+// --previous-notify JSON 문자열의 ]는 여러 줄 TOML 배열의 끝이 아니다.
+function closesNotifyArray(line) {
+  return line.replace(/"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|#.*/g, "").includes("]");
+}
+
 function removeNotifyAssignmentsEverywhere(content) {
   const lines = stripLineEndings(content).split("\n");
   const kept = [];
@@ -225,14 +230,14 @@ function removeNotifyAssignmentsEverywhere(content) {
       }
 
       // notify = [ ... ] single line
-      if (/\]/.test(line)) {
+      if (closesNotifyArray(line)) {
         continue;
       }
 
       // Remove notify = [ ... ] multi-line block
       while (i + 1 < lines.length) {
         i += 1;
-        if (/\]/.test(lines[i])) {
+        if (closesNotifyArray(lines[i])) {
           break;
         }
       }
@@ -287,13 +292,30 @@ function readNotifyArgs(content) {
     if (!/^\s*notify\s*=/.test(lines[i])) continue;
 
     let block = lines[i];
-    while (!/\]/.test(block) && i + 1 < lines.length) {
+    while (!closesNotifyArray(lines[i]) && i + 1 < lines.length) {
       i += 1;
       block += `\n${lines[i]}`;
     }
     return parseTomlStringArray(block);
   }
   return [];
+}
+
+// Computer Use는 기존 notify argv를 JSON 문자열 인수 하나에 보관한다.
+// 안쪽 명령으로 save-turn을 판정하고, 바깥 실행 파일과 인수는 그대로 둔다.
+function notifyTarget(notifyArgs) {
+  const index = notifyArgs.indexOf("--previous-notify");
+  if (index < 0 || notifyArgs[1] !== "turn-ended" ||
+      !/(?:^|[\\/])codex-computer-use(?:\.exe)?$/i.test(notifyArgs[0])) {
+    return notifyArgs;
+  }
+  try {
+    const previous = JSON.parse(notifyArgs[index + 1]);
+    if (Array.isArray(previous) && previous[0] && previous.every(arg => typeof arg === "string")) {
+      return previous;
+    }
+  } catch { /* An invalid chain cannot be safely rewritten. */ }
+  return null;
 }
 
 function getNotifyScriptPath(notifyArgs) {
@@ -479,40 +501,57 @@ function installTomlNotify(configPath, notifyArgs, hooksDir) {
   }
 
   const existingNotifyArgs = readNotifyArgs(content);
+  const target = notifyTarget(existingNotifyArgs);
+  if (!target) {
+    console.error("      Invalid --previous-notify command. Existing config.toml preserved.");
+    process.exit(1);
+  }
   const hadNotify = /^\s*notify\s*=/m.test(content);
+  const hasSaveTurn = hadNotify && notifyChainsSaveTurn(target);
+  const nested = target !== existingNotifyArgs;
   let finalNotifyArgs = notifyArgs;
 
   // 판정 순서 중요: save-turn 체인 검사가 IDE 알림 검사보다 먼저여야 한다.
   // 외부 도구가 "save-turn 체인 + 자체 알림"을 겸하는 래퍼를 notify에 설치한 경우,
   // IDE 알림 검사를 먼저 하면 save-turn을 정상 체인 중인 래퍼까지 제거해
   // 외부 도구의 notify 통합이 조용히 끊긴다 (2026-06-13 실제 발생).
-  if (hadNotify && notifyChainsSaveTurn(existingNotifyArgs)) {
-    repairNotifyForwarding(existingNotifyArgs, hooksDir);
-    finalNotifyArgs = repairNotifyShell(existingNotifyArgs);
+  if (hasSaveTurn || nested) {
+    repairNotifyForwarding(target, hooksDir);
+  }
+  if (hasSaveTurn) {
+    finalNotifyArgs = nested ? existingNotifyArgs : repairNotifyShell(target);
     console.log("      Refreshing existing save-turn notify chain");
   } else if (
+    !nested &&
     hadNotify &&
     existingNotifyArgs.length > 0 &&
     notifyLooksLikeDesktopOrIdeNotification(existingNotifyArgs)
   ) {
     console.log("      Removing existing desktop/IDE notification chain");
   } else if (hadNotify && existingNotifyArgs.length > 0 && hooksDir) {
-    const wrapperNotifyArgs = writeNotifyWrapper(hooksDir, existingNotifyArgs);
+    const wrapperNotifyArgs = writeNotifyWrapper(hooksDir, target);
     if (wrapperNotifyArgs) {
-      finalNotifyArgs = wrapperNotifyArgs;
+      if (nested) {
+        // Computer Use가 먼저 실행되도록 기존 알림 인수만 Mnemo 래퍼로 교체한다.
+        finalNotifyArgs = [...existingNotifyArgs];
+        finalNotifyArgs[finalNotifyArgs.indexOf("--previous-notify") + 1] = JSON.stringify(wrapperNotifyArgs);
+      } else {
+        finalNotifyArgs = wrapperNotifyArgs;
+      }
       console.log("      Preserving existing notify via codex-mnemo wrapper");
     }
   }
 
-  const newLine = stringifyNotify(finalNotifyArgs);
-  console.log(
-    hadNotify
-      ? "      Replacing existing notify config with codex-mnemo format"
-      : "      Adding notify config",
-  );
-
-  content = removeNotifyAssignmentsEverywhere(content);
-  content = insertRootLine(content, newLine);
+  if (!nested || !hasSaveTurn) {
+    console.log(
+      hadNotify
+        ? "      Replacing existing notify config with codex-mnemo format"
+        : "      Adding notify config",
+    );
+    content = removeNotifyAssignmentsEverywhere(content);
+    const assignment = nested ? `notify = ${JSON.stringify(finalNotifyArgs)}` : stringifyNotify(finalNotifyArgs);
+    content = insertRootLine(content, assignment);
+  }
   // Keep spinners and general animations; disable decorative Astra stars.
   for (const [key, value] of Object.entries(INSTALL_TUI_SETTINGS)) {
     content = setTuiOption(content, key, value);
@@ -759,7 +798,17 @@ function check() {
       console.log(`      command executable: ${executableOk ? "yes" : "no"}`);
       if (!executableOk) issues += 1;
 
-      const scriptPath = getNotifyScriptPath(notifyArgs);
+      const target = notifyTarget(notifyArgs);
+      if (!target) {
+        console.log("      INVALID --previous-notify command");
+        issues += 1;
+      } else if (target !== notifyArgs) {
+        const previousOk = commandExists(target[0]);
+        console.log(`      previous notify command: ${target[0]}`);
+        console.log(`      previous command executable: ${previousOk ? "yes" : "no"}`);
+        if (!previousOk) issues += 1;
+      }
+      const scriptPath = getNotifyScriptPath(target || []);
       if (scriptPath) {
         const scriptExists = fs.existsSync(path.normalize(scriptPath));
         console.log(`      notify script: ${scriptPath}`);
@@ -767,7 +816,7 @@ function check() {
         if (!scriptExists) issues += 1;
       }
 
-      const hasSaveTurn = notifyChainsSaveTurn(notifyArgs);
+      const hasSaveTurn = target && notifyChainsSaveTurn(target);
       console.log(`      save-turn chained: ${hasSaveTurn ? "yes" : "no"}`);
       if (!hasSaveTurn) issues += 1;
       if (isWindows && scriptPath) {
@@ -875,16 +924,15 @@ function uninstall() {
 `);
 }
 
-// ── Run ──
-if (!fs.existsSync(codexDir)) {
-  console.log(`Note: ${codexDir} directory not found, creating it.`);
-  ensureDir(codexDir);
-}
+// The audit imports the same Computer Use and wrapper handling without installing.
+module.exports = { readNotifyArgs, notifyTarget, getNotifyScriptPath, notifyChainsSaveTurn };
 
-if (isCheck) {
-  check();
-} else if (isUninstall) {
-  uninstall();
-} else {
-  install();
+if (require.main === module) {
+  if (!fs.existsSync(codexDir)) {
+    console.log(`Note: ${codexDir} directory not found, creating it.`);
+    ensureDir(codexDir);
+  }
+  if (isCheck) check();
+  else if (isUninstall) uninstall();
+  else install();
 }

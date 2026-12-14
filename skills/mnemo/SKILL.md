@@ -17,7 +17,8 @@ description: >
 
 ```bash
 node skills/mnemo/install.js              # 설치
-node skills/mnemo/install.js --uninstall  # 제거
+node skills/mnemo/install.js --check      # 저장 훅 4개와 설치 파일·규칙 점검
+node skills/mnemo/install.js --uninstall  # Mnemo 등록 제거와 기존 자동 기억 설정 복원
 ```
 
 ---
@@ -115,7 +116,8 @@ mnemo/
 Claude 도구 호출
     ↓
 [PostToolUse 훅] save-tool-use
-    → 도구명 + 파일경로를 toollog에 한 줄 append
+    → Claude의 matcher가 기존 미기록 도구 12개(Read·Grep·Glob·LS와 작업·팀 관리 일부)를 실행 전에 제외
+    → 나머지 도구명 + 파일경로를 toollog에 한 줄 append
     ↓
 Claude 응답 (끝에 #tags 포함)
     ↓
@@ -138,6 +140,8 @@ Claude 응답 (끝에 #tags 포함)
 저장·재시도는 공통 [대화 레코드 저장 계약](references/record-storage.md)을 따른다.
 Claude는 `UserPromptSubmit` 호출마다 입력 세대를 나눠 같은 문장의 새 입력을 보존한다.
 동일 세대의 응답 재전달은 중복 저장하지 않고, 본문 저장 후에만 UUID를 색인한다.
+복구 시 날짜가 바뀌어도 이미 색인된 UUID를 확인한다. UUID가 없는 구형 기록과 대조할 때는
+복구를 시작하기 전에 존재하던 답변 한 건을 한 번만 사용한다.
 
 > 검색 순서는 `MEMORY.md` → 관련 기억 항목 → 연결 대화·`#tags:` → 대화 본문 → 범위를 좁힌 원본 세션입니다. 태그가 없어도 본문을 확인합니다. [전역 규칙 정본](templates/claude-md-rules.md)의 읽기 전용·카탈로그·핸드오프 기준을 함께 따릅니다. 설치기는 `autoMemoryEnabled=false`로 설정해 새 의미기억을 프로젝트 Mnemo에 모읍니다. 기존 네이티브 기억과 원본 세션은 삭제하지 않습니다.
 
@@ -268,13 +272,19 @@ TermSnap 부품 지도(`codemap/component-map.json`)가 있는 프로젝트에�
 코드맵을 쓰지 않는 프로젝트에는 줄이 없습니다. 지도는 그 부분을 방금 고친 세션이 씁니다 — 지도가 없으면
 이번 세션이 다룬 부분만으로 시작하고, 있으면 고친 부품의 설명을 보강합니다.
 쓰는 법은 [부품 지도 작성](references/component-map.md)이며, "부품 지도 작성해줘" 같은 직접 요청에도
-같은 문서를 따릅니다.
+같은 문서를 따릅니다. 생성기가 제시한 파일 중 끝까지 읽고 설명까지 확인한 행만 `[x]`로 표시하고,
+표시한 행이 있으면 아래 검증 명령에 `--record-reviews`를 붙여 아틀라스와 공유합니다.
 컨텍스트 압축/한계 시 자동 핸드오프는 전역 규칙이며 고정 20턴 타이머가 아닙니다.
 
 ```bash
 python "<module_root>/scripts/create_handoff.py" [task-slug]
 python "<module_root>/scripts/create_handoff.py" "auth-part-2" --continues-from previous.md
+python "<module_root>/scripts/create_handoff.py" "auth" --origin "로그인 수정" --origin-source "session <uuid>"
 ```
+
+같은 초에 같은 이름으로 생성하면 뒤에 `-2`, `-3`을 붙여 각 문서를 보존합니다.
+세션 ID가 있으면 자정과 로그 회전을 넘어 그 세션의 변경을 모읍니다.
+ID가 있는데 관찰이 없으면 태그 대조를 보류하고, ID를 생략하면 당일 전체를 점검합니다.
 
 ### 핸드오프 검증
 
@@ -356,7 +366,7 @@ python scripts/check_staleness.py <handoff-file>
 |------|------|------|
 | 항상 (자동) | 대화·응답 저장 | 훅 (Python 불필요) |
 | 항상 (자동) | 도구 관찰 기록 | PostToolUse 훅 → toollog + `gotchas/learned observations.jsonl` (에러 형태만 실패) |
-| 항상 (자동) | 키워드 태깅 | Claude가 응답 끝에 `#tags:` 추가 |
+| 일반 응답 (자동) | 키워드 태깅 | 출력 형식이 허용하면 응답 끝에 `#tags:` 추가 |
 | 항상 (자동) | 지식 축적 | 중요 결정 시 `memory/`·`MEMORY.md` 갱신 |
 | 항상 | 민감 정보 제외 | `<private>API키</private>` → `[PRIVATE]` |
 | 항상 | 저장 전체 끄기 | `MNEMO_DISABLE=1` — 모든 훅 즉시 종료, 기존 저장분 유지 |

@@ -36,14 +36,143 @@ function fixture(t, initialSettings) {
   const probe = spawnSync(process.execPath, ['-e', 'process.stdout.write(require("node:os").homedir())'], { env, encoding: 'utf8', windowsHide: true });
   assert.equal(probe.status, 0, probe.stderr);
   assert.equal(path.resolve(probe.stdout), path.resolve(home));
-  const run = (...args) => spawnSync(process.execPath, [installer, ...args], { cwd: home, env, encoding: 'utf8', timeout: 30000, windowsHide: true });
+  const execute = (...args) => spawnSync(process.execPath, args, { cwd: home, env, encoding: 'utf8', timeout: 30000, windowsHide: true });
+  const run = (...args) => execute(installer, ...args);
+  const configure = (mode = '--bash') => execute(path.join(repo, 'install-hooks-config.js'), path.join(claude, 'hooks'), settingsPath, mode);
   const invoke = (...args) => {
     const result = run(...args);
     assert.equal(result.status, 0, result.stderr + result.stdout);
     assert.deepEqual(fs.readFileSync(nativeMemory), originalMemory, 'installation must preserve existing native memory');
   };
-  return { claude, statePath, invoke, check: () => run('--check'), readSettings: () => JSON.parse(fs.readFileSync(settingsPath, 'utf8')) };
+  const bashHook = name => ({ type: 'command', command: `bash "${claude.replaceAll('\\', '/')}/hooks/${name}.sh"` });
+  const readSettings = () => JSON.parse(fs.readFileSync(settingsPath, 'utf8').replace(/^\uFEFF/, ''));
+  return { claude, settingsPath, statePath, invoke, run, configure, bashHook, readSettings, check: () => run('--check') };
 }
+
+test('Claude skips only the tool events already ignored by both Mnemo shells', t => {
+  const { settingsPath, invoke, configure, bashHook, check, readSettings } = fixture(t, {});
+  const personal = { type: 'command', command: 'node my-save-tool-use.js' };
+  const legacy = bashHook('save-tool-use');
+  const mixed = { matcher: '.*', hooks: [personal, legacy] };
+  const skipped = ['Glob', 'Grep', 'Read', 'LS', 'TaskCreate', 'TaskUpdate', 'TaskGet',
+    'TaskList', 'TaskOutput', 'TeamCreate', 'TeamDelete', 'SendMessage'];
+  const kept = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'NotebookRead', 'Bash',
+    'Agent', 'Skill', 'Task', 'WebFetch', 'ReadMcpResource', 'mcp__repo__Read', 'ReadMore',
+    'CustomGrep', 'read_file', 'str_replace_editor', 'FutureTool'];
+  function verify() {
+    const groups = readSettings().hooks.PostToolUse;
+    assert.deepEqual(groups.filter(g => g.hooks.some(h => h.command === personal.command)),
+      [{ matcher: '.*', hooks: [personal] }]);
+    const managed = groups.filter(g => g.hooks.some(h => h.command.includes('/save-tool-use.')));
+    assert.equal(managed.length, 1);
+    assert.equal(managed[0].hooks.length, 1);
+    const matcher = new RegExp(managed[0].matcher);
+    for (const name of skipped) assert.equal(matcher.test(name), false, name);
+    for (const name of kept) assert.equal(matcher.test(name), true, name);
+    return managed[0];
+  }
+
+  for (const mode of ['--windows', '--bash']) {
+    fs.writeFileSync(settingsPath, JSON.stringify({ hooks: { PostToolUse: [mixed, legacy] } }));
+    const run = configure(mode);
+    assert.equal(run.status, 0, run.stderr);
+    const hook = verify();
+    assert.ok(hook.hooks[0].command.endsWith(mode === '--windows' ? '.ps1"' : '.sh"'));
+  }
+
+  invoke();
+  const current = verify();
+  assert.equal(check().status, 0);
+  for (const stale of [[{ ...current, matcher: '.*' }], [current, mixed]]) {
+    const settings = readSettings();
+    settings.hooks.PostToolUse = stale.length === 1 ? [...stale, { matcher: '.*', hooks: [personal] }] : stale;
+    fs.writeFileSync(settingsPath, JSON.stringify(settings));
+    const result = check();
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /DRIFT PostToolUse/);
+    invoke();
+    assert.deepEqual(verify(), current);
+    assert.equal(check().status, 0);
+  }
+  invoke('--uninstall');
+  assert.deepEqual(readSettings().hooks.PostToolUse, [{ matcher: '.*', hooks: [personal] }]);
+});
+
+for (const scope of ['Mnemo', 'Claude']) {
+  test(`${scope} preserves personal commands in mixed groups through BOM settings, reinstall and uninstall`, t => {
+    const { claude, settingsPath, run, configure, bashHook, readSettings } = fixture(t, {});
+    const install = scope === 'Claude' ? configure : run;
+    const command = value => ({ type: 'command', command: value });
+    const personal = {
+      PostToolUse: [{ matcher: 'Edit|Bash', hooks: [
+        command('echo save-tool-use.sh'), command('bash "/private/projects/save-tool-use.sh"'),
+        command('echo keep'),
+      ] }],
+      Stop: [{ matcher: '', hooks: [command('node my-save-response.js'), command('echo finished')] }],
+    };
+    const mixed = structuredClone(personal);
+    if (scope === 'Claude') mixed.PostToolUse[0].hooks.unshift(bashHook('validate-api'));
+    mixed.PostToolUse[0].hooks.unshift(bashHook('save-tool-use'));
+    mixed.Stop[0].hooks.push(bashHook('save-response'));
+    fs.writeFileSync(settingsPath, '\uFEFF' + JSON.stringify({ theme: 'dark', hooks: mixed }));
+    assert.equal(install().status, 0);
+    const installed = readSettings();
+    assert.equal(installed.theme, 'dark');
+    for (const [event, name] of [['PostToolUse', 'save-tool-use'], ['Stop', 'save-response']]) {
+      const groups = installed.hooks[event];
+      const script = `${claude.replaceAll('\\', '/')}/hooks/${name}.`;
+      assert.equal(groups.flatMap(group => group.hooks).filter(h => h.command.includes(script)).length, 1);
+      assert.deepEqual(groups.filter(group => group.hooks.length > 1), personal[event]);
+    }
+    assert.equal(install().status, 0);
+    assert.deepEqual(readSettings(), installed);
+    // 제거 직전 사용자가 같은 그룹에 명령을 추가한 경우에도 개인 항목을 남긴다.
+    installed.hooks.Stop.find(group => group.hooks.length > 1).hooks.push(bashHook('save-response'));
+    fs.writeFileSync(settingsPath, JSON.stringify(installed));
+    assert.equal(install('--uninstall').status, 0);
+    assert.deepEqual(readSettings().hooks, personal);
+    assert.equal(readSettings().theme, 'dark');
+  });
+
+  test(`${scope} refuses to overwrite malformed settings on install and uninstall`, t => {
+    const { settingsPath, run, configure } = fixture(t, {});
+    const install = scope === 'Claude' ? configure : run;
+    const invalid = '{"theme":"dark","hooks":';
+    fs.writeFileSync(settingsPath, invalid);
+    for (const args of [[], ['--uninstall']]) {
+      assert.ok(install(...args).status > 0);
+      assert.equal(fs.readFileSync(settingsPath, 'utf8'), invalid);
+    }
+  });
+}
+
+test('Mnemo --check rejects an echo of the expected command and repair keeps it as a personal hook', t => {
+  const { settingsPath, invoke, check, readSettings } = fixture(t, {});
+  invoke();
+  const settings = readSettings();
+  const group = settings.hooks.PostToolUse[0];
+  group.hooks[0].command = 'echo ' + group.hooks[0].command;
+  fs.writeFileSync(settingsPath, JSON.stringify(settings));
+  assert.ok(check().status > 0);
+  invoke();
+  assert.equal(check().status, 0);
+  invoke('--uninstall');
+  assert.deepEqual(readSettings().hooks.PostToolUse, [group]);
+});
+
+test('Claude uninstall restores the Mnemo memory backup and respects later user changes', t => {
+  for (const initiallyEnabled of [true, false]) {
+    const { settingsPath, statePath, invoke, configure, readSettings } = fixture(t, { autoMemoryEnabled: initiallyEnabled });
+    invoke();
+    assert.equal(readSettings().autoMemoryEnabled, false);
+    if (!initiallyEnabled) {
+      fs.writeFileSync(settingsPath, JSON.stringify({ ...readSettings(), autoMemoryEnabled: true }));
+    }
+    assert.equal(configure('--uninstall').status, 0);
+    assert.deepEqual(readSettings(), { autoMemoryEnabled: true });
+    assert.equal(fs.existsSync(statePath), false);
+  }
+});
 
 test('Mnemo --check detects a missing SessionStart recovery hook and reinstall restores it', t => {
   const personal = { matcher: '', hooks: [{ type: 'command', command: 'echo startup' }] };
@@ -137,7 +266,8 @@ test('Claude skill refresh retains bundled root helpers and handoff tools after 
     const result = spawnSync(process.execPath, [sync, home], { encoding: 'utf8', timeout: 30000, windowsHide: true });
     assert.equal(result.status, 0, result.stderr);
     for (const name of ['mnemo', 'grok-mnemo']) {
-      for (const relative of ['hooks/mnemo-project-root.js', 'scripts/mnemo_project_root.py', 'scripts/create_handoff.py', 'references/project-storage.md']) {
+      for (const relative of ['hooks/mnemo-project-root.js', 'scripts/mnemo_project_root.py', 'scripts/create_handoff.py',
+        'scripts/component_review.py', 'references/project-storage.md']) {
         assert.ok(fs.existsSync(path.join(home, 'skills', name, relative)), `missing ${name}/${relative} after refresh`);
       }
     }
@@ -168,6 +298,9 @@ test(`all ${installedMode ? 'installed' : 'packaged'} Mnemo adapters can create 
       copyMnemoSupportFiles(source, installed);
     }
     assert.deepEqual(fs.readFileSync(path.join(installed, 'hooks/mnemo-project-root.js')), fs.readFileSync(path.join(repo, 'hooks/mnemo-project-root.js')));
+    assert.deepEqual(fs.readFileSync(path.join(installed, 'scripts/component_review.py')),
+      fs.readFileSync(path.join(repo, 'skills/atlas/scripts/component_review.py')),
+      `${name}: component_review.py must match the shared Atlas source`);
     for (const tool of ['mnemo_doctor.py', 'check_memory_anchors.py', 'harvest_lineage.py', 'build_anchor_index.py', 'reclassify_observations.py', 'split_memory_file.py']) {
       const script = path.join(installed, 'scripts', tool);
       assert.ok(fs.readFileSync(script).equals(fs.readFileSync(path.join(repo, 'skills/mnemo/scripts', tool))), `${name}: ${tool} must match the shared source`);

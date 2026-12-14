@@ -38,6 +38,8 @@ node "<module_root>/install.js" --check      # 설치 상태 점검
 | 저장 경로 | `conversations/*-claude.md` | `conversations/*-codex.md` | `conversations/*-antigravity.md` | **`conversations/*-grok.md`** |
 | 중복 방지 | 입력 세대·응답 UUID | turn-id | 대화 ID·원본 위치 | **이벤트 식별자 또는 세션 입력·응답 상태 + reason 필터** |
 
+Grok 1.0.106은 위임 지시도 `UserPromptSubmit`으로 보낸다. `subagentType`이 있는 자식 세션은 대화·관찰에서 제외한다. 부모 요청과 최종 응답만 기록하며 기존 대화 파일은 유지한다.
+
 **Grok만의 특이점** (실측 근거, Grok Build 0.2.111):
 
 1. **Claude 자산 직접 읽기**: 스킬/에이전트/MCP/규칙은 `[compat.claude]` 기본값으로 `~/.claude/`를 직접 읽음 → **mnemo 훅만 어댑터 필요** (memory/learned/018 참조)
@@ -84,8 +86,9 @@ Grok Build 대화
     │      → prompt에서 <user_query> 래퍼 제거 → User 저장
     └─ [Stop 이벤트]
            → reason == "end_turn" 확인 (세션 종료 재발화 제외)
-           → lastAssistantMessage → Assistant 저장 (transcript 파싱 불필요)
-           → observations.jsonl 관찰 기록 (gotchas/learned)
+           → lastAssistantMessage → Assistant 저장
+           → 같은 세션과 promptId에서 완료된 파일 편집만 대조
+           → 대화 저장 시 observations.jsonl에 턴 관찰 한 건 기록 (gotchas/learned)
            → MEMORY.md + memory/*.md scaffold 자동 생성(없을 때만)
     공통: <private> 스크럽 → conversations/YYYY-MM-DD-grok.md append
 ```
@@ -111,6 +114,8 @@ Grok Build 대화
 ## 저장 식별과 한계
 
 두 셸 어댑터 모두 Node.js 저장기를 실행한다. `sessionId`와 함께 `eventId`, `messageId`, `promptId`, `turnId` 중 제공된 식별자를 사용해 지연 재전달을 걸러낸다. 이 식별자들은 선택 입력이다. [Grok 공식 훅 문서](https://docs.x.ai/build/features/hooks)가 모든 페이로드에서 이를 제공한다고 보장하지 않는다.
+
+Stop의 턴 관찰은 짧은 답변도 포함하며 `session`, `turn_id`, `files`를 기록한다. 편집 확인에는 `<GROK_HOME>/sessions/<encodeURIComponent(cwd)>/<sessionId>/updates.jsonl`을 최신 행부터 읽는다. 같은 세션·`promptId`·`toolCallId`에서 `kind=edit`의 위치와 성공한 완료 상태가 일치하는 프로젝트 파일만 상대경로로 남긴다. `transcriptPath`가 전달되면 이 경로와 대조한다. 원본이나 식별자가 없거나 맞지 않으면 `files`는 빈 배열로 두고 대화는 보존한다. 셸 명령만으로 변경된 파일은 인계 시 Git 후보와 대조한다.
 
 식별자가 없으면 직전 역할·내용과 입력 순번으로 연속 중복을 제거한다. 응답 후 같은 문장을 새로 입력하면 별도 턴으로 보존한다. 이 경우 과거 입력·응답 쌍 전체의 재전달과 동일한 새 대화는 구분할 수 없다. 세션 정보까지 없으면 다른 대화를 잘못 버리지 않도록 중복 제거를 하지 않는다.
 

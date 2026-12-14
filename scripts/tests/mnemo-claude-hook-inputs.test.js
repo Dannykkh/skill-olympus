@@ -30,6 +30,23 @@ function assistantLine(uuid, text) {
   return JSON.stringify({ type: 'assistant', uuid, message: { role: 'assistant', content: [{ type: 'text', text }] } });
 }
 
+test('Transcript fallback stays on the main turn after compaction or interruption', t => {
+  const { base } = fixture(t);
+  const { transcriptAnswer } = require('../../hooks/claude-event-store.js');
+  const file = path.join(base, 'interrupted.jsonl');
+  const main = assistantLine('main', 'Main answer');
+  const side = JSON.stringify({ ...JSON.parse(assistantLine('side', 'Worker answer')), isSidechain: true });
+  fs.writeFileSync(file, [main, side].join('\n') + '\n');
+  assert.deepEqual(transcriptAnswer(file), { text: 'Main answer', uuid: 'main' });
+  for (const boundary of [
+    { type: 'user', isCompactSummary: true },
+    { type: 'user', promptSource: 'typed', promptId: 'next', message: { content: 'Next question' } },
+  ]) {
+    fs.writeFileSync(file, [main, JSON.stringify(boundary), side].join('\n') + '\n');
+    assert.deepEqual(transcriptAnswer(file), { text: '', uuid: '' });
+  }
+});
+
 function history(project) {
   const dir = path.join(project, 'conversations');
   if (!fs.existsSync(dir)) return '';
@@ -90,12 +107,15 @@ for (const shell of ['PowerShell', 'Bash']) {
     const transcript = path.join(base, 'session.jsonl');
     fs.writeFileSync(transcript, [
       assistantLine('uuid-old', 'Earlier answer from the same session'),
+      JSON.stringify({ type: 'user', isCompactSummary: true }),
       assistantLine('uuid-last', 'Last answer read from the transcript'),
+      JSON.stringify({ ...JSON.parse(assistantLine('uuid-side', 'Worker answer')), isSidechain: true }),
     ].join('\n') + '\n');
     run('save-response', { session_id: 'hook-input-test', project_root: project, cwd: project, transcript_path: slash(transcript) });
     const saved = history(project);
     assert.ok(saved.includes('Last answer read from the transcript'));
     assert.ok(!saved.includes('Earlier answer from the same session'));
+    assert.ok(!saved.includes('Worker answer'));
     assert.ok(indexedUuids(project).includes('uuid-last'));
   });
 

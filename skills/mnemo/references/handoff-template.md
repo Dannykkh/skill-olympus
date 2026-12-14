@@ -68,6 +68,7 @@ Use this template structure when creating handoff documents. The smart scaffold 
 
 - Architecture preflight: [기억 본문 확인으로 SKIPPED / 없어서 닥터 RAN / NOT RUN·ERROR와 이유]
 - Component map: [TermSnap 코드맵을 쓰는 프로젝트만 — 지도가 있으면 owners.json으로 판정한 이번 세션 미배정 N · 재생성 필요 M · 지도 오류 E와 `→ 배정함:`/`→ 보류:`; 이번 세션이 고친 부품이 있으면 `고친 부품: X(n)`과 `→ 설명: <보강한 부품 | 변경 없음>`; 지도는 없고 owners.json이 `mapExists: false`면 `NONE — 지도 없음 · 이번 세션이 고친 파일 N`과 `→ 시작함: <부품>`(이번 세션이 다룬 부분만) 또는 `→ 보류: <이유>`; 코드맵이 없으면 이 줄 삭제]
+<!-- 생성기가 제공한 파일별 확인 행이 있으면 references/component-map.md에 따라 [x] 표시 후 --record-reviews로 검증한다. -->
 - Memory/index updates: [실제 변경 경로 또는 변경 불필요·보완 불가 근거]
 - Retrieval verification: [검색어 → 인덱스 → 상세 항목 재검색 결과]
 - Observations: [세션 ID·시작 시각으로 한정한 정제 결과; 기존 백로그 제외]
@@ -82,7 +83,7 @@ This is the session's implemented-feature map. Always fill **Implemented Feature
 
 | Feature/Change | Visible Behavior | Entry Point | Implementation Anchors | Verification |
 |----------------|------------------|-------------|------------------------|--------------|
-| [Feature or change name] | [What user/agent can now do or observe] | [UI/API/command/hook/file] | [files/classes/methods] | [test/log/manual check] |
+| [Feature or change name] | [What user/agent can now do or observe] | [UI/API/command/hook/file] | [files/classes/methods] | [test/log/manual check, 구현·QA 인계 시 계획·장부·QA 원본과 결과 경로, 관련 AC·시나리오 ID] |
 
 ### Feature Boundary
 

@@ -16,7 +16,7 @@ Usage:
     python validate_handoff.py docs/handoffs/2024-01-15-143022-auth.md
 """
 
-import json
+import argparse
 import os
 import re
 import sys
@@ -24,8 +24,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from check_staleness import referenced_table_files
-from create_handoff import SESSION_ID, observed_files
-from mnemo_markdown import headings
+from create_handoff import observation_paths, observations, reviews, source_session
+from list_handoffs import (
+    REQUIRED_SECTIONS, FEATURE_SESSION_REQUIRED_SECTIONS, check_required_sections,
+    check_todos, is_feature_session, handoff_structure,
+)
+from mnemo_markdown import mask_fences, mask_private
+from mnemo_project_root import detect_project_root
 
 # Windows에서 print()가 한글을 cp949로 출력하다 깨지는 것을 방지.
 if hasattr(sys.stdout, "reconfigure"):
@@ -52,26 +57,6 @@ SECRET_PATTERNS = [
     (r'xox[baprs]-[a-zA-Z0-9-]+', "Slack token"),
 ]
 
-# Required sections for every handoff
-REQUIRED_SECTIONS = [
-    "Current State Summary",
-    "Feature/Flow/Decision Snapshot",
-    "Implemented Features",
-    "Important Context",
-    "Immediate Next Steps",
-]
-
-# Required ONLY for feature-bearing sessions (Implemented Features lists real features).
-# Non-feature handoffs (docs/config/refactor/exploration) need not draw diagrams —
-# forcing a composition diagram on a typo fix is ceremony, not signal.
-# Origin joins this list for the same reason a diagram does: a session that builds a
-# feature is the only place the requirement behind it is still known. Sessions that
-# merely explore or tidy have no origin worth recording.
-FEATURE_SESSION_REQUIRED_SECTIONS = [
-    "Composition Diagram",
-    "Origin",
-]
-
 # Recommended sections
 RECOMMENDED_SECTIONS = [
     "Feature Boundary",
@@ -85,67 +70,6 @@ RECOMMENDED_SECTIONS = [
     "Assumptions Made",
     "Potential Gotchas",
 ]
-
-
-def check_todos(content: str) -> tuple[bool, list[str]]:
-    """Check for remaining TODO placeholders."""
-    todos = re.findall(r'\[TODO:[^\]]*\]', content)
-    return len(todos) == 0, todos
-
-
-def is_feature_session(content: str) -> bool:
-    """A handoff is 'feature-bearing' if its Implemented Features table lists at least
-    one real feature row — not the scaffold placeholder ([...]/TODO) and not an explicit
-    none/N/A. Composition/Flow diagrams are required only for feature-bearing sessions."""
-    m = re.search(r'#{1,6}\s*Implemented Features', content, re.IGNORECASE)
-    if not m:
-        return False
-    rest = content[m.end():]
-    nxt = re.search(r'\n#{1,6}\s', rest)
-    table = rest[:nxt.start()] if nxt else rest
-    for line in table.splitlines():
-        line = line.strip()
-        if not line.startswith('|'):
-            continue
-        cells = [c.strip() for c in line.strip('|').split('|')]
-        if not cells:
-            continue
-        first = cells[0]
-        low = first.lower()
-        # separator row (---, :--:) or header row
-        if first and set(first) <= set('-: '):
-            continue
-        if low in ('feature/change', 'feature', 'feature/area', ''):
-            continue
-        # placeholder → not a real feature row
-        if first.startswith('[') or 'todo' in low:
-            continue
-        # explicit none/N/A, optionally followed by a reason ("none - docs only")
-        head = re.split(r'[\s\-—–:]+', low, 1)[0]
-        if head in ('none', 'n/a', 'na', '없음', '해당') or low in ('-', ''):
-            continue
-        return True
-    return False
-
-
-def check_required_sections(content: str, required_sections: list) -> tuple[bool, list[str]]:
-    """Check that required sections exist and have content."""
-    missing = []
-    outline = headings(content)
-    for section in required_sections:
-        for i, (start, level, title) in enumerate(outline):
-            if not re.match(rf'{re.escape(section)}\b', title, re.I):
-                continue
-            end = next((offset for offset, depth, _ in outline[i + 1:] if depth <= level), len(content))
-            section_content = content[start:end].partition('\n')[2].strip()
-            # 50 chars minimum: roughly 1-2 sentences, enough to convey meaningful context
-            if len(section_content) < 50 or '[TODO' in section_content:
-                missing.append(f"{section} (incomplete)")
-            break
-        else:
-            missing.append(f"{section} (missing)")
-
-    return len(missing) == 0, missing
 
 
 def check_recommended_sections(content: str) -> list[str]:
@@ -244,7 +168,7 @@ def calculate_quality_score(
     # 50-69: Needs work before reliable handoff
     # <50: Too incomplete to be useful
     if score >= 90:
-        rating = "Excellent - Ready for handoff"
+        rating = "Excellent"
     elif score >= 70:
         rating = "Good - Minor improvements suggested"
     elif score >= 50:
@@ -335,109 +259,111 @@ def _clock(text: str) -> str:
     return f"{parts[0]:02d}:{parts[1]:02d}:{parts[2] if len(parts) > 2 else 0:02d}"
 
 
-def session_scope(content: str, root: Path, day: str) -> tuple[str | None, str | None, str | None, bool]:
-    """이 핸드오프가 넘기는 세션: (세션 ID, 시작 시각, 마지막 관찰 시각, 관찰 기록 유무).
-
-    핸드오프는 한 세션의 인계다. 같은 날 다른 세션이 건드린 항목을 이 세션의 누락으로 적으면
-    gotcha 091(Origin을 날짜 단위로 골라 남의 요청이 섞임)을 검증기에서 되풀이하게 된다.
-    세션 ID는 Origin 출처(`session <uuid>, user turns 19:15·19:27`)에서, 시작 시각은 그 줄의
-    가장 이른 턴과 관찰 로그의 첫 기록 중 이른 쪽이다. 모르면 None — 짐작하지 않는다.
-    """
-    # 본문이 이전 핸드오프나 gotcha의 세션을 인용할 수 있으니 이 핸드오프의 Origin 절을 먼저 본다.
+def _session_source(content: str) -> tuple[str | None, str]:
+    """요구나 선행 인계에 인용한 ID를 현재 세션으로 잘못 읽지 않는다."""
     origin = re.search(r'(?ms)^#{2,4}\s*Origin\b(.*?)(?=^#{1,4}\s|\Z)', content)
-    source = origin.group(1) if origin and SESSION_ID.search(origin.group(1)) else content
-    match = SESSION_ID.search(source)
-    if not match:
-        return None, None, None, False
-    session = match.group(1)
-    line_end = source.find("\n", match.end())
-    starts = [_clock(t) for t in CLOCK.findall(source[match.end():line_end if line_end >= 0 else None])]
-    seen, last = False, None
-    for log in sorted((root / "memory").glob("*/observations.jsonl")):
-        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
-            if session not in line:
-                continue
-            try:
-                record = json.loads(line)
-            except ValueError:
-                continue
-            stamp = str(record.get("timestamp", ""))
-            if record.get("session") == session and stamp.startswith(day):
-                seen = True
-                starts.append(stamp[11:19])
-                last = max(last or stamp[11:19], stamp[11:19])
-    return session, (min(starts) if starts else None), last, seen
+    source = re.search(r'(?mi)^\|\s*(?:출처|source)\s*\|\s*(.*?)\s*\|[ \t]*$',
+                       origin.group(1) if origin else content)
+    if source and (session := source_session(source.group(1))):
+        return session, source.group(1)
+    metadata = re.search(r'(?mi)^[ \t*-]*(session[\s_-]*id[ \t:]+[^\n]+)', content)
+    if metadata:
+        return source_session(metadata.group(1)), metadata.group(1)
+    return None, ""
+
+
+def _assistant_tags(conv: Path, start: datetime | None, end: datetime, turns: set[str]) -> list[str]:
+    """답변 끝의 저장 표식으로 턴을 식별한다. 구형 기록은 시간 범위로 좁힌다."""
+    cli = conv.stem[11:]
+    prefix = "turn" if cli == "codex" else f"mnemo-{cli}-event"
+    marker_pattern = re.compile(rf"<!-- {re.escape(prefix)}:([a-zA-Z0-9-]+) -->")
+    tags, pending = [], []
+    collect = False
+    for line in conv.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        header = TURN_HEADER.match(line)
+        if header:
+            pending.clear()
+            collect = header.group(2) == "Assistant"
+            if collect and start and not turns:
+                stamp = datetime.fromisoformat(f"{conv.name[:10]}T{_clock(header.group(1))}")
+                collect = start <= stamp <= end
+            continue
+        if turns and (marker := marker_pattern.fullmatch(line.strip())):
+            if marker.group(1) in turns:
+                tags.extend(pending)
+            pending.clear()
+            collect = False
+        elif collect and line.lstrip().startswith("#tags:"):
+            (pending if turns else tags).append(line)
+    return tags
 
 
 def check_tag_reserved_fields(content: str, root: Path) -> list[str]:
-    """이 세션이 건드린 기억 항목의 번호가 이 세션의 태그 줄에 있는가 — 경고만, 게이트 아님.
-
-    예약 필드는 쓰는 규칙만 있고 읽는 도구가 없어서, 결정 사흘 만에 누락과 `arch-057` 같은
-    형식 오류가 섞여도 아무도 몰랐다. 결정 표가 없는 세션(gotcha만 쓴 날)도 대상이라
-    check_decisions_reached_memory와 따로 돈다. 대화는 뿌리라 지난 태그 줄은 고치지 않는다 —
-    그래서 경고는 "인계 응답의 태그 줄에 붙이라"는 출구를 함께 준다.
-    세션을 특정하지 못하면(출처에 세션 ID가 없거나, 관찰 훅이 없는 Codex) 하루 전체로 보되
-    그 사실을 경고 앞에 밝힌다 — 다른 세션의 항목이 섞였을 수 있다.
-    """
+    """세션의 편집 기록과 답변의 예약 태그를 대조한다. 과거 응답 자체는 수정하지 않는다."""
     created = re.search(r'-\s*Created:\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?', content)
     if not created:
         return []
     day = created.group(1)
-    end = _clock(created.group(2)) if created.group(2) else None
-    conversations = [p for p in sorted((root / "conversations").glob(f"{day}-*.md"))
-                     if not p.name.endswith("-toollog.md")]
+    end = datetime.fromisoformat(f"{day}T{_clock(created.group(2)) if created.group(2) else '23:59:59'}")
+    session, source = _session_source(content)
+    entries, runtimes = set(), set()
+    turns: dict[str, set[str]] = {}
+    stamps = []
+    if session:
+        for stamp, record in observations(root, session):
+            if stamp > end + timedelta(minutes=15):
+                continue
+            stamps.append(stamp)
+            cli = record.get("cli")
+            if cli in ("codex", "antigravity", "grok"):
+                runtimes.add(cli)
+                identity = record.get("turn_id" if cli == "codex" else "record_id")
+                if isinstance(identity, str) and identity:
+                    turns.setdefault(cli, set()).add(identity)
+            elif record.get("tool") and not record.get("cli"):
+                runtimes.add("claude")
+            entries.update(root / p for p in observation_paths(record, root)
+                           if ENTRY_PATH.match(p) and (root / p).is_file())
+        if not stamps:
+            return [f"세션 {session[:8]}의 관찰 기록이 없어 세션별 태그 대조를 보류합니다."]
+        stamps.extend(datetime.fromisoformat(f"{day}T{_clock(t)}") for t in CLOCK.findall(source))
+        end += timedelta(minutes=15)
+    start = min(stamps) if stamps else None
+    first_day = start.date().isoformat() if start else day
+    conversations = [p for p in sorted((root / "conversations").glob("????-??-??-*.md"))
+                     if first_day <= p.name[:10] <= end.date().isoformat()
+                     and not p.name.endswith("-toollog.md")
+                     and (not runtimes or p.stem[11:] in runtimes)]
     if not conversations:
-        return []  # 그날 대화 기록이 없으면 판단할 근거가 없다
+        return []
 
-    session, start, last, seen = session_scope(content, root, day)
-    if end:
-        # 인계 응답은 핸드오프를 만든 뒤, 마지막 도구 호출 뒤에 저장된다. 경고가 붙이라고 하는 곳이
-        # 바로 그 응답이므로 창 끝을 max(생성, 마지막 관찰) + 15분으로 늘린다.
-        tail = datetime.strptime(max(end, last or end), "%H:%M:%S") + timedelta(minutes=15)
-        end = tail.strftime("%H:%M:%S") if tail.day == 1 else "23:59:59"  # 자정을 넘기면 그날 끝까지
-    windowed = bool(start and end)
-
-    # minimal: 태그 줄은 시간 창(세션 시작~인계 응답)으로만 세션에 붙인다 — Claude 대화 파일의 턴에
-    # 세션 표시가 없어 같은 시각에 겹친 다른 세션은 섞인다. 저장 훅이 턴마다 세션 ID를 적으면 그것으로 거른다.
-    tag_lines = []
-    for conv in conversations:
-        clock, speaker = None, None
-        for line in conv.read_text(encoding="utf-8", errors="replace").splitlines():
-            header = TURN_HEADER.match(line)
-            if header:
-                clock, speaker = _clock(header.group(1)), header.group(2)
-                continue
-            if not line.lstrip().startswith("#tags:"):
-                continue
-            if windowed and not (speaker == "Assistant" and clock and start <= clock <= end):
-                continue
-            tag_lines.append(line)
+    tag_lines = [line for conv in conversations
+                 for line in _assistant_tags(conv, start, end, turns.get(conv.stem[11:], set()))]
     tags_text = "\n".join(tag_lines)
     carried = {f"{p}:{n}" for p, n in RESERVED_FIELD.findall(tags_text)}
 
-    changed_today = [(e, datetime.fromtimestamp(e.stat().st_mtime))
-                     for folder in RESERVED_PREFIXES
-                     for e in sorted((root / "memory" / folder).glob("[0-9][0-9][0-9]-*.md"))
-                     if ".bak-" not in e.name]
-    changed_today = [(e, m.strftime("%H:%M:%S")) for e, m in changed_today if m.strftime("%Y-%m-%d") == day]
-    if session and seen:
-        # 관찰 로그의 Edit/Write는 세션 ID를 들고 있어 이 세션이 고친 항목만 정확히 나온다.
-        paths = [p for p in observed_files(root, day=day, session=session) if ENTRY_PATH.match(p)]
-        entries = [root / p for p in paths if (root / p).is_file()]
-        # Bash·스크립트로 고친 항목은 관찰 로그에 Edit/Write로 남지 않는다 — 세션 시간 창 안의 mtime으로 보탠다.
-        # (태그 줄과 같은 창이라 같은 시각에 겹친 다른 세션은 섞일 수 있다 — 위 minimal 주석)
-        if windowed:
-            entries += [e for e, clock in changed_today if start <= clock <= end]
-        scope = f"(세션 {session[:8]}) "
-    else:
-        # minimal: 세션을 특정 못 하면 파일 mtime으로 그날 전체를 본다 — 다른 세션·닥터 --fix 일괄 수정이 섞인다.
-        # Codex에도 도구 단위 관찰이 생기거나 출처에 세션 ID가 적히면 위 경로로 좁혀진다.
-        entries = [e for e, _ in changed_today]
-        why = "출처에 세션 ID가 없어" if not session else "이 세션의 관찰 기록이 없어"
-        scope = f"({why} {day} 하루 전체로 판단 — 다른 세션 항목이 섞였을 수 있습니다) "
+    # 셸로 편집한 파일은 도구 기록에 없을 수 있다. 같은 시간대의 다른 세션이 편집한
+    # 근거가 있다면 그 항목을 현재 세션의 태그 누락으로 판정하지 않는다.
+    candidates = set()
+    for folder in RESERVED_PREFIXES:
+        for entry in (root / "memory" / folder).glob("[0-9][0-9][0-9]-*.md"):
+            if ".bak-" in entry.name or entry in entries:
+                continue
+            changed = datetime.fromtimestamp(entry.stat().st_mtime)
+            if (start and start <= changed <= end) or (not start and changed.date().isoformat() == day):
+                candidates.add(entry)
+    if session and candidates:
+        dates = {datetime.fromtimestamp(p.stat().st_mtime).date().isoformat() for p in candidates}
+        for date in dates:
+            for _, record in observations(root, None, date):
+                if str(record.get("session", "")).lower() != session:
+                    candidates.difference_update(root / p for p in observation_paths(record, root))
+    entries.update(candidates)
+    scope = (f"(세션 {session[:8]}) " if session else
+             f"(출처에 세션 ID가 없어 {day} 하루 전체로 판단 — 다른 세션 항목이 섞였을 수 있습니다) ")
 
     touched, superseding = [], []
-    for entry in entries:
+    for entry in sorted(entries):
         field = f"{RESERVED_PREFIXES[entry.parent.name]}:{entry.name[:3]}"
         if field in touched:
             continue
@@ -518,7 +444,7 @@ def check_component_map_line(content: str) -> list[str]:
     return notes
 
 
-def validate_handoff(filepath: str) -> dict:
+def validate_handoff(filepath: str, *, content: str | None = None) -> dict:
     """Run all validations on a handoff file."""
     path = Path(filepath)
 
@@ -526,18 +452,16 @@ def validate_handoff(filepath: str) -> dict:
         return {"error": f"File not found: {filepath}"}
 
     # UTF-8 명시: Windows cp949 fallback 방지
-    content = path.read_text(encoding="utf-8")
+    if content is None:
+        try:
+            content = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            return {"error": f"Unreadable handoff: {path} ({exc})"}
     base_path = path.parent.parent.parent  # Go up from docs/handoffs/
 
-    # Feature-bearing sessions must also draw the diagram and record the origin; others need not.
-    feature_session = is_feature_session(content)
-    required_sections = list(REQUIRED_SECTIONS)
-    if feature_session:
-        required_sections += FEATURE_SESSION_REQUIRED_SECTIONS
-
-    # Run checks
+    feature_session, missing_required = handoff_structure(content)
+    required_complete = not missing_required
     todos_clear, remaining_todos = check_todos(content)
-    required_complete, missing_required = check_required_sections(content, required_sections)
     missing_recommended = check_recommended_sections(content)
     secrets_found = scan_for_secrets(content)
     existing_files, missing_files = check_file_references(content, str(base_path))
@@ -572,7 +496,7 @@ def validate_handoff(filepath: str) -> dict:
     }
 
 
-def print_report(result: dict):
+def print_report(result: dict, *, pending_reviews: bool = False):
     """Print a formatted validation report."""
     if "error" in result:
         print(f"Error: {result['error']}")
@@ -661,24 +585,74 @@ def print_report(result: dict):
         print("Verdict: NEEDS WORK - Complete required sections")
         return False
     elif result['score'] >= 70:
-        print("Verdict: READY for handoff")
+        if not pending_reviews:
+            print("Verdict: READY for handoff")
         return True
     else:
         print("Verdict: NEEDS WORK - Complete required sections")
         return False
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("Usage: python validate_handoff.py <handoff-file>")
-        print("Example: python validate_handoff.py docs/handoffs/2024-01-15-auth.md")
+REVIEW_ROW = re.compile(
+    r"^- \[[xX]\] `([^`\r\n]+)` · `([^`\r\n]+)` \((?:관찰|Git 후보)\) <!-- atlas:([0-9a-f]{64}) -->[ \t]*$", re.M)
+
+
+def record_reviews(path: Path, content: str) -> int:
+    """성공한 인계의 표시한 파일만 확정한다. 일반 문서 검증은 계속 읽기 전용이다."""
+    clean = mask_fences(mask_private(content))
+    section = re.search(r"^## Session Memory Review[ \t]*\n(.*?)(?=^##? |\Z)", clean, re.M | re.S)
+    if not section:
+        return 0
+    text = section.group(1)
+    rows = REVIEW_ROW.findall(text)
+    if not rows:
+        return 0
+    marker = COMPONENT_LINE.search(text)
+    line = marker.group(1) if marker else ""
+    if (not line.strip().startswith("RAN") or "고친 부품:" not in line
+            or not re.search(r"→\s*설명:\s*\S+", line)
+            or COMPONENT_DEFERRED.search(line) or "NOT RUN" in line or check_component_map_line(text)):
+        raise ValueError("부품 설명 확인과 지도 검증을 마친 파일만 기록할 수 있다.")
+    path = path.resolve()
+    root = detect_project_root(path)
+    if path.parent != root / "docs" / "handoffs" or path.suffix != ".md":
+        raise ValueError("프로젝트 docs/handoffs/의 인계 문서만 기록할 수 있다.")
+    # 부품 지도와 검증 산출물이 없거나 오래됐을 때는 장부 폴더도 만들지 않는다.
+    reviews.current_owners(root)
+    with reviews.edit_ledger(root) as ledger:
+        # 잠금을 기다리는 동안 TermSnap이 배정표를 갱신했을 수 있다.
+        owners = reviews.current_owners(root)
+        files = reviews.handoff_files(root, ledger, [name for name, _, _ in rows], owners)
+        for name, component, signature in rows:
+            entry = files.get(name)
+            if (not entry or entry[0] != component
+                    or reviews.fingerprint(name, *entry) != signature):
+                raise ValueError(f"{name}의 내용·배정·열람 범위가 바뀌었다. 표시를 풀고 다시 확인한다.")
+            reviews.remember(ledger, name, component, entry[1], "handoff", path.relative_to(root).as_posix())
+    return len(files)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="핸드오프 문서를 검증한다.")
+    parser.add_argument("filepath", type=Path)
+    parser.add_argument("--record-reviews", action="store_true",
+                        help="검증 통과 후 부품 설명까지 확인한 [x] 파일을 Atlas 장부에 기록한다")
+    args = parser.parse_args()
+    try:
+        content = args.filepath.read_text(encoding="utf-8") if args.record_reviews else None
+    except (OSError, UnicodeError) as exc:
+        parser.error(f"Unreadable handoff: {args.filepath} ({exc})")
+    result = validate_handoff(str(args.filepath), content=content)
+    if not print_report(result, pending_reviews=args.record_reviews):
         sys.exit(1)
-
-    filepath = sys.argv[1]
-    result = validate_handoff(filepath)
-    success = print_report(result)
-
-    sys.exit(0 if success else 1)
+    if args.record_reviews and content is not None:
+        try:
+            count = record_reviews(args.filepath, content)
+            print(f"부품 검증 기록 {count}개")
+            print("Verdict: READY for handoff")
+        except (reviews.AtlasError, OSError, ValueError) as error:
+            print(f"부품 검증 기록 NOT RUN — {error}", file=sys.stderr)
+            sys.exit(2)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ import subprocess
 import sys
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -49,6 +49,7 @@ STRUCTURAL_HEADING_RE = re.compile(
 MARKER_RE = re.compile(
     r"(?m)^<!--\s*(?P<kind>turn|turnhash|aborted-turn):(?P<value>[A-Za-z0-9-]+)\s*-->\s*$"
 )
+FOLLOWUP_RE = re.compile(r"\n\n> Follow-up(?: at \d{2}:\d{2}:\d{2})?\n\n")
 ANSI_RE = re.compile(
     r"(?:\x1b\][^\x07]*(?:\x07|\x1b\\))|(?:\x1b\[[0-?]*[ -/]*[@-~])"
 )
@@ -60,14 +61,14 @@ SECRET_RULES = (
     ("named-secret", re.compile(r"(?i)\b(api[_-]?key|token|secret|password|authorization)([\"'\s:=]+)([A-Za-z0-9_./+=-]{8,})"), r"\1\2[REDACTED]"),
 )
 SECRET_REPLACEMENTS = tuple((pattern, replacement) for _, pattern, replacement in SECRET_RULES)
+AGENTS_BLOCK = r"# AGENTS\.md instructions(?: for\b|[ \t]*\r?\n\s*<INSTRUCTIONS>)"
 INJECTED_CONTEXT_RE = re.compile(
-    r"(?im)^(?:# AGENTS\.md instructions for\b|<environment_context>|"
+    rf"(?im)^(?:{AGENTS_BLOCK}|<environment_context>|"
     r"<codex_internal_context\b|<skills_instructions>|<permissions instructions>|"
     r"Message Type:\s*(?:NEW_TASK|MESSAGE|FINAL_ANSWER)\b|"
     r"You are an agent in a team of agents collaborating to complete a task\.)"
 )
 USER_INJECTION_PREFIXES = (
-    "# AGENTS.md instructions for",
     "<environment_context",
     "<codex_internal_context",
     "<skills_instructions",
@@ -99,6 +100,8 @@ class CompletedTurn:
     assistant: Message
     source_sha256: str
     final_answer_count: int = 1
+    fallback_only: bool = False
+    corroborating_users: list[Message] = field(default_factory=list, repr=False)
 
     @property
     def local_date(self) -> str:
@@ -197,6 +200,7 @@ class ScanResult:
     subagent_session_ids: set[str] = field(default_factory=set)
     unresolved: list[dict[str, str]] = field(default_factory=list)
     aborted_root_turns: list[AbortedTurn] = field(default_factory=list)
+    interrupted_root_turns: list[dict[str, str]] = field(default_factory=list)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -255,19 +259,20 @@ def parse_cutoff(value: str | None) -> tuple[datetime | None, float | None]:
     return parsed, parsed.timestamp()
 
 
-def extract_text(content: Any) -> str:
+def extract_text(content: Any, *, user: bool = False) -> str:
+    """A single user message can contain both injected blocks and real input."""
     if content is None:
         return ""
     if isinstance(content, str):
-        return content
+        return "" if user and is_injected_user_text(content) else content
     if isinstance(content, list):
-        parts = [extract_text(item) for item in content]
+        parts = [extract_text(item, user=user) for item in content]
         return "\n".join(part for part in parts if part)
     if isinstance(content, dict):
         if isinstance(content.get("text"), (str, list, dict)):
-            return extract_text(content["text"])
+            return extract_text(content["text"], user=user)
         if isinstance(content.get("content"), (str, list, dict)):
-            return extract_text(content["content"])
+            return extract_text(content["content"], user=user)
     return ""
 
 
@@ -291,7 +296,7 @@ def sanitize_text(text: str) -> str:
 
 def is_injected_user_text(text: str) -> bool:
     stripped = text.lstrip()
-    return any(stripped.startswith(prefix) for prefix in USER_INJECTION_PREFIXES)
+    return stripped.startswith(USER_INJECTION_PREFIXES) or bool(re.match(AGENTS_BLOCK, stripped))
 
 
 def iter_json_objects(path: Path, counts: Counter[str]) -> Iterable[dict[str, Any]]:
@@ -343,10 +348,7 @@ def read_session_meta(path: Path, counts: Counter[str]) -> SessionMeta | None:
 
 
 def event_message_text(payload: dict[str, Any]) -> str:
-    value = payload.get("message")
-    if isinstance(value, str):
-        return value
-    return extract_text(value)
+    return extract_text(payload.get("message"), user=True)
 
 
 def turn_is_owned_by_session(turn_id: str, meta: SessionMeta) -> bool:
@@ -359,6 +361,9 @@ def extract_completed_turns(
     meta: SessionMeta,
     cutoff: datetime | None,
     result: ScanResult,
+    *,
+    date_filter: str | None = None,
+    since_date: str | None = None,
 ) -> list[CompletedTurn]:
     active: dict[str, Any] | None = None
     completed: list[CompletedTurn] = []
@@ -426,6 +431,11 @@ def extract_completed_turns(
         if not answer and final_messages:
             answer = final_messages[-1].text
         answer_timestamp = final_messages[-1].timestamp_utc if final_messages else timestamp
+        # Manual compaction has a task lifecycle of its own, with no exchange to import.
+        if active["turn_id"] and active["compacted"] and not active["has_dialogue"] and not answer:
+            result.counts["excluded_compaction_only_turns"] += 1
+            active = None
+            return
         if not active["turn_id"] or not user_messages or not answer:
             result.counts["excluded_incomplete_completed_turns"] += 1
             result.unresolved.append({"turn_id": active["turn_id"], "reason": "missing-turn-id-user-or-answer"})
@@ -446,7 +456,11 @@ def extract_completed_turns(
             assistant=Message(answer_timestamp, answer, final_messages[-1].message_id if final_messages else ""),
             source_sha256=source_sha256,
             final_answer_count=len(final_messages),
+            fallback_only=not active["event_users"],
         )
+        response_users = active["fallback_users"]
+        if len(response_users) > len(user_messages) and all(len(m.text) <= MAX_MESSAGE_CHARS for m in response_users):
+            turn.corroborating_users = response_users
         completed.append(turn)
         active = None
 
@@ -467,20 +481,36 @@ def extract_completed_turns(
         if obj_type == "event_msg" and payload.get("type") == "task_started":
             if active is not None:
                 result.counts["excluded_superseded_incomplete_turns"] += 1
+                # A subsequent turn can start after a process dies without turn_aborted.
+                # Retain only a pointer for review, never infer an answer or import an open turn.
+                previous_id = active["turn_id"]
+                users = active["event_users"] or active["fallback_users"]
+                if (not meta.is_subagent and meta.thread_id and previous_id and users
+                        and payload.get("turn_id") and previous_id != payload["turn_id"]
+                        and (not meta.forked_from_id or turn_is_owned_by_session(previous_id, meta))):
+                    day = utc_iso_to_local(users[0].timestamp_utc)[0]
+                    if (not date_filter or day == date_filter) and (not since_date or day >= since_date):
+                        result.interrupted_root_turns.append({"session_id": meta.thread_id, "turn_id": previous_id})
             active = {
                 "turn_id": str(payload.get("turn_id") or ""),
                 "started_at": timestamp,
                 "event_users": [],
                 "fallback_users": [],
                 "finals": [],
+                "compacted": False,
+                "has_dialogue": False,
             }
             result.counts["task_started"] += 1
             continue
         if active is None:
             continue
+        if obj_type == "compacted":
+            active["compacted"] = True
+            continue
         if obj_type == "event_msg" and payload.get("type") == "user_message":
+            active["has_dialogue"] = True
             raw = event_message_text(payload)
-            if is_injected_user_text(raw):
+            if not raw:
                 result.counts["excluded_injected_user_messages"] += 1
                 continue
             safe = sanitize_text(raw)
@@ -490,10 +520,12 @@ def extract_completed_turns(
             continue
         if obj_type == "response_item" and payload.get("type") == "message":
             role = payload.get("role")
+            if role in ("user", "assistant"):
+                active["has_dialogue"] = True
             phase = payload.get("phase")
-            raw = extract_text(payload.get("content"))
+            raw = extract_text(payload.get("content"), user=role == "user")
             if role == "user":
-                if is_injected_user_text(raw):
+                if not raw:
                     result.counts["excluded_injected_response_users"] += 1
                 else:
                     safe = sanitize_text(raw)
@@ -594,7 +626,8 @@ def scan_rollouts(
         # Subagents never contribute content; scan their full lifecycle solely
         # to recover exact owned IDs for structural leakage cleanup.
         lineage_cutoff = None if meta.is_subagent else cutoff
-        turns = extract_completed_turns(path, meta, lineage_cutoff, result)
+        turns = extract_completed_turns(path, meta, lineage_cutoff, result,
+                                        date_filter=date_filter, since_date=since_date)
         for turn in turns:
             if date_filter and turn.local_date != date_filter:
                 result.counts["excluded_date_filtered_turns"] += 1
@@ -675,6 +708,30 @@ def render_user_body(turn: CompletedTurn) -> str:
     return "\n\n".join(chunks)
 
 
+def match_saved_users(turn: CompletedTurn, record: ConversationRecord) -> CompletedTurn | None:
+    """Only use extra response items when the same turn's saved prompts confirm them."""
+    if record.user_bodies == [render_user_body(turn)]:
+        return turn
+    saved = [
+        text for body in record.user_bodies for text in FOLLOWUP_RE.split(sanitize_text(body))
+        if text and not is_injected_user_text(text)
+    ]
+    primary = [message.text for message in turn.user_messages]
+    if not saved or saved == primary:
+        return turn
+    if turn.fallback_only:
+        return None
+    # Ordered matching keeps repeated prompts distinct and allows missing event-backed follow-ups.
+    remaining = iter(primary)
+    if all(text in remaining for text in saved):
+        return turn
+    if saved == [message.text for message in turn.corroborating_users]:
+        remaining = iter(saved)
+        if all(text in remaining for text in primary):
+            return replace(turn, user_messages=turn.corroborating_users)
+    return None
+
+
 def render_aborted_user_body(turn: AbortedTurn) -> str:
     chunks = [sanitize_text(turn.user_messages[0].text)]
     for followup in turn.user_messages[1:]:
@@ -683,11 +740,15 @@ def render_aborted_user_body(turn: AbortedTurn) -> str:
     return "\n\n".join(chunks)
 
 
-def render_turn(turn: CompletedTurn) -> str:
+def render_turn(turn: CompletedTurn, *, delivery_record: str = "") -> str:
     user_body = render_user_body(turn)
+    # 자정 뒤 notify가 저장한 날짜에 전날의 시각을 붙이면 기록이 하루 밀린다.
+    clocks: dict[str, str] = {}
+    for heading in STRUCTURAL_HEADING_RE.finditer(delivery_record):
+        clocks.setdefault(heading.group("role"), heading.group("time"))
     return (
-        f"## [{turn.user_time}] User\n\n{user_body}\n\n"
-        f"## [{turn.assistant_time}] Assistant\n\n{turn.assistant.text}\n"
+        f"## [{clocks.get('User', turn.user_time)}] User\n\n{user_body}\n\n"
+        f"## [{clocks.get('Assistant', turn.assistant_time)}] Assistant\n\n{turn.assistant.text}\n"
         f"<!-- turn:{turn.turn_id} -->"
     )
 
@@ -704,6 +765,9 @@ def exact_pair_candidates(records: list[ConversationRecord], turn: CompletedTurn
     user_hashes = {sha256_text(message.text) for message in turn.user_messages}
     candidates: list[int] = []
     for index, record in enumerate(records):
+        # 내용 대조는 turn-id가 없던 구형 기록에만 쓴다. 서로 다른 턴의 문장은 같을 수 있다.
+        if record.marker_kind != "turnhash":
+            continue
         answer_match = any(sha256_text(sanitize_text(body)) == answer_hash for body in record.assistant_bodies)
         user_match = any(sha256_text(sanitize_text(body)) in user_hashes for body in record.user_bodies)
         if answer_match and user_match:
@@ -844,10 +908,12 @@ def reconcile_to_directory(
     file_state: dict[str, tuple[str, list[ConversationRecord], str]] = {}
     all_dates = {turn.local_date for turn in result.root_turns}
     all_dates.update(turn.local_date for turn in result.aborted_root_turns)
-    all_dates.update(path.name[:10] for path in output_dir.glob("*-codex.md"))
+    all_dates.update(path.name[:10] for path in output_dir.glob("*-codex.md")
+                     if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}-codex\.md", path.name))
     for date in sorted(all_dates):
         path = output_dir / CONV_FILENAME_TEMPLATE.format(date=date)
-        text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else conversation_header(date, project_name)
+        raw = index.snapshot(path)
+        text = conversation_header(date, project_name) if raw is None else raw.replace("\r\n", "\n").replace("\r", "\n")
         file_state[date] = parse_conversation(text, date)
 
     existing_user_hashes: set[str] = set()
@@ -934,26 +1000,34 @@ def reconcile_to_directory(
             kept.append(record)
         file_state[date] = (prefix, kept, trailing)
 
-    turn_by_id = {turn.turn_id: turn for turn in result.root_turns}
+    # notify는 수신일, rollout은 완료일 기준이다. 정리가 끝난 뒤 날짜 전체에서 표식을 찾는다.
+    turn_locations: dict[str, list[tuple[str, int]]] = {}
     aborted_by_id = {turn.turn_id: turn for turn in result.aborted_root_turns}
-    for date, (prefix, records, trailing) in list(file_state.items()):
-        for record in records:
-            turn = turn_by_id.get(record.marker_value) if record.marker_kind == "turn" else None
-            if turn is not None:
-                record.sort_time = turn.local_started_at
+    for date, (_, records, _) in file_state.items():
+        for position, record in enumerate(records):
+            if record.marker_kind == "turn":
+                turn_locations.setdefault(record.marker_value, []).append((date, position))
             aborted = aborted_by_id.get(record.marker_value) if record.marker_kind == "aborted-turn" else None
             if aborted is not None:
                 record.sort_time = aborted.local_started_at
-        file_state[date] = (prefix, records, trailing)
 
     next_ordinal = 1_000_000
     for turn in result.root_turns:
-        prefix, records, trailing = file_state[turn.local_date]
-        marker_matches = [index for index, record in enumerate(records) if record.marker_kind == "turn" and record.marker_value == turn.turn_id]
-        pair_matches = exact_pair_candidates(records, turn)
+        marker_matches = turn_locations.get(turn.turn_id, [])
+        date = marker_matches[0][0] if len(marker_matches) == 1 else turn.local_date
+        prefix, records, trailing = file_state[date]
+        pair_matches = [] if marker_matches else exact_pair_candidates(records, turn)
         if len(marker_matches) == 1:
-            target_index = marker_matches[0]
-            status = "existing-marker"
+            target_index = marker_matches[0][1]
+            records[target_index].sort_time = turn.local_started_at
+            matched_turn = match_saved_users(turn, records[target_index])
+            if matched_turn is None:
+                disposition["existing_user_mismatch"] += 1
+                result.unresolved.append({"turn_id": turn.turn_id, "reason": "existing-user-mismatch"})
+                status = "unresolved"
+            else:
+                turn = matched_turn
+                status = "existing-marker"
         elif len(marker_matches) > 1:
             disposition["ambiguous_duplicate_marker"] += 1
             result.unresolved.append({"turn_id": turn.turn_id, "reason": "duplicate-exact-marker"})
@@ -971,7 +1045,7 @@ def reconcile_to_directory(
             status = "added-missing-turn"
             target_index = -1
 
-        canonical = render_turn(turn)
+        canonical = render_turn(turn, delivery_record=records[target_index].raw if date != turn.local_date else "")
         if status in ("existing-marker", "matched-exact-pair"):
             existing = records[target_index]
             if existing.raw.strip() == canonical.strip():
@@ -1006,12 +1080,12 @@ def reconcile_to_directory(
             next_ordinal += 1
             disposition["added_missing_turns"] += 1
 
-        file_state[turn.local_date] = (prefix, records, trailing)
+        file_state[date] = (prefix, records, trailing)
         eligible_manifest.append(
             {
                 "session_id": turn.session_id,
                 "turn_id": turn.turn_id,
-                "date": turn.local_date,
+                "date": date,
                 "started_at": turn.started_at,
                 "completed_at": turn.completed_at,
                 "user_message_count": len(turn.user_messages),
@@ -1094,14 +1168,23 @@ def reconcile_to_directory(
     deterministic_order = {**eligible_order, **{turn.turn_id: turn.local_started_at for turn in result.aborted_root_turns}}
     chronological_inversions: list[dict[str, Any]] = []
     chronological_records_checked = 0
+    codex_index: dict[str, list[str]] = {}
+    codex_aborted_index: dict[str, list[str]] = {}
     for date, (prefix, records, trailing) in file_state.items():
         path = output_dir / CONV_FILENAME_TEMPLATE.format(date=date)
+        if not records and index.expected[path.name] == "missing":
+            continue  # 다른 날짜에 이미 저장된 턴 때문에 빈 날짜 파일을 만들지 않는다.
         composed = compose_conversation(prefix, records, trailing)
         # 바이트가 같으면 다시 쓰지 않는다. file_state에는 기존 *-codex.md 날짜가 전부 들어 있어서,
         # 예전에는 세션 시작·압축 때마다 바뀐 것 없는 파일 수십 개의 수정 시각이 함께 바뀌었다.
-        if not path.exists() or path.read_bytes() != composed.encode("utf-8"):
-            path.write_text(composed, encoding="utf-8", newline="\n")
-        _, rendered_records, _ = parse_conversation(path.read_text(encoding="utf-8", errors="replace"), date)
+        index.stage(path, composed)
+        _, rendered_records, _ = parse_conversation(composed, date)
+        values = sorted({record.marker_value for record in rendered_records if record.marker_kind == "turn"})
+        aborted_values = sorted({record.marker_value for record in rendered_records if record.marker_kind == "aborted-turn"})
+        if values:
+            codex_index[date] = values
+        if aborted_values:
+            codex_aborted_index[date] = aborted_values
         previous_id = ""
         previous_time = ""
         for record in rendered_records:
@@ -1120,17 +1203,6 @@ def reconcile_to_directory(
             previous_id = record.marker_value
             previous_time = current_time
 
-    codex_index: dict[str, list[str]] = {}
-    codex_aborted_index: dict[str, list[str]] = {}
-    for path in sorted(output_dir.glob("*-codex.md")):
-        date = path.name[:10]
-        _, records, _ = parse_conversation(path.read_text(encoding="utf-8", errors="replace"), date)
-        values = sorted({record.marker_value for record in records if record.marker_kind == "turn"})
-        aborted_values = sorted({record.marker_value for record in records if record.marker_kind == "aborted-turn"})
-        if values:
-            codex_index[date] = values
-        if aborted_values:
-            codex_aborted_index[date] = aborted_values
     index["codex"] = codex_index
     index["codex_aborted"] = codex_aborted_index
     save_index(output_dir, index)
@@ -1205,6 +1277,7 @@ def write_manifest(
         "excluded_thread_ids": sorted(excluded_threads),
         "counts": dict(sorted(result.counts.items())),
         "root_session_ids": sorted(result.session_ids),
+        "interrupted_root_turns": result.interrupted_root_turns,
         "subagent_session_ids": sorted(result.subagent_session_ids),
         **merge,
         "security_scan": security,
@@ -1224,7 +1297,10 @@ def summary_line(result: ScanResult, merge: dict[str, Any] | None = None) -> str
         f"subagent_sessions={result.counts['subagent_rollouts']} "
         f"completed_root_turns={len(result.root_turns)} "
         f"actual_user_messages={result.counts['actual_user_messages']} "
+        f"fallback_user_turns={result.counts['fallback_user_turns']} "
         f"aborted={result.counts['excluded_aborted_turns']} "
+        f"compaction_only={result.counts['excluded_compaction_only_turns']} "
+        f"interrupted={len(result.interrupted_root_turns)} "
         f"commentary_excluded={result.counts['excluded_assistant_commentary']} "
         f"tools_reasoning_excluded={result.counts['excluded_tool_reasoning_items']} "
         f"canonicalized={dispositions.get('canonicalized_existing_turns', 0)} "
@@ -1339,6 +1415,9 @@ def main() -> int:
     if not args.quiet:
         prefix = "[mnemo-codex staging]" if args.staging_dir else "[mnemo-codex dry-run]" if args.dry_run else "[mnemo-codex]"
         print(f"{prefix} {summary_line(result, merge)}")
+        if args.verbose:
+            for turn in result.interrupted_root_turns:
+                print(f"{prefix} interrupted session={turn['session_id']} turn={turn['turn_id']}")
     return 0
 
 

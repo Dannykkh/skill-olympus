@@ -46,13 +46,17 @@ function readTranscript(file, cursor = "") {
   if (!file || !fs.existsSync(file)) return result;
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
     let value; try { value = JSON.parse(line); } catch { continue; }
-    if (value.type === "assistant") {
+    if (value.type === "assistant" && !value.isSidechain) {
       const content = value.message?.content;
       const text = Array.isArray(content) ? content.filter(part => part.type === "text").map(part => part.text || "").join("\n").trim() : "";
       if (text) result.answer = { text, uuid: String(value.uuid || "") };
     } else {
       const input = humanInput(value);
       if (input) result.inputs.push(input);
+      // 새 질문 또는 압축 뒤 본문이 아직 없으면 앞 턴의 답을 대신 저장하지 않는다.
+      if (value.type === "user" && !value.isSidechain && (input || value.isCompactSummary)) {
+        result.answer = { text: "", uuid: "" };
+      }
     }
     if (value.uuid) {
       result.last = String(value.uuid);

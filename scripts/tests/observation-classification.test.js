@@ -18,8 +18,7 @@ const HOOKS = [
   "hooks/save-tool-use.sh",
   "skills/codex-mnemo/hooks/save-turn.ps1",
   "skills/codex-mnemo/hooks/save-turn.sh",
-  "skills/grok-mnemo/hooks/save-turn.ps1",
-  "skills/grok-mnemo/hooks/save-turn.sh",
+  "hooks/mnemo-record-store.js",
 ];
 
 // 되돌아오면 안 되는 옛 판정. 단어 하나만 보고 실패로 단정하는 형태다.

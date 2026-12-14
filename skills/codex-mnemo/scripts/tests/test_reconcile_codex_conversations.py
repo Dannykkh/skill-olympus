@@ -119,6 +119,27 @@ def completed_turn(
 
 
 class LifecycleExtractionTests(unittest.TestCase):
+    def test_mixed_user_content_keeps_only_prompt_fragments(self) -> None:
+        header = "# AGENTS.md instructions\r\n\r\n<INSTRUCTIONS>\nInjected\n</INSTRUCTIONS>"
+        self.assertRegex(header, reconciler.INJECTED_CONTEXT_RE)
+        parts = [{"type": "input_text", "text": s} for s in [
+            header, "first", "<environment_context>cwd</environment_context>", "last",
+        ]]
+        stamp = "2026-07-01T00:00:01Z"
+        for message in [response_item(stamp, "message", role="user", content=parts),
+                        event(stamp, "user_message", message=parts)]:
+            with self.subTest(message=message["type"]), tempfile.TemporaryDirectory() as temp:
+                fixture = write_synthetic_rollout(Path(temp), "mixed", [
+                    session_meta(), event(stamp, "task_started", turn_id="mixed-1"), message,
+                    event(stamp, "task_complete", turn_id="mixed-1", last_agent_message="done"),
+                ])
+                _, result, turns = extract_fixture(fixture)
+                self.assertEqual(["first\nlast"], [m.text for t in turns for m in t.user_messages])
+                fallback = int(message["type"] == "response_item")
+                self.assertIn(f"fallback_user_turns={fallback}", reconciler.summary_line(result))
+        title = "# AGENTS.md instructions 제목을 검토해 줘"
+        self.assertEqual(title, reconciler.extract_text(title, user=True))
+
     def test_lifecycle_excludes_developer_injected_commentary_and_tool_payloads(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             fixture = write_synthetic_rollout(
@@ -227,6 +248,48 @@ class LifecycleExtractionTests(unittest.TestCase):
         self.assertIn("> Follow-up at ", rendered_user)
         self.assertIn("follow-up correction", rendered_user)
         self.assertNotIn("obsolete final draft", reconciler.render_turn(turn))
+
+    def test_compaction_only_is_not_a_broken_exchange(self) -> None:
+        stamp = "2026-07-03T00:00:02Z"
+        compact = {"timestamp": stamp, "type": "compacted", "payload": {"replacement_history": []}}
+        with tempfile.TemporaryDirectory() as temp:
+            path = write_synthetic_rollout(Path(temp), "compact", [
+                session_meta(),
+                event(stamp, "task_started", turn_id="maintenance"),
+                compact,
+                event(stamp, "task_complete", turn_id="maintenance", last_agent_message=None),
+                event(stamp, "task_started", turn_id="missing"),
+                response_message(stamp, "user", "my question"),
+                compact,
+                event(stamp, "task_complete", turn_id="missing", last_agent_message=None),
+                event(stamp, "task_started", turn_id="normal"),
+                response_message(stamp, "user", "continue"),
+                compact,
+                response_message(stamp, "assistant", "done", phase="final_answer"),
+                event(stamp, "task_complete", turn_id="normal", last_agent_message="done"),
+            ])
+            _, result, turns = extract_fixture(path)
+        self.assertEqual(["normal"], [turn.turn_id for turn in turns])
+        self.assertEqual([{"turn_id": "missing", "reason": "missing-turn-id-user-or-answer"}], result.unresolved)
+        self.assertEqual(1, result.counts["excluded_compaction_only_turns"])
+
+    def test_superseded_user_turn_is_traceable_without_importing_an_answer(self) -> None:
+        stamp = "2026-07-03T00:00:02Z"
+        for extra in ({}, {"source": {"subagent": "review"}}, {"forked_from_id": "parent"}):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as temp:
+                path = write_synthetic_rollout(Path(temp), "halted", [
+                    session_meta(**extra),
+                    event(stamp, "task_started", turn_id="0000-halted"),
+                    response_message(stamp, "user", "private request"),
+                    response_message(stamp, "assistant", "progress", phase="commentary"),
+                    event(stamp, "task_started", turn_id="next"),
+                    response_message(stamp, "user", "still running"),
+                ])
+                meta, result, turns = extract_fixture(path)
+                self.assertEqual([], turns)
+                self.assertEqual([], result.aborted_root_turns)
+                expected = [] if extra else [{"session_id": meta.thread_id, "turn_id": "0000-halted"}]
+                self.assertEqual(expected, result.interrupted_root_turns)
 
     def test_aborted_turn_is_not_eligible(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -516,6 +579,152 @@ class RootAndSanitizationTests(unittest.TestCase):
 
 
 class ConversationMergeTests(unittest.TestCase):
+    def test_live_notify_after_snapshot_is_preserved_even_across_midnight(self) -> None:
+        stamp = datetime(2026, 7, 6, 23, 59, 59).astimezone(timezone.utc).isoformat()
+        turn = completed_turn("late", stamp, stamp, "question", "answer")
+        for day in ("2026-07-06", "2026-07-07"):
+            with self.subTest(day=day), tempfile.TemporaryDirectory() as temp:
+                output = Path(temp)
+                target = output / f"{day}-codex.md"
+                body = (reconciler.conversation_header(day, "example") + reconciler.render_turn(turn) + "\n").encode()
+                compose = reconciler.compose_conversation
+
+                def live_notify(*args):
+                    prepared = compose(*args)
+                    # A real notify appends the turn marker but does not update the shared index.
+                    target.write_bytes(body)
+                    return prepared
+
+                with mock.patch.object(reconciler, "compose_conversation", side_effect=live_notify):
+                    with self.assertRaisesRegex(reconciler.IndexErrorDuringRecovery, "changed during recovery"):
+                        reconciler.reconcile_to_directory(reconciler.ScanResult(root_turns=[turn]), output, "example")
+                self.assertEqual([target], list(output.iterdir()))
+                self.assertEqual(body, target.read_bytes())
+                reconciler.reconcile_to_directory(reconciler.ScanResult(root_turns=[turn]), output, "example")
+                self.assertEqual([target], list(output.glob("*-codex.md")))
+                self.assertEqual(1, target.read_bytes().count(b"<!-- turn:late -->"))
+                index = json.loads((output / reconciler.INDEX_FILENAME).read_text(encoding="utf-8"))
+                self.assertEqual({day: ["late"]}, index["codex"])
+
+    def test_mixed_rollout_requires_same_turn_evidence_for_extra_user_messages(self) -> None:
+        stamp = "2026-07-01T12:00:00Z"
+        # None in the last column means the saved record must remain untouched.
+        for saved, events, response, expected in (
+            (None, ["first"], ["first", "context"], ["first"]),
+            (["first"], ["first"], ["first", "context"], ["first"]),
+            (["first"], ["first", "more"], ["first"], ["first", "more"]),
+            (["first", "more"], ["first"], ["first", "more"], ["first", "more"]),
+            (["first", "first"], ["first"], ["first", "first"], ["first", "first"]),
+            (["first", "more"], ["first"], ["first", "context"], None),
+            (["first", "more"], ["first"], ["first"], None),
+            (["other"], ["first"], ["other", "context"], None),
+            (["first", "more", "last"], ["more", "first"], ["first", "more", "last"], None),
+            (["first"], [], ["first", "context"], None),
+            (["first"], [], ["first"], ["first"]),
+        ):
+            with self.subTest(saved=saved, events=events, response=response), tempfile.TemporaryDirectory() as temp:
+                output = Path(temp)
+                rollout = write_synthetic_rollout(output, "mixed", [
+                    session_meta(), event(stamp, "task_started", turn_id="current"),
+                    response_message(stamp, "user", response[0]),
+                    *(event(stamp, "user_message", message=text) for text in events[:1]),
+                    {"timestamp": stamp, "type": "compacted", "payload": {"message": "summary"}},
+                    response_message(stamp, "user", "<environment_context>ignore"),
+                    response_message(stamp, "user", "# AGENTS.md instructions for injected"),
+                    *(response_message(stamp, "user", text) for text in response[1:]),
+                    *(event(stamp, "user_message", message=text) for text in events[1:]),
+                    event(stamp, "task_complete", turn_id="current", last_agent_message="complete"),
+                ])
+                _, result, turns = extract_fixture(rollout)
+                result.root_turns = turns
+                turn = turns[0]
+                target = output / f"{turn.local_date}-codex.md"
+                if saved:
+                    notify = completed_turn("current", stamp, stamp, "\n\n> Follow-up\n\n".join(saved), "partial")
+                    before = (reconciler.conversation_header(turn.local_date, "example")
+                              + reconciler.render_turn(notify) + "\n").encode()
+                    target.write_bytes(before)
+                merge = reconciler.reconcile_to_directory(result, output, "example")
+                if expected is None:
+                    self.assertEqual([{"turn_id": "current", "reason": "existing-user-mismatch"}],
+                                     merge["unresolved"])
+                    self.assertEqual(before, target.read_bytes())
+                    continue
+                self.assertEqual([], merge["unresolved"])
+                self.assertEqual(len(expected), merge["eligible_root_turns"][0]["user_message_count"])
+                rendered = completed_turn("current", stamp, stamp, expected[0], "complete")
+                rendered.user_messages.extend(reconciler.Message(stamp, text) for text in expected[1:])
+                after = target.read_bytes()
+                self.assertEqual((reconciler.conversation_header(turn.local_date, "example")
+                                  + reconciler.render_turn(rendered) + "\n").encode(), after)
+                replay = reconciler.reconcile_to_directory(result, output, "example")
+                self.assertEqual([], replay["unresolved"])
+                self.assertEqual(after, target.read_bytes())
+
+    def test_identical_turns_keep_distinct_ids_after_legacy_pair_upgrade_and_replay(self) -> None:
+        first = completed_turn("turn-a", "2026-07-06T01:00:00Z", "2026-07-06T01:00:01Z", "continue", "done")
+        second = completed_turn("turn-b", "2026-07-06T01:01:00Z", "2026-07-06T01:01:01Z", "continue", "done")
+        second.session_id = "another-session"
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as temp:
+                output = Path(temp)
+                target = output / f"{first.local_date}-codex.md"
+                if legacy:
+                    record = reconciler.render_turn(first).replace("turn:turn-a", "turnhash:abc123")
+                    target.write_text(reconciler.conversation_header(first.local_date, "example") + record + "\n",
+                                      encoding="utf-8", newline="\n")
+                result = reconciler.ScanResult(root_turns=[first, second])
+                merge = reconciler.reconcile_to_directory(result, output, "example")
+                self.assertEqual([], merge["unresolved"])
+                saved = target.read_bytes()
+                self.assertNotIn(b"turnhash:", saved)
+                self.assertEqual(2, saved.count(b"\ncontinue\n"))
+                self.assertEqual(2, saved.count(b"\ndone\n"))
+                for turn in (first, second):
+                    self.assertEqual(1, saved.count(f"<!-- turn:{turn.turn_id} -->".encode()))
+                reconciler.reconcile_to_directory(reconciler.ScanResult(root_turns=[second]), output, "example")
+                self.assertEqual(saved, target.read_bytes())
+
+    def test_late_notify_across_local_midnight_is_repaired_on_its_existing_day(self) -> None:
+        stamp = datetime(2026, 7, 6, 23, 59, 59).astimezone(timezone.utc).isoformat()
+        turn = completed_turn("late", stamp, stamp, "question", "complete answer")
+        self.assertEqual("2026-07-06", turn.local_date)
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            delivery_day = "2026-07-07"
+            target = output / f"{delivery_day}-codex.md"
+            target.write_text(reconciler.conversation_header(delivery_day, "example")
+                              + "## [00:00:01] User\n\nquestion\n\n## [00:00:01] Assistant\n\npartial\n<!-- turn:late -->\n",
+                              encoding="utf-8", newline="\n")
+            result = reconciler.ScanResult(root_turns=[turn])
+            merge = reconciler.reconcile_to_directory(result, output, "example")
+            self.assertEqual([], merge["unresolved"])
+            self.assertEqual([target], list(output.glob("*-codex.md")))
+            self.assertEqual(delivery_day, merge["eligible_root_turns"][0]["date"])
+            self.assertIn("complete answer", target.read_text(encoding="utf-8"))
+            saved = target.read_bytes()
+            self.assertEqual(2, saved.count(b"## [00:00:01]"))
+            reconciler.reconcile_to_directory(result, output, "example")
+            self.assertEqual(saved, target.read_bytes())
+            index = json.loads((output / reconciler.INDEX_FILENAME).read_text(encoding="utf-8"))
+            self.assertEqual({delivery_day: ["late"]}, index["codex"])
+
+    def test_duplicate_marker_across_days_reports_conflict_and_preserves_both_records(self) -> None:
+        stamp = datetime(2026, 7, 6, 23, 59, 59).astimezone(timezone.utc).isoformat()
+        turn = completed_turn("conflict", stamp, stamp, "question", "recovered")
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            before = {}
+            for date in (turn.local_date, "2026-07-07"):
+                target = output / f"{date}-codex.md"
+                record = reconciler.render_turn(turn).replace("recovered", "saved " + date)
+                before[target] = (reconciler.conversation_header(date, "example") + record + "\n").encode()
+                target.write_bytes(before[target])
+            result = reconciler.ScanResult(root_turns=[turn])
+            merge = reconciler.reconcile_to_directory(result, output, "example")
+            self.assertEqual([{"turn_id": "conflict", "reason": "duplicate-exact-marker"}], merge["unresolved"])
+            self.assertEqual(before, {p: p.read_bytes() for p in output.glob("*-codex.md")})
+
     def test_invalid_base_preserves_live_history_and_previous_stage(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp) / "conversations"

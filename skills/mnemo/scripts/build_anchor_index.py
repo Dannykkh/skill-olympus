@@ -26,7 +26,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from mnemo_project_root import detect_project_root
+from mnemo_project_root import MEMORY_LOCK, detect_project_root, memory_write_lock, retry_sharing
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -144,24 +144,37 @@ def render(root: Path, index: dict) -> str:
     return "\n".join(lines)
 
 
-def write_index(root: Path, index: dict, output: Path) -> Path:
-    """Publish a complete replacement inside the project, including an empty index."""
+def refresh_index(root: Path, output: Path, *, skip_absent: bool = False) -> tuple[Path, int] | None:
+    """Read after acquiring the lock so an older handoff cannot overwrite a newer index."""
     root = root.resolve()
     target = root / output
     parent = target.parent.resolve()
     if not parent.is_relative_to(root) or not target.resolve().is_relative_to(root):
         raise ValueError(f"프로젝트 밖으로 이어지는 역색인 출력 경로: {target}")
     target = parent / target.name
+    if target == root / MEMORY_LOCK:
+        raise ValueError("역색인 출력에 잠금 파일 경로를 사용할 수 없습니다.")
+    if skip_absent and not target.exists() and not entry_files(root):
+        return None
+    with memory_write_lock(root):
+        index = build(root)
+        if skip_absent and not index and not target.exists():
+            return None
+        _publish(root, index, target)
+        return target, len(index)
+
+
+def _publish(root: Path, index: dict, target: Path) -> None:
+    parent = target.parent
     parent.mkdir(parents=True, exist_ok=True)
     temporary = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=parent,
                                             prefix=f".{target.name}.", delete=False)
     try:
         with temporary:
             temporary.write(render(root, index))
-        os.replace(temporary.name, target)
+        retry_sharing(lambda: os.replace(temporary.name, target), timeout=1.0)
     finally:
         Path(temporary.name).unlink(missing_ok=True)
-    return target
 
 
 def main():
@@ -180,20 +193,21 @@ def main():
         print(f"[ERROR] 프로젝트 루트를 확인하지 못했습니다: {error}")
         sys.exit(2)
 
-    index = build(root)
     # --file은 언제나 그 파일에 대해 답한다. 색인이 비었다는 사정은 물어본 사람의 질문이 아니다.
     if args.file:
-        lookup(root, index, args.file)
+        lookup(root, build(root), args.file)
         sys.exit(0)
 
     if args.out is not None:
         try:
-            target = write_index(root, index, Path(args.out))
+            target, count = refresh_index(root, Path(args.out))
         except (OSError, ValueError, RuntimeError) as error:
             print(f"[ERROR] 역색인을 저장하지 못했습니다: {error}", file=sys.stderr)
             sys.exit(2)
-        print(f"{target} 에 파일 {len(index)}개의 역색인을 썼습니다.")
-    elif not index:
+        print(f"{target} 에 파일 {count}개의 역색인을 썼습니다.")
+        return
+    index = build(root)
+    if not index:
         print("앵커를 가진 기억 항목이 없습니다. 없는 것도 결과입니다 — "
               "항목에 `files:` 줄을 넣으면 파일에서 결정으로 되짚을 수 있습니다.")
     else:

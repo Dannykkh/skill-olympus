@@ -12,7 +12,13 @@ const installed = process.env.MNEMO_TEST_INSTALLED === '1';
 const home = os.homedir();
 const grok = require(installed ? path.join(home,'.grok/hooks/grok-mnemo-append-event.js') : '../../skills/grok-mnemo/hooks/append-event.js');
 const agy = require(installed ? path.join(home,'.gemini/config/hooks/olympus-save-turn.js') : '../../skills/antigravity-mnemo/hooks/save-turn.js');
-const devin = require(installed ? path.join(process.env.APPDATA,'devin/hooks/devin-mnemo-save-turn.js') : '../../skills/devin-mnemo/hooks/save-turn.js');
+const devinRoot = process.env.DEVIN_CONFIG_DIR || (process.platform === 'win32'
+  ? path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'devin')
+  : path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'devin'));
+const skipDevin = installed && !fs.existsSync(devinRoot) && 'Devin is not installed in this profile';
+const devin = skipDevin ? null : require(installed
+  ? path.join(devinRoot, 'hooks/devin-mnemo-save-turn.js')
+  : '../../skills/devin-mnemo/hooks/save-turn.js');
 const store = require(installed ? path.join(home,'.claude/hooks/mnemo-record-store.js') : '../../hooks/mnemo-record-store.js');
 const bash = process.env.BASH_PATH || (process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash');
 const ps = process.platform === 'win32' ? 'powershell.exe' : 'pwsh';
@@ -33,6 +39,81 @@ function history(root,runtime) {
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter(n=>n.endsWith(`-${runtime}.md`)).map(n=>fs.readFileSync(path.join(dir,n),'utf8')).join('\n') : '';
 }
 function count(text, needle) { return text.split(needle).length-1; }
+test('a delayed dead-owner cleanup cannot remove a replacement journal lock', async t => {
+  const root = fixture(t);
+  const journal = store.journal(root);
+  const lock = path.join(root, 'conversations', '.mnemo-write.lock');
+  const child = spawnSync(process.execPath, ['-p', 'process.pid'], {encoding:'utf8', windowsHide:true});
+  assert.equal(child.status, 0);
+  const pid = Number(child.stdout);
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner.json'), JSON.stringify({pid}));
+  const probe = process.kill;
+  const events = [];
+  let peer;
+  // Another writer recovers the same dead owner after our probe but before cleanup.
+  process.kill = function(id, signal) {
+    if (id !== pid || signal !== 0) return probe(id, signal);
+    process.kill = probe;
+    peer = journal.locked(async () => {
+      events.push('peer start');
+      await new Promise(resolve => setImmediate(resolve));
+      events.push('peer end');
+    });
+    throw Object.assign(new Error('dead owner'), {code:'ESRCH'});
+  };
+  try {
+    const delayed = journal.locked(async () => { events.push('delayed'); });
+    const results = await Promise.allSettled([peer, delayed]);
+    assert.deepEqual(events, ['peer start', 'peer end', 'delayed']);
+    for (const r of results) if (r.status === 'rejected') throw r.reason;
+    assert.equal(fs.existsSync(lock), false);
+  } finally { process.kill = probe; }
+});
+
+test('same-millisecond inputs keep their order and only the completed response produces an observation', async t => {
+  const root = fixture(t);
+  const now = new Date();
+  const batch = ['first', 'second', 'third', 'fourth', 'fifth', 'last'].map((text, index) =>
+    store.record(root, 'antigravity', String(index), [{ role: index === 5 ? 'Assistant' : 'User', text }], { now }));
+  store.observeTurn(root, batch.at(-1), {session:'test', turnId:'5',
+    files:['src/one.ts', path.join(root, 'src/one.ts'), '../outside.ts', 'bad\nname']});
+  assert.equal((await store.storeRecords(root, batch)).savedCount, 6);
+  assert.equal((await store.storeRecords(root, batch)).savedCount, 0);
+  const saved = history(root, 'antigravity');
+  let offset = -1;
+  for (const entry of batch) {
+    assert.ok(saved.indexOf(entry.marker) > offset);
+    offset = saved.indexOf(entry.marker);
+  }
+  const observations = fs.readFileSync(path.join(root, 'memory/learned/observations.jsonl'), 'utf8').trim();
+  const obs = JSON.parse(observations);
+  assert.deepEqual(obs.files, ['src/one.ts']);
+  assert.equal(obs.turn_id, '5');
+  assert.ok(batch.at(-1).marker.endsWith(obs.record_id + ' -->'));
+});
+
+test('a pending Grok answer retains its observation after an interrupted log write', async t => {
+  const root = fixture(t);
+  const entry = store.record(root, 'grok', 'key-1', [
+    {role:'Assistant', text:'Error: missing file\npassword=privatevalue123 <private>hidden</private>'}
+  ]);
+  store.observeTurn(root, entry, {session:'test', turnId:'id-1', files:['src/example.ts']});
+  const file = path.join(root, 'memory/gotchas/observations.jsonl');
+  fs.mkdirSync(file, {recursive:true});
+  const failed = await store.storeRecords(root, [entry]);
+  assert.ok(failed.error);
+  assert.equal(failed.pendingFiles.length, 1);
+  fs.rmdirSync(file);
+  const retry = await store.storeRecords(root, []);
+  assert.equal(retry.error, '');
+  assert.equal(count(history(root, 'grok'), entry.marker), 1);
+  const observation = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(observation.event, 'turn_error');
+  assert.doesNotMatch(observation.output, /privatevalue123|hidden/);
+  assert.deepEqual(observation.files, ['src/example.ts']);
+});
+
 function python(code,args=[]) {
   for (const cmd of process.platform==='win32'?['python','py','python3']:['python3','python']) {
     const result=spawnSync(cmd,[...(cmd==='py'?['-3']:[]),'-B','-X','utf8','-c',code,...args],{encoding:'utf8',windowsHide:true});
@@ -97,6 +178,76 @@ test('Grok stores short responses and preserves literal text in separate new tur
   assert.equal(count(saved,'C:\\new\\test literal \\n'),2);
   assert.equal((saved.match(/Assistant\s+OK\s+/g)||[]).length,2);
 });
+test('quoted records cannot complete a damaged marker or hide the eventual replay', async t=>{
+  const root=fixture(t);
+  const entry=store.record(root,'antigravity','quoted-input',[{role:'User',text:'user message'}]);
+  const prefix='truncated\n'+entry.marker+'\n';
+  for(const text of ['```md\nexample\n'+entry.content+'\n```', '~~~~\n'+entry.content+'~~~~', 'inline quote '+entry.content.trimStart()]){
+    const quote=store.record(root,'antigravity','quote',[{role:'Assistant',text}]);
+    const history=prefix+quote.content;
+    assert.equal(store.completeMarker(history,entry),false);
+    assert.equal(store.completeMarker(history+entry.content,entry),true);
+  }
+});
+
+test('a write lock still lets the journal confirm existing entries but keeps new work pending', async t=>{
+  const root=fixture(t);
+  const existing=store.record(root,'grok','first',[{role:'User',text:'already saved'}]);
+  const next=store.record(root,'grok','next',[{role:'User',text:'waiting for write access'}]);
+  await store.storeRecords(root,[existing]);
+  const file=path.join(root,'conversations',existing.date+'-grok.md');
+  const open=fs.openSync;
+  fs.openSync=function(name,flags,...args){
+    if(name===file && flags==='a+') throw Object.assign(new Error('read only'),{code:'EACCES'});
+    return open.call(this,name,flags,...args);
+  };
+  try {
+    assert.deepEqual((await store.storeRecords(root,[existing,next])).statuses,['duplicate','pending']);
+    assert.equal(count(history(root,'grok'),'waiting for write access'),0);
+  } finally { fs.openSync=open; }
+  await store.storeRecords(root,[]);
+  assert.equal(count(history(root,'grok'),'already saved'),1);
+  assert.equal(count(history(root,'grok'),'waiting for write access'),1);
+});
+
+test('a damaged early marker cannot hide a complete later copy, including a long CRLF record', async t=>{
+  const root=fixture(t), dir=path.join(root,'conversations');
+  const entry=store.record(root,'antigravity','retry-1',[{role:'User',text:'important input'}]);
+  fs.mkdirSync(dir);
+  const file=path.join(dir,entry.date+'-antigravity.md');
+  fs.writeFileSync(file, entry.header+'\ntruncated\n'+entry.marker+'\n');
+  assert.deepEqual((await store.storeRecords(root,[entry])).statuses,['saved']);
+  const repaired=fs.readFileSync(file,'utf8');
+  assert.deepEqual((await store.storeRecords(root,[entry])).statuses,['duplicate']);
+  assert.equal(fs.readFileSync(file,'utf8'),repaired);
+  const long=store.record(root,'antigravity','long-2',[{role:'User',text:'line one\n'.repeat(400)+'last line'}]);
+  fs.appendFileSync(file,long.content.replace(/\n/g,'\r\n'));
+  const snapshot=fs.readFileSync(file,'utf8');
+  assert.deepEqual((await store.storeRecords(root,[long])).statuses,['duplicate']);
+  assert.equal(fs.readFileSync(file,'utf8'),snapshot);
+});
+
+test('agy checks the body at each matching legacy marker across dates', async t=>{
+  const root=fixture(t), dir=path.join(root,'conversations');
+  const payload={conversationId:'old-layout',transcriptPath:path.join(root,'in.jsonl')};
+  const steps=['same across days','not saved yet'].map((content,i)=>({
+    step_index:i+1, source:'USER_EXPLICIT',type:'USER_INPUT',content
+  }));
+  fs.writeFileSync(payload.transcriptPath,steps.map(x=>JSON.stringify(x)).join('\n'));
+  const turn=agy.latestTurn(payload);
+  const [first,second]=turn.users.map(u=>u.aliases[0]);
+  fs.mkdirSync(dir);
+  const old=path.join(dir,'2025-01-02-antigravity.md');
+  const original=first+'\n'+first+'\n## [09:00:00] User\n\nsame across days\n'+second+'\n';
+  fs.writeFileSync(old,original);
+  await agy.appendTurn(root,payload,turn);
+  await agy.appendTurn(root,payload,turn);
+  const saved=history(root,'antigravity');
+  assert.equal(count(saved,'same across days'),1);
+  assert.equal(count(saved,'not saved yet'),1);
+  assert.equal(fs.readFileSync(old,'utf8'),original);
+});
+
 test('agy preserves all user inputs, repeated new input and replay without duplication',async t=>{
   const root=fixture(t),transcript=path.join(root,'agy.jsonl');
   const rows=[{step_index:1,source:'USER_EXPLICIT',type:'USER_INPUT',content:'First request C:\\new\\test'},
@@ -134,7 +285,7 @@ for(const runtime of ['grok','antigravity']) {
     assert.equal(count(history(root,runtime),'Input pending [PRIVATE]'),1);
   });
 }
-test('Devin stores a locked input before DB lookup and flushes it on the next event',{skip:process.platform!=='win32'},async t=>{
+test('Devin stores a locked input before DB lookup and flushes it on the next event',{skip:skipDevin || process.platform!=='win32'},async t=>{
   const root=fixture(t),db=path.join(root,'sessions.db');
   python("import sqlite3,sys;d=sqlite3.connect(sys.argv[1]);d.execute('create table message_nodes(row_id integer primary key,session_id text,chat_message text,created_at integer)');d.commit()",[db]);
   const send=(id,prompt)=>devin.saveEvent({hook_event_name:'UserPromptSubmit',session_id:'s',prompt_id:id,prompt},{root,db});
@@ -146,7 +297,7 @@ test('Devin stores a locked input before DB lookup and flushes it on the next ev
   assert.equal(count(history(root,'devin'),'Locked input C:\\new\\test'),1);
 });
 
-test('Devin recovers delayed DB answers within the previous prompt row range',async t=>{
+test('Devin recovers delayed DB answers within the previous prompt row range',{skip:skipDevin},async t=>{
   const root=fixture(t),db=path.join(root,'sessions.db');
   python("import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('create table message_nodes (row_id integer primary key, session_id text, chat_message text, created_at integer)'); c.commit()",[db]);
   const session_id='delayed-db',options={root,db};
@@ -296,7 +447,8 @@ test('SessionStart reconcile reads CLAUDE_CONFIG_DIR and backfills missed user i
     claude(root,'PowerShell','save-response',{transcript_path:transcript,last_assistant_message:'answer two'});
     const old=new Date(Date.now()-11*60*1000);
     fs.utimesSync(transcript,old,old); // 열린 턴이 오래되면 끝난 것으로 보지만, Stop이 이미 저장했으면 다시 쓰지 않는다
-    assert.match(reconcile(root,config,['--days','1']).stdout,/assistant_turns=2 .*newly_written=0 /);
+    // 자정 직후에는 11분 전의 transcript가 전날에 속한다.
+    assert.match(reconcile(root,config,['--days','2']).stdout,/assistant_turns=2 .*newly_written=0 /);
   }
   saved=history(root,'claude');
   for(const text of ['already saved prompt','lost mid-turn','lost queued prompt']) assert.equal(count(saved,`\n${text}\n`),1,text);
@@ -346,7 +498,7 @@ test('SessionStart reconcile treats a legacy User record with extra blank lines 
   const d=new Date(at(60)),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   fs.mkdirSync(path.join(root,'conversations'),{recursive:true});
   fs.writeFileSync(path.join(root,'conversations',`${day}-claude.md`),`# ${day}\n\n## [02:15] User\n\n\n\nlegacy pasted\ntext\n\n\n## [02:16:05] Assistant\n\nold answer\n`);
-  const result=reconcile(root,config,['--days','1']);
+  const result=reconcile(root,config,['--days','2']);
   assert.equal(result.status,0,result.stderr);
   assert.match(result.stdout,/user_inputs=2 user_written=1/);
   const saved=history(root,'claude');

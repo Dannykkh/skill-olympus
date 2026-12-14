@@ -11,10 +11,12 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 import atlas_work as atlas
+import component_review as reviews
 
 
 class AtlasWorkTests(unittest.TestCase):
@@ -57,6 +59,74 @@ class AtlasWorkTests(unittest.TestCase):
         saved = json.loads((self.root / atlas.LEDGER).read_text(encoding="utf-8"))
         self.assertEqual(saved["format"], atlas.LEDGER_FORMAT)
         self.assertNotIn("notes", saved)
+
+    def test_plan_observes_reassignment_and_handoff_while_waiting_for_ledger(self):
+        name = "src/a.py"
+        self.source({name: "app.old"})
+        atlas.plan(self.root)
+
+        def after_other_writer(root):
+            # 대기하던 plan이 잠금을 얻기 전에 다른 세션이 새 배정으로 인계를 마쳤다.
+            self.contract({name: "app.new"})
+            with reviews.edit_ledger(root) as ledger:
+                reviews.remember(ledger, name, "app.new", atlas._file_hash(root / name), "handoff", "new.md")
+            return reviews.edit_ledger(root)
+
+        with patch.object(atlas, "edit_ledger", side_effect=after_other_writer):
+            atlas.plan(self.root)
+        saved = atlas.read_ledger(self.root)
+        self.assertEqual(saved["batches"][0]["id"], "app.new#1")
+        self.assertEqual(saved["coverage"]["app.new"]["remaining"], 0)
+        self.assertEqual(saved["reviews"][name]["evidence"], "new.md")
+
+    def test_reassignment_during_plan_preserves_previous_ledger(self):
+        self.planned()
+        before = (self.root / atlas.LEDGER).read_bytes()
+        digest = atlas._file_hash
+
+        def change_owners(path):
+            if path.name == "a.py":
+                self.contract({"src/a.py": "app.new", "src/b.py": "app.core"})
+            return digest(path)
+
+        with patch.object(atlas, "_file_hash", side_effect=change_owners):
+            with self.assertRaisesRegex(atlas.AtlasError, "부품 배정"):
+                atlas.plan(self.root)
+        self.assertEqual((self.root / atlas.LEDGER).read_bytes(), before)
+        self.assertIn("app.new", atlas.plan(self.root)["coverage"])
+
+    def test_reader_can_finish_during_ledger_publication(self):
+        self.planned()
+        path = self.root / atlas.LEDGER
+        before = path.read_bytes()
+        replace = os.replace
+        with path.open("rb") as reader:
+            def publish(source, target):
+                try:
+                    replace(source, target)
+                except PermissionError:
+                    # Windows에서 교체가 읽기 핸들 때문에 막히는 시점에 읽기를 마친다.
+                    self.assertEqual(reader.read(), before)
+                    reader.close()
+                    raise
+
+            with patch.object(os, "replace", side_effect=publish):
+                atlas.plan(self.root, max_files=1)
+            if not reader.closed:
+                self.assertEqual(reader.read(), before)
+        self.assertEqual(len(atlas.read_ledger(self.root)["batches"]), 2)
+
+    def test_persistent_access_failure_keeps_previous_ledger_and_removes_temporary_file(self):
+        self.planned()
+        path = self.root / atlas.LEDGER
+        before = path.read_bytes()
+        names = set(path.parent.iterdir())
+        with patch.object(os, "replace", side_effect=PermissionError("denied")), patch.object(reviews, "time") as clock:
+            clock.monotonic.side_effect = [0.0, 0.0, 30.0, 60.0]
+            with self.assertRaisesRegex(PermissionError, "denied"):
+                atlas.plan(self.root, max_files=1)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(set(path.parent.iterdir()), names)
 
     def test_plan_splits_a_component_over_the_limits(self):
         self.source({f"src/f{n}.py": "app.core" for n in range(5)})
@@ -102,13 +172,100 @@ class AtlasWorkTests(unittest.TestCase):
     def test_replanning_keeps_status_until_a_file_changes(self):
         self.source({"src/a.py": "app.core", "ui/c.js": "app.ui"})
         atlas.plan(self.root)
-        atlas.mark(self.root, "app.core#1", "merged")
-        atlas.mark(self.root, "app.ui#1", "merged")
+        for component, name in (("app.core", "src/a.py"), ("app.ui", "ui/c.js")):
+            batch = component + "#1"
+            self.result(batch, component=component, files_read_fully=[name], co_changes=[])
+            self.assertTrue(atlas.check(self.root, batch)["ok"])
+            atlas.mark(self.root, batch, "merged")
         self.write("ui/c.js", "changed\n")
         again = atlas.plan(self.root)
         states = {b["id"]: b["status"] for b in again["batches"]}
         self.assertEqual(states, {"app.core#1": "merged", "app.ui#1": "pending"})
         self.assertEqual(again["notes"]["changed"], ["app.ui#1"])
+
+    def test_partial_read_is_not_promoted_and_only_unverified_files_are_assigned(self):
+        self.planned()
+        with self.assertRaisesRegex(atlas.AtlasError, "check"):
+            atlas.mark(self.root, "app.core#1", "merged")
+        for key in ("files_read_partly", "files_not_opened"):
+            self.result(**{key: ["src/b.py (앞부분)"]})
+            self.assertEqual(atlas.check(self.root, "app.core#1")["summary"]["readFully"], 1)
+        self.assertFalse(atlas.read_ledger(self.root)["reviews"])
+        atlas.mark(self.root, "app.core#1", "merged")
+        again = atlas.plan(self.root)
+        self.assertEqual(set(again["reviews"]), {"src/a.py"})
+        self.assertEqual(again["batches"][0]["files"], ["src/b.py"])
+        self.assertNotIn("src/a.py", atlas.brief(self.root, "app.core#1"))
+        self.assertEqual(again["coverage"]["app.core"]["remaining"], 1)
+
+    def test_replanning_reports_blind_spots_and_preserves_verified_files_across_scopes(self):
+        self.planned()
+        self.result()
+        atlas.check(self.root, "app.core#1")
+        atlas.mark(self.root, "app.core#1", "merged")
+        self.write("src/b.py", "new contents")
+        self.write("ui/c.js")
+        self.write("secret.txt")
+        self.write("docs/x.md")
+        self.contract({"src/a.py": "app.core", "src/b.py": "app.core", "ui/c.js": "app.ui",
+                       "secret.txt": "app.hidden", "docs/x.md": "app.docs"})
+        scoped = atlas.plan(self.root, only=["app.ui"], skip=["app.docs"], no_open=["secret.txt"])
+        self.assertEqual(set(scoped["coverage"]), {"app.core", "app.ui"})
+        self.assertEqual(scoped["coverage"]["app.core"],
+                         {"files": 2, "remaining": 1, "active": False, "changed": 1})
+        self.assertEqual([b["component"] for b in atlas.plan(self.root)["batches"]], ["app.ui"])
+        self.assertEqual(atlas.main(["--project-root", str(self.root), "plan", "--gaps"]), 0)
+        expanded = atlas.read_ledger(self.root)
+        self.assertEqual([b["files"] for b in expanded["batches"]], [["src/b.py"], ["ui/c.js"]])
+        self.assertEqual(expanded["selection"], {"only": [], "skip": ["app.docs"], "noOpen": ["secret.txt"]})
+
+    def test_old_merged_batch_requires_matching_digest_and_proof_of_complete_read(self):
+        self.planned()
+        old = atlas.read_ledger(self.root)
+        old.pop("reviews")
+        old["batches"][0].update(status="merged", checked={"version": 2, "files": 2, "readFully": 2,
+                                                          "bad": 0, "problems": 0})
+        atlas.write_ledger(self.root, old)
+        self.assertEqual(len(atlas.plan(self.root)["reviews"]), 2)
+        old["batches"][0]["checked"]["readFully"] = 1
+        atlas.write_ledger(self.root, old)
+        self.assertEqual(atlas.plan(self.root)["reviews"], {})
+        old["batches"][0]["checked"]["readFully"] = 2
+        self.write("src/a.py", "edited")
+        atlas.write_ledger(self.root, old)
+        self.assertEqual(atlas.plan(self.root)["reviews"], {})
+
+    def test_reassignment_or_map_errors_prevent_promoting_old_results(self):
+        self.planned()
+        self.result()
+        atlas.check(self.root, "app.core#1")
+        self.contract({"src/a.py": "app.core", "src/b.py": "app.core"}, status={"errors": 1})
+        with self.assertRaisesRegex(atlas.AtlasError, "지도 오류"):
+            atlas.mark(self.root, "app.core#1", "merged")
+        self.contract({"src/a.py": "app.other", "src/b.py": "app.core"})
+        with self.assertRaisesRegex(atlas.AtlasError, "배정"):
+            atlas.mark(self.root, "app.core#1", "merged")
+        self.assertFalse(atlas.read_ledger(self.root)["reviews"])
+
+    def test_gaps_can_add_but_never_silently_drop_exclusions(self):
+        self.source({"a.py": "app.a", "b.py": "app.b", "c.py": "app.c", "d.py": "app.d"})
+        atlas.plan(self.root, only=["app.a"], skip=["app.b"], no_open=["c.py"])
+        expanded = atlas.plan(self.root, gaps=True, no_open=["d.py"], skip=["app.e"])
+        self.assertEqual(expanded["selection"]["skip"], ["app.b", "app.e"])
+        self.assertEqual(expanded["selection"]["noOpen"], ["c.py", "d.py"])
+        self.assertEqual(set(expanded["coverage"]), {"app.a"})
+        with self.assertRaises(atlas.AtlasError):
+            atlas.plan(self.root, gaps=True, reset=True)
+
+    def test_malformed_owners_and_outside_paths_never_become_reviewed(self):
+        self.contract({"../outside.py": "app.other"})
+        with self.assertRaisesRegex(atlas.AtlasError, "프로젝트 밖"):
+            atlas.plan(self.root)
+        self.assertFalse((self.root / atlas.LEDGER).exists())
+        self.contract({"src/a.py": None})
+        with self.assertRaisesRegex(atlas.AtlasError, "형식"):
+            atlas.plan(self.root)
+        self.assertFalse((self.root / atlas.LEDGER).exists())
 
     def test_no_open_excludes_files_and_directory_contents_from_plan_and_brief(self):
         self.source({name: "app.core" for name in (
@@ -258,6 +415,38 @@ class AtlasWorkTests(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertIn("digest", report["problems"][0])
 
+    def test_citation_changed_before_ledger_write_cannot_be_reused(self):
+        self.planned()
+        name = "tests/test_a.py"
+        target = self.write(name, "\ufeffassert price == 3\n")
+        seen = atlas._file_hash(target)
+        self.result(co_changes=[{"claim": "값을 테스트가 고정한다", "confidence": "verified",
+                                 "evidence": ["src/a.py:1", f"{name}:1"]}])
+        compare = atlas.check_result
+
+        def change_after_comparison(*args, **kwargs):
+            report = compare(*args, **kwargs)
+            self.write(name, "assert price == 4\n")
+            return report
+
+        with patch.object(atlas, "check_result", side_effect=change_after_comparison):
+            report = atlas.check(self.root, "app.core#1")
+        self.assertIn("assert price == 3", report["claims"][0]["evidence"][1])
+        self.assertFalse(report["ok"])
+        batch = atlas.read_ledger(self.root)["batches"][0]
+        self.assertEqual(batch["cited"][name], seen)
+        self.assertEqual(batch["status"], "needs-review")
+        with self.assertRaises(atlas.AtlasError):
+            atlas.mark(self.root, "app.core#1", "merged")
+        resumed = atlas.plan(self.root)
+        self.assertEqual(resumed["notes"]["recheck"], ["app.core#1"])
+        self.assertEqual(resumed["coverage"]["app.core"]["remaining"], 2)
+        current = atlas.check(self.root, "app.core#1")
+        self.assertTrue(current["ok"])
+        self.assertIn("assert price == 4", current["claims"][0]["evidence"][1])
+        atlas.mark(self.root, "app.core#1", "merged")
+        self.assertEqual(atlas.plan(self.root)["coverage"]["app.core"]["remaining"], 0)
+
     def test_a_checked_batch_is_rechecked_when_a_cited_outside_file_changes(self):
         # 근거는 묶음 밖 파일이어도 된다. 그 파일이 바뀌면 줄 번호는 맞아도 내용이 다르다.
         self.planned()
@@ -277,6 +466,48 @@ class AtlasWorkTests(unittest.TestCase):
         atlas.mark(self.root, "app.core#1", "merged")
         self.write("tests/test_a.py", "assert price == 5\n")
         self.assertEqual(atlas.plan(self.root)["batches"][0]["status"], "merged")
+
+    def test_reader_revision_after_check_cannot_promote_a_partial_read(self):
+        self.planned()
+        self.result()
+        self.assertTrue(atlas.check(self.root, "app.core#1")["ok"])
+        self.result(files_read_fully=["src/a.py"], files_read_partly=["src/b.py"])
+        with self.assertRaisesRegex(atlas.AtlasError, "check"):
+            atlas.mark(self.root, "app.core#1", "merged")
+        self.assertFalse(atlas.read_ledger(self.root)["reviews"])
+        self.assertEqual(atlas.plan(self.root)["batches"][0]["status"], "read")
+        self.assertEqual(atlas.main(["--project-root", str(self.root), "check"]), 0)
+        atlas.mark(self.root, "app.core#1", "merged")
+        again = atlas.plan(self.root)
+        self.assertEqual(set(again["reviews"]), {"src/a.py"})
+        self.assertEqual(again["batches"][0]["files"], ["src/b.py"])
+
+    def test_missing_result_after_check_requires_a_new_read(self):
+        self.planned()
+        self.result()
+        atlas.check(self.root, "app.core#1")
+        batch = atlas.read_ledger(self.root)["batches"][0]
+        (self.root / batch["result"]).unlink()
+        with self.assertRaisesRegex(atlas.AtlasError, "check"):
+            atlas.mark(self.root, batch["id"], "merged")
+        self.assertEqual(atlas.plan(self.root)["batches"][0]["status"], "pending")
+
+    def test_unmerged_check_without_result_fingerprint_must_be_rechecked(self):
+        self.planned()
+        self.result()
+        atlas.check(self.root, "app.core#1")
+        ledger = atlas.read_ledger(self.root)
+        batch = ledger["batches"][0]
+        batch["checked"].pop("resultDigest")
+        atlas.write_ledger(self.root, ledger)
+        with self.assertRaisesRegex(atlas.AtlasError, "check"):
+            atlas.mark(self.root, batch["id"], "merged")
+        self.assertEqual(atlas.plan(self.root)["batches"][0]["status"], "read")
+        self.assertEqual(atlas.main(["--project-root", str(self.root), "check"]), 0)
+        # 재계획 없이 자동 대조해도 작업자가 바꿔 낸 결과를 놓치지 않는다.
+        self.result(responsibility="")
+        self.assertEqual(atlas.main(["--project-root", str(self.root), "check"]), 1)
+        self.assertEqual(atlas.read_ledger(self.root)["batches"][0]["status"], "needs-review")
 
     def test_check_detects_live_changes_and_recovers_after_replan(self):
         self.planned()
@@ -333,7 +564,8 @@ class AtlasWorkTests(unittest.TestCase):
         self.assertEqual(atlas.main(["--project-root", str(self.root), "check"]), 1)
         batch["status"] = "merged"
         atlas.write_ledger(self.root, ledger)
-        self.assertEqual(atlas.plan(self.root)["batches"][0]["status"], "merged")
+        # 과거의 완료 표식 하나만으로는 빠진 파일이 없는지 알 수 없다.
+        self.assertEqual(atlas.plan(self.root)["batches"][0]["status"], "pending")
 
     def test_check_verifies_defect_candidates_the_same_way(self):
         self.planned()

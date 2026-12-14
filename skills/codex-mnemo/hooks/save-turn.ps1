@@ -219,8 +219,14 @@ function New-EmptyHookSummary {
 function Invoke-CodexHookBridge {
     param(
         [Parameter(Mandatory = $true)][string]$BaseDir,
-        [Parameter(Mandatory = $true)][object]$PayloadObject
+        [Parameter(Mandatory = $true)][object]$PayloadObject,
+        [string]$ThreadSession
     )
+
+    if (-not $ThreadSession) {
+        Write-DebugLog "hook-bridge-skip: no thread session"
+        return (New-EmptyHookSummary)
+    }
 
     $bridge = Join-Path $PSScriptRoot "codex-hook-bridge.js"
     if (-not (Test-Path $bridge)) {
@@ -239,7 +245,7 @@ function Invoke-CodexHookBridge {
             $payloadJson = $PayloadObject | ConvertTo-Json -Compress -Depth 30
         }
 
-        $raw = $payloadJson | & $nodeCommand $bridge "--base-dir=$BaseDir" 2>&1
+        $raw = $payloadJson | & $nodeCommand $bridge "--base-dir=$BaseDir" "--session-file=$ThreadSession" 2>&1
         $text = (($raw | ForEach-Object { "$_" }) -join "`n").Trim()
         if (-not $text) {
             return (New-EmptyHookSummary)
@@ -437,7 +443,7 @@ $threadSessionFile = Find-ThreadSessionFile $threadId
 if ($threadSessionFile -and (Test-SubagentSessionMeta (Read-SessionMeta $threadSessionFile))) {
     Write-DebugLog "skip: subagent turn, thread=$threadId, turnId=$turnId"
     $baseDir = Resolve-MnemoProjectRoot $payload
-    if ($baseDir) { Invoke-CodexHookBridge -BaseDir $baseDir -PayloadObject $payload | Out-Null }
+    if ($baseDir) { Invoke-CodexHookBridge -BaseDir $baseDir -PayloadObject $payload -ThreadSession $threadSessionFile | Out-Null }
     exit 0
 }
 
@@ -475,79 +481,8 @@ if ($stored.status -eq 'saved') {
     Write-MnemoError -Context 'conv-append' -Message "완료 턴 저장 대기: $($stored.error); pending=$($stored.pendingFile)"
     if ($env:MNEMO_STRICT -eq '1') { exit 1 }
 }
-$hookSummary = Invoke-CodexHookBridge -BaseDir $baseDir -PayloadObject $payload
-
-# ─────────────────────────────────────────────
-# Gotchas/Learned 관찰 기록 (memory/gotchas/ + memory/learned/)
-# 응답 텍스트에서 에러/성공 패턴을 감지하여 observations.jsonl에 기록
-# ─────────────────────────────────────────────
-if ($response -and $baseDir) {
-    # 턴 텍스트에 error라는 단어가 있다는 이유로 실패로 보면, 에러를 '설명한' 응답까지
-    # gotchas로 들어간다. 줄 머리의 에러 형태만 실패로 본다 (Claude 훅과 같은 규칙).
-    $errorShape = '(?im)^\s*(?:(?:fatal|error|err)\s*:|Traceback \(most recent call last\)|' +
-                  '[A-Za-z_.]*(?:Error|Exception)\s*:|' +
-                  '(?:bash|sh|cmd|zsh)?:?[^\n]{0,40}(?:command not found|No such file or directory|Permission denied)|' +
-                  'ENOENT|ERR_[A-Z_]+|npm ERR!|error TS\d+|error CS\d+)'
-    $hasError = $response -match $errorShape
-    $secretPattern = '(?i)(api[_-]?key|token|secret|password|authorization)["''\s:=]+[A-Za-z0-9_\-/.+=]{8,}'
-    $safeResponse = $response
-    if ($safeResponse.Length -gt 3000) { $safeResponse = $safeResponse.Substring(0, 3000) + "...[truncated]" }
-    $safeResponse = $safeResponse -replace $secretPattern, '$1: [REDACTED]'
-    $safeUser = if ($userText) { $userText } else { "" }
-    if ($safeUser.Length -gt 1000) { $safeUser = $safeUser.Substring(0, 1000) + "...[truncated]" }
-
-    # PS 5.1 호환: Join-Path는 3개 인수 미지원. 중첩 호출로 처리.
-    $memoryDir = Join-Path $baseDir "memory"
-    if ($hasError) {
-        $obsTargetDir = Join-Path $memoryDir "gotchas"
-        $obsEventType = "turn_error"
-    } else {
-        $obsTargetDir = Join-Path $memoryDir "learned"
-        $obsEventType = "turn_success"
-    }
-
-    if (-not (Test-Path $obsTargetDir)) {
-        New-Item -ItemType Directory -Path $obsTargetDir -Force | Out-Null
-    }
-    $obsFile = Join-Path $obsTargetDir "observations.jsonl"
-    $obs = @{
-        timestamp = (Get-Date -Format "o")
-        event = $obsEventType
-        cli = "codex"
-        input = $safeUser
-        output = $safeResponse
-        session = if ($turnId) { $turnId } else { "unknown" }
-    } | ConvertTo-Json -Compress
-    [System.IO.File]::AppendAllText($obsFile, "$obs`n", $Utf8NoBom)
-
-    # MNEMO_ROTATION_START
-    # 기준값이 없거나 잘못됐으면 상태 알림의 초기화 이후에 회전한다.
-    if ((Test-Path -LiteralPath $obsFile) -and (Get-Item -LiteralPath $obsFile).Length -ge 10MB) {
-        $rotationMarker = Join-Path (Split-Path $obsTargetDir -Parent) ".mnemo-distill-offset"
-        $rotationText = if (Test-Path -LiteralPath $rotationMarker) { [IO.File]::ReadAllText($rotationMarker).Trim() } else { "" }
-        if ($rotationText -match '^(-?\d+)\s+(-?\d+)\s+(\d+)$') {
-            $rotationG = [long]$Matches[1]; $rotationL = [long]$Matches[2]; $rotationRef = $Matches[3]
-            $rotationCount = [long]0
-            foreach ($line in [IO.File]::ReadLines($obsFile)) { $rotationCount++ }
-            if ((Split-Path $obsTargetDir -Leaf) -eq "gotchas") { $rotationG -= $rotationCount } else { $rotationL -= $rotationCount }
-            $archiveDir = Join-Path $obsTargetDir "archive"
-            [IO.Directory]::CreateDirectory($archiveDir) | Out-Null
-           $archiveFile = Join-Path $archiveDir ("observations-" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N") + ".jsonl")
-            $rotationTemp = $rotationMarker + "." + [guid]::NewGuid().ToString("N") + ".tmp"
-           Move-Item -LiteralPath $obsFile -Destination $archiveFile -ErrorAction Stop
-           try {
-                [IO.File]::WriteAllText($rotationTemp, "$rotationG $rotationL $rotationRef", $Utf8NoBom)
-                Move-Item -LiteralPath $rotationTemp -Destination $rotationMarker -Force -ErrorAction Stop
-           } catch {
-               Move-Item -LiteralPath $archiveFile -Destination $obsFile -ErrorAction Stop
-               throw
-            } finally {
-                if (Test-Path -LiteralPath $rotationTemp) { Remove-Item -LiteralPath $rotationTemp -Force }
-           }
-        }
-    }
-    # MNEMO_ROTATION_END
-}
+# 구형 알림의 저장용 cwd 대체 세션은 변경 검사에 쓰지 않는다.
+Invoke-CodexHookBridge -BaseDir $baseDir -PayloadObject $payload -ThreadSession $threadSessionFile | Out-Null
 
 $chronosContinue = Join-Path $CodexHome "skills\auto-continue-loop\scripts\continue-loop.ps1"
 if (Test-Path $chronosContinue) {

@@ -48,6 +48,33 @@ function invoke(root, conversationId = "c1") {
   return run("anchor", { workspacePaths: [root], conversationId, invocationNum: 1 });
 }
 
+test("edit_file과 write_file은 경로만 검사하고 편집 본문은 앵커에서 제외한다", () => {
+  const root = project();
+  const call = (name, args) => run("safety", {
+    workspacePaths: [root], conversationId: "c1", toolCall: { name, args },
+  });
+  for (const name of ["edit_file", "write_file"]) {
+    const hidden = path.join(root, ".env");
+    assert.strictEqual(call(name, { Path: hidden }).decision, "deny");
+    assert.strictEqual(call(name, { Path: JSON.stringify(hidden) }).decision, "deny");
+  }
+  const pending = path.join(root, "memory", ".mnemo-anchor-pending");
+  assert.ok(!fs.existsSync(pending));
+  assert.strictEqual(call("edit_file", {
+    Path: JSON.stringify(path.join(root, "hooks", "save-turn.sh")),
+    Target: ".env", Replacement: "hooks/busy.sh",
+  }).decision, "allow");
+  assert.strictEqual(call("write_file", {
+    Path: "hooks/other.sh", Content: "hooks/busy.sh",
+  }).decision, "allow");
+  assert.deepStrictEqual(fs.readFileSync(pending, "utf8").trim().split("\n"),
+    ["hooks/save-turn.sh", "hooks/other.sh"]);
+  const message = invoke(root).injectSteps[0].ephemeralMessage;
+  assert.match(message, /054-x/);
+  assert.match(message, /001-z/);
+  assert.doesNotMatch(message, /busy/);
+});
+
 test("편집이 경로를 적고 다음 호출이 결정을 주입한다", () => {
   const root = project();
   const decision = edit(root, "hooks/save-turn.sh");

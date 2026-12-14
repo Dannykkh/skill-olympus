@@ -10,7 +10,7 @@ Claude 전용 역할·훅·별칭·복구 도구는 아래 Grok 규칙으로 해
 - Olympus의 Grok 스킬은 Claude 공유 표면을 사용한다. `~/.claude/SKILLS-CATALOG.md` → 프로젝트 카탈로그 → `~/.claude/skills/*/SKILL.md` 순서로 조회한다. Grok 자체 스킬·명령도 존재할 수 있으므로 현재 런타임에서 실제 제공되는지 구분한다.
 - 상대경로는 실제 프로젝트 파일 → Claude 공유 활성 스킬 → 카탈로그의 source-only 원본을 기준으로 절대경로로 해석한다. 내부 모듈은 정확한 `SKILL.md`를 읽고 그 디렉터리에서 참조·스크립트를 찾는다. 필수 모듈 누락은 `NOT RUN`이다.
 - `/mnemo`, 므네모, mnemo는 `grok-mnemo`, `/agent-team`·`/poseidon`은 `agent-team`으로 연결한다. 인용·설명에 이름만 등장하면 실행하지 않는다.
-- source-only의 네이티브 등록을 명시적으로 원할 때만 `--include-source-only-skills`로 Claude 공유 표면을 동기화한다. 네이티브 명령과 충돌하는 호출명은 스킬 자연어 요청으로 구분한다.
+- source-only의 네이티브 등록을 명시적으로 원할 때만 `--include-source-only-skills`로 Claude 공유 표면을 동기화한다. Grok이 명령을 먼저 처리하므로 Mnemo 직접 호출은 `/grok-mnemo`를 쓴다. 내장 명령과 겹치면 `grok inspect --json`의 `invocableAs`를 따른다(예시 `/user:release-notes`). 미등록 별칭은 자연어로 요청한다.
 
 ## 역할과 저장
 

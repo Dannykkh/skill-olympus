@@ -74,42 +74,76 @@ function recordOrder(record) {
   return Number.isFinite(parsed) ? parsed : record.__index;
 }
 
+function requestText(raw) {
+  const envelope = /^<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>\s*<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/.exec(raw);
+  return envelope ? envelope[1].trim() : raw;
+}
+
+function legacyMarker(payload, order, user, answer = "") {
+  const identity = [payload.conversationId || "unknown", order, user, answer].join("\0");
+  return `<!-- antigravity-turn:${crypto.createHash("sha1").update(identity).digest("hex")} -->`;
+}
+
+// A completed tool request alone is not proof of a successful edit. Match its
+// path against the following agy 1.5.30 result, never the model's prose.
+function confirmedEdit(previous, result) {
+  if (previous?.type !== "PLANNER_RESPONSE" || previous.status !== "DONE" ||
+      result.type !== "GENERIC" || result.source !== "MODEL" || result.status !== "DONE") return null;
+  if (!Array.isArray(previous.tool_calls)) return null;
+  const output = textFrom(result.content).trim()
+    .replace(/^Created [Aa]t: [^\r\n]+\r?\nCompleted [Aa]t: [^\r\n]+\r?\n/, "");
+  const edited = /^Made [1-9]\d* replacements? in ([^\r\n]+) starting at line \d+ \(\+\d+\/-\d+ lines?\)\.$/.exec(output);
+  // The creation result contains no path. Multiple calls are ambiguous.
+  const created = output === "Created file." && previous.tool_calls.length === 1;
+  if (!edited && !created) return null;
+  for (const call of previous.tool_calls) {
+    if (call?.name !== (created ? "write_file" : "edit_file")) continue;
+    let file = call.args?.Path;
+    if (typeof file !== "string" || !file) continue;
+    if (file.startsWith('"')) {
+      try { file = JSON.parse(file); } catch { continue; }
+    }
+    if (typeof file !== "string" || !file || /[\r\n\0]/.test(file)) continue;
+    if (created || path.relative(file, edited[1]) === "") return file;
+  }
+  return null;
+}
+
+// Keep previous envelope text solely for confirming old records. It must not
+// appear in a new journal entry or serialized extraction result.
+const priorInputs = new WeakMap();
 function latestTurn(payload) {
   const records = readTranscript(payload.transcriptPath);
-  let user = null;
-  for (const record of records) {
-    const content = redact(textFrom(record.content ?? record.message ?? record));
-    if (content && isUserRecord(record)) user = { content, order: recordOrder(record) };
-  }
-
-  let assistant = null;
-  if (user) {
-    for (const record of records) {
-      if (recordOrder(record) < user.order || !isModelRecord(record)) continue;
-      const raw = record.content ?? record.message;
-      if (!raw) continue;
-      const content = redact(textFrom(raw));
-      if (content) assistant = { content, order: recordOrder(record) };
-    }
-  }
-
-  const userText = user?.content || redact(payload.prompt || payload.userPrompt || "");
-  const assistantText = assistant?.content || redact(payload.promptResponse || payload.response || "");
-  const users = records.filter(isUserRecord).map(record => ({content:redact(textFrom(record.content ?? record.message ?? record)),order:recordOrder(record),aliases:[]})).filter(user => user.content);
-  // 과거의 단일 턴 표식과 맞춰 이미 저장한 입력을 중복으로 쓰지 않는다.
-  for (let i=0;i<users.length;i++) {
-    const userOnly = [payload.conversationId || 'unknown',users[i].order,users[i].content,''].join('\0');
-    users[i].aliases.push(`<!-- antigravity-turn:${crypto.createHash('sha1').update(userOnly).digest('hex')} -->`);
-    const next = users[i+1]?.order ?? Infinity;
-    const models = records.filter(record => recordOrder(record)>=users[i].order && recordOrder(record)<next && isModelRecord(record));
-    for (const model of models) {
-      const content = redact(textFrom(model.content ?? model.message));
+  const users = [], files = new Set();
+  let user, assistant;
+  for (const [index, step] of records.entries()) {
+    const order = recordOrder(step);
+    if (isUserRecord(step)) {
+      const raw = redact(textFrom(step.content ?? step.message ?? step));
+      const content = requestText(raw);
       if (!content) continue;
-      const identity = [payload.conversationId || 'unknown',recordOrder(model),users[i].content,content].join('\0');
-      users[i].aliases.push(`<!-- antigravity-turn:${crypto.createHash('sha1').update(identity).digest('hex')} -->`);
+      // Steering before the answer belongs to the same turn.
+      if (assistant) files.clear();
+      assistant = null;
+      user = { content, order, aliases: [legacyMarker(payload, order, content)] };
+      if (content !== raw) priorInputs.set(user, { content: raw, aliases: [legacyMarker(payload, order, raw)] });
+      users.push(user);
+    } else if (user && order >= user.order) {
+      const file = confirmedEdit(records[index - 1], step);
+      if (file) files.add(file);
+      if (!isModelRecord(step)) continue;
+      const content = redact(textFrom(step.content ?? step.message));
+      if (!content) continue;
+      user.aliases.push(legacyMarker(payload, order, user.content, content));
+      const prior = priorInputs.get(user);
+      if (prior) prior.aliases.push(legacyMarker(payload, order, prior.content, content));
+      assistant = { content, order, id: step.step_index ?? step.stepIndex ?? step.index };
     }
   }
-  return { userText, assistantText, order: assistant?.order ?? user?.order ?? -1, users };
+  const userText = user?.content || requestText(redact(payload.prompt || payload.userPrompt || ""));
+  const assistantText = assistant?.content || redact(payload.promptResponse || payload.response || "");
+  return { userText, assistantText, order: assistant?.order ?? user?.order ?? -1, users,
+    turnId: String(assistant?.id ?? ""), files: [...files] };
 }
 
 function ensureFile(filePath, content) {
@@ -142,25 +176,57 @@ function ensureScaffold(root, date) {
 
 const sharedStore = fs.existsSync(path.join(__dirname, 'mnemo-record-store.js'))
   ? path.join(__dirname, 'mnemo-record-store.js') : path.resolve(__dirname, '../../../hooks/mnemo-record-store.js');
-const { record, storeRecords } = require(sharedStore);
+const { record, storeRecords, completeMarker, unquotedMarkers, observeTurn } = require(sharedStore);
+
+function unrecordedInputs(root, conversation, users) {
+  const pending = new Set(), markers = new Map();
+  for (const user of users) {
+    if (!user.content) continue;
+    const make = input => record(root, "antigravity", `${conversation}:user:${user.order}:${input.content}`,
+      [{role: "User", text: input.content}], {aliases: input.aliases || []});
+    const entry = make(user);
+    pending.add(entry);
+    const previous = priorInputs.get(user);
+    for (const item of previous ? [entry, make(previous)] : [entry]) {
+      for (const marker of [item.marker, ...item.aliases]) markers.set(marker, {entry, item});
+    }
+  }
+  // Avoid re-queuing the entire transcript on every Stop. A partial marker
+  // never counts as saved. The journal rechecks new work under its write lock.
+  const dir = path.join(root, "conversations");
+  if (fs.existsSync(dir)) {
+    for (const name of fs.readdirSync(dir)) {
+      if (!pending.size) break;
+      if (!name.endsWith("-antigravity.md")) continue;
+      let text;
+      try { text = fs.readFileSync(path.join(dir, name), "utf8"); }
+      catch { continue; } // A locked file still needs the normal pending path.
+      const hits = text.matchAll(/<!-- (?:mnemo-antigravity-event|antigravity-turn):[a-f0-9]+ -->/g);
+      for (const hit of unquotedMarkers(text, hits)) {
+        const match = markers.get(hit[0]);
+        if (match && pending.has(match.entry) && completeMarker(text, match.item, hit)) pending.delete(match.entry);
+      }
+    }
+  }
+  return [...pending];
+}
+
 async function appendTurn(root, payload, turn) {
   if (!turn.userText && !turn.assistantText) return {statuses:[]};
   const now = new Date();
   const date = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   ensureScaffold(root, date);
   const conversation = payload.conversationId || payload.transcriptPath || 'unknown';
-  const entries = [];
   const users = turn.users?.length ? turn.users : [{content:turn.userText,order:turn.order,aliases:[]}];
-  for (const user of users) {
-    if (!user.content) continue;
-    entries.push(record(root,'antigravity',`${conversation}:user:${user.order}:${user.content}`,
-      [{role:'User',text:user.content}],{aliases:user.aliases || []}));
-  }
+  const entries = unrecordedInputs(root, conversation, users);
   if (turn.assistantText) {
-    const legacy = [payload.conversationId || 'unknown',turn.order,turn.userText,turn.assistantText].join('\0');
-    const alias = `<!-- antigravity-turn:${crypto.createHash('sha1').update(legacy).digest('hex')} -->`;
-    entries.push(record(root,'antigravity',`${conversation}:assistant:${turn.order}:${turn.assistantText}`,
-      [{role:'Assistant',text:turn.assistantText}],{aliases:[alias]}));
+    const aliases = [legacyMarker(payload, turn.order, turn.userText, turn.assistantText)];
+    const prior = priorInputs.get(users.at(-1));
+    if (prior) aliases.push(legacyMarker(payload, turn.order, prior.content, turn.assistantText));
+    const entry = record(root, "antigravity", `${conversation}:assistant:${turn.order}:${turn.assistantText}`,
+      [{role: "Assistant", text: turn.assistantText}], {aliases});
+    observeTurn(root, entry, {session: payload.conversationId, turnId: turn.turnId, files: turn.files});
+    entries.push(entry);
   }
   const result = await storeRecords(root,entries);
   if (result.error) logFailure(root,new Error(result.error));

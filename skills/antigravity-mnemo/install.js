@@ -15,6 +15,7 @@ const configDir = path.join(googleHome, "config");
 const hookDir = path.join(configDir, "hooks");
 const hookPath = path.join(hookDir, "olympus-save-turn.js");
 const hooksConfigPath = path.join(configDir, "hooks.json");
+const settingsPath = path.join(googleHome, "settings.json");
 const rulesPath = path.join(googleHome, "GEMINI.md");
 const templatePath = path.join(sourceDir, "templates", "gemini-md-rules.md");
 const sourceHookPath = path.join(sourceDir, "hooks", "save-turn.js");
@@ -39,8 +40,25 @@ function ensureDir(dirPath) {
   fs.mkdirSync(dirPath, { recursive: true });
 }
 
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function readJson(filePath) {
-  try { return JSON.parse(fs.readFileSync(filePath, "utf8")); } catch { return {}; }
+  let bytes;
+  try {
+    bytes = fs.readFileSync(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT" && !fs.lstatSync(filePath, { throwIfNoEntry: false })) return {};
+    throw new Error(`Cannot read ${filePath} (${error.code})`);
+  }
+  try {
+    const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (isObject(value)) return value;
+  } catch {
+    // JSON.parse 오류 메시지에는 개인 설정의 일부가 들어갈 수 있다.
+  }
+  throw new Error(`Invalid JSON object in ${filePath}. File left unchanged.`);
 }
 
 function writeJson(filePath, value) {
@@ -69,6 +87,7 @@ function mergeRules() {
 function removeRules(filePath, includeLegacy = false) {
   if (!fs.existsSync(filePath)) return;
   let content = fs.readFileSync(filePath, "utf8");
+  if (!content.includes(markerStart) && !(includeLegacy && content.includes(legacyMarkerStart))) return;
   content = stripBlock(content, markerStart, markerEnd);
   if (includeLegacy) content = stripBlock(content, legacyMarkerStart, legacyMarkerEnd);
   if (content) fs.writeFileSync(filePath, content + "\n", "utf8");
@@ -80,18 +99,21 @@ function hookCommand() {
   return /\s/.test(normalized) ? `node "${normalized}"` : `node ${normalized}`;
 }
 
-function installHookConfig() {
-  const config = readJson(hooksConfigPath);
-  config[hookId] = {
-    Stop: [{ type: "command", command: hookCommand(), timeout: 60 }],
-  };
-  writeJson(hooksConfigPath, config);
+function ownsStop(entry) {
+  return (entry?.type == null || entry.type === "command") &&
+    typeof entry?.command === "string" && entry.command.trim().replace(/\\/g, "/") === hookCommand();
 }
 
-function uninstallHookConfig() {
-  const config = readJson(hooksConfigPath);
-  if (!Object.prototype.hasOwnProperty.call(config, hookId)) return;
-  delete config[hookId];
+function syncHookConfig(config, remove = false) {
+  const group = config[hookId] ?? {};
+  const stop = group.Stop ?? [];
+  const remaining = stop.filter(entry => !ownsStop(entry));
+  if (remove && remaining.length === stop.length) return;
+  if (!remove) remaining.push({ type: "command", command: hookCommand(), timeout: 60 });
+  if (remaining.length) group.Stop = remaining;
+  else delete group.Stop;
+  if (Object.keys(group).length) config[hookId] = group;
+  else delete config[hookId];
   if (Object.keys(config).length > 0) writeJson(hooksConfigPath, config);
   else fs.rmSync(hooksConfigPath, { force: true });
 }
@@ -112,53 +134,64 @@ function uniquePreservePath(name) {
   return candidate;
 }
 
-function cleanLegacyHookFile(filePath) {
+function cleanLegacyHookFile(filePath, registered) {
   if (!fs.existsSync(filePath)) return;
   if (legacyHookHashes.has(sha256(filePath))) {
     fs.rmSync(filePath, { force: true });
     return;
   }
+  if (!registered) return;
   const preserved = uniquePreservePath(path.basename(filePath));
   fs.renameSync(filePath, preserved);
   console.warn(`[antigravity-mnemo] preserved modified legacy hook: ${preserved}`);
 }
 
-function cleanLegacySettings() {
-  const settingsPath = path.join(googleHome, "settings.json");
-  if (!fs.existsSync(settingsPath)) return;
-  const settings = readJson(settingsPath);
-  if (settings.hooks && typeof settings.hooks === "object") {
-    for (const event of Object.keys(settings.hooks)) {
-      if (!Array.isArray(settings.hooks[event])) continue;
-      settings.hooks[event] = settings.hooks[event].map((entry) => {
-        if (!Array.isArray(entry?.hooks)) return entry;
-        const hooks = entry.hooks.filter((hook) => {
-          const command = String(hook?.command || "").replace(/\\/g, "/").toLowerCase();
-          const legacyBase = path.join(googleHome, "hooks", "save-turn")
-            .replace(/\\/g, "/")
-            .toLowerCase();
-          const legacyHomePattern = /(?:\$home|\$\{home\}|%userprofile%|~)\/\.gemini\/hooks\/save-turn\.(?:ps1|sh)/i;
-          const isLegacy = command.includes("gemini-mnemo")
-            || command.includes(`${legacyBase}.ps1`)
-            || command.includes(`${legacyBase}.sh`)
-            || legacyHomePattern.test(command);
-          return !isLegacy;
-        });
-        return { ...entry, hooks };
-      }).filter((entry) => !Array.isArray(entry?.hooks) || entry.hooks.length > 0);
-      if (settings.hooks[event].length === 0) delete settings.hooks[event];
-    }
-    if (Object.keys(settings.hooks).length === 0) delete settings.hooks;
-  }
-  delete settings.enableAgents;
+function cleanLegacySettings(settings) {
+  const registered = new Set();
+  const after = settings.hooks?.AfterAgent;
+  if (!Array.isArray(after)) return registered;
+  // 구 Gemini 설치기가 이 홈에 등록했던 명령만 정리한다.
+  const base = path.join(googleHome, "hooks", "save-turn").replace(/\\/g, "/");
+  const commands = new Map([
+    [`bash "${base}.sh"`, "sh"],
+    [`powershell -ExecutionPolicy Bypass -File "${base}.ps1"`, "ps1"],
+    [`powershell -NoProfile -ExecutionPolicy Bypass -File "${base}.ps1"`, "ps1"],
+  ]);
+  const remaining = after.flatMap(entry => {
+    if (!Array.isArray(entry?.hooks)) return [entry];
+    const hooks = entry.hooks.filter(hook => {
+      if (hook?.type != null && hook.type !== "command") return true;
+      if (typeof hook?.command !== "string") return true;
+      const extension = commands.get(hook.command.trim().replace(/\\/g, "/"));
+      if (!extension) return true;
+      registered.add(extension);
+      return false;
+    });
+    if (hooks.length === entry.hooks.length) return [entry];
+    return hooks.length ? [{ ...entry, hooks }] : [];
+  });
+  if (!registered.size) return registered;
+  if (remaining.length) settings.hooks.AfterAgent = remaining;
+  else delete settings.hooks.AfterAgent;
+  if (!Object.keys(settings.hooks).length) delete settings.hooks;
+  // 구 설치기는 최상위 true만 추가했다. 사용자 false와 experimental 설정은 유지한다.
+  if (settings.enableAgents === true) delete settings.enableAgents;
   writeJson(settingsPath, settings);
+  return registered;
 }
 
-function migrateLegacy() {
-  cleanLegacySettings();
+function migrateLegacy(settings) {
+  const registered = cleanLegacySettings(settings);
   removeRules(path.join(googleHome, "AGENTS.md"), true);
-  cleanLegacyHookFile(path.join(googleHome, "hooks", "save-turn.ps1"));
-  cleanLegacyHookFile(path.join(googleHome, "hooks", "save-turn.sh"));
+  // 다른 이벤트나 추가 인자가 있는 개인 훅에서 쓰는 스크립트는 그대로 둔다.
+  const retained = Object.values(settings.hooks ?? {}).filter(Array.isArray)
+    .flatMap(entries => entries.flatMap(entry => entry?.hooks ?? []))
+    .map(hook => String(hook?.command ?? "").replace(/\\/g, "/"));
+  for (const ext of ["ps1", "sh"]) {
+    const file = path.join(googleHome, "hooks", `save-turn.${ext}`);
+    if (retained.some(command => command.includes(file.replace(/\\/g, "/")))) continue;
+    cleanLegacyHookFile(file, registered.has(ext));
+  }
   try {
     const legacyDir = path.join(googleHome, "hooks");
     if (fs.existsSync(legacyDir) && fs.readdirSync(legacyDir).length === 0) fs.rmdirSync(legacyDir);
@@ -167,42 +200,43 @@ function migrateLegacy() {
   }
 }
 
-function installImprovementModules() {
+function improvementModules(checkOnly = false) {
   const local = path.join(sourceDir, "scripts/bundle-improvement.js");
   const helper = fs.existsSync(local) ? local : path.join(sourceDir, "../mnemo/scripts/bundle-improvement.js");
-  require(helper).bundleImprovement(sourceDir, path.join(googleHome, "antigravity-cli", "skills", "antigravity-mnemo"));
+  const dest = path.join(googleHome, "antigravity-cli", "skills", "antigravity-mnemo");
+  const bundle = require(helper);
+  return checkOnly ? bundle.staleModules(sourceDir, dest) : bundle.bundleImprovement(sourceDir, dest);
 }
 
-function install() {
+function install(settings, config) {
   if (!fs.existsSync(sourceHookPath) || !fs.existsSync(templatePath) || !fs.existsSync(rootHelperSource) || !fs.existsSync(recordStoreSource)) {
     throw new Error("Antigravity Mnemo package is incomplete");
   }
-  installImprovementModules();
-  migrateLegacy();
+  improvementModules();
+  migrateLegacy(settings);
   ensureDir(hookDir);
   fs.copyFileSync(sourceHookPath, hookPath);
   fs.copyFileSync(rootHelperSource, path.join(hookDir, rootHelperName));
   fs.copyFileSync(recordStoreSource, path.join(hookDir, recordStoreName));
   if (process.platform !== "win32") fs.chmodSync(hookPath, 0o755);
-  installHookConfig();
+  syncHookConfig(config);
   mergeRules();
   console.log(`Antigravity Mnemo installed in ${googleHome}`);
 }
 
-function uninstall() {
-  uninstallHookConfig();
+function uninstall(settings, config) {
+  syncHookConfig(config, true);
   fs.rmSync(hookPath, { force: true });
   fs.rmSync(path.join(hookDir, rootHelperName), { force: true });
   fs.rmSync(path.join(hookDir, recordStoreName), { force: true });
   removeRules(rulesPath, false);
-  migrateLegacy();
+  migrateLegacy(settings);
   console.log(`Antigravity Mnemo removed from ${googleHome}`);
 }
 
-function check() {
-  const config = readJson(hooksConfigPath);
+function check(config) {
   const stop = config[hookId]?.Stop;
-  const issues = [];
+  const issues = improvementModules(true).map(name => 'missing or stale module: ' + name);
   if (!fs.existsSync(hookPath) || sha256(hookPath) !== sha256(sourceHookPath)) issues.push(`missing or stale hook: ${hookPath}`);
   const recordStoreInstalled=path.join(hookDir,recordStoreName);
   if (!fs.existsSync(recordStoreInstalled) || sha256(recordStoreInstalled)!==sha256(recordStoreSource)) issues.push(`missing or stale record store: ${recordStoreInstalled}`);
@@ -210,8 +244,8 @@ function check() {
   if (!fs.existsSync(rootHelperInstalled) || sha256(rootHelperInstalled) !== sha256(rootHelperSource)) {
     issues.push(`missing or stale root helper: ${rootHelperInstalled}`);
   }
-  if (!Array.isArray(stop) || !stop.some((entry) => String(entry.command || "").includes("olympus-save-turn.js"))) {
-    issues.push(`missing ${hookId} Stop hook in ${hooksConfigPath}`);
+  if (!Array.isArray(stop) || stop.filter(ownsStop).length !== 1) {
+    issues.push(`missing or duplicate ${hookId} Stop hook in ${hooksConfigPath}`);
   }
   const rules = fs.existsSync(rulesPath) ? fs.readFileSync(rulesPath, "utf8") : "";
   if (!rules.includes(markerStart) || !rules.includes(markerEnd)) issues.push(`missing rules in ${rulesPath}`);
@@ -224,9 +258,16 @@ function check() {
 }
 
 try {
-  if (args.has("--uninstall")) uninstall();
-  else if (args.has("--check") || args.has("--doctor")) check();
-  else install();
+  // 설정 둘 다 읽은 뒤에만 이전 자산과 현행 훅을 변경한다.
+  const settings = readJson(settingsPath);
+  const config = readJson(hooksConfigPath);
+  const group = config[hookId];
+  if (group !== undefined && (!isObject(group) || ("Stop" in group && !Array.isArray(group.Stop)))) {
+    throw new Error(`Invalid ${hookId} entry in ${hooksConfigPath}. File left unchanged.`);
+  }
+  if (args.has("--uninstall")) uninstall(settings, config);
+  else if (args.has("--check") || args.has("--doctor")) check(config);
+  else install(settings, config);
 } catch (error) {
   console.error(`[antigravity-mnemo] ${error.message || error}`);
   process.exit(1);

@@ -5,12 +5,26 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 function improvementFiles(sourceDir) {
-  const common = fs.existsSync(path.join(sourceDir, "references/self-improvement.md"))
+  const recordingOnly = path.basename(sourceDir) === "devin-mnemo";
+  const marker = recordingOnly ? "references/record-storage.md" : "references/self-improvement.md";
+  const common = fs.existsSync(path.join(sourceDir, marker))
     ? sourceDir : path.join(sourceDir, "../mnemo");
+  const recordingFiles = [
+    [path.join(common, "references/record-storage.md"), "references/record-storage.md"],
+    ...["hooks/mnemo-project-root.js", "hooks/mnemo-record-store.js"].map(relative => {
+      const local = path.join(common, relative);
+      return [fs.existsSync(local) ? local : path.join(common, "../..", relative), relative];
+    }),
+  ];
+  // Devin records turns locally and uses Claude Mnemo for recall and maintenance.
+  if (recordingOnly) return checkedFiles(recordingFiles);
+  // The checkout owns this module in Atlas. A standalone Mnemo reinstall uses its bundled copy.
+  const componentReview = "scripts/component_review.py";
+  const localReview = path.join(common, componentReview);
   const files = [
     [path.join(common, "references/self-improvement.md"), "references/self-improvement.md"],
     [path.join(common, "references/project-storage.md"), "references/project-storage.md"],
-    [path.join(common, "references/record-storage.md"), "references/record-storage.md"],
+    ...recordingFiles,
     [path.join(common, "references/handoff-memory.md"), "references/handoff-memory.md"],
     [path.join(common, "references/project-skill-improvement.md"), "references/project-skill-improvement.md"],
     [path.join(common, "references/session-learning.md"), "references/session-learning.md"],
@@ -22,6 +36,7 @@ function improvementFiles(sourceDir) {
     [path.join(common, "scripts/mnemo_index.py"), "scripts/mnemo_index.py"],
     [path.join(common, "scripts/mnemo_markdown.py"), "scripts/mnemo_markdown.py"],
     [path.join(common, "scripts/mnemo_project_root.py"), "scripts/mnemo_project_root.py"],
+    [fs.existsSync(localReview) ? localReview : path.join(common, "../atlas", componentReview), componentReview],
     ...["create_handoff.py", "list_handoffs.py", "check_staleness.py", "validate_handoff.py",
       "mnemo_doctor.py", "check_memory_anchors.py", "harvest_lineage.py", "build_anchor_index.py",
       "reclassify_observations.py", "split_memory_file.py"]
@@ -30,12 +45,6 @@ function improvementFiles(sourceDir) {
     // 핸드오프의 "지도 없음" 알림 줄과 handoff-memory.md가 이 문서를 가리킨다 — 어댑터에도 같이 가야 한다.
     [path.join(common, "references/component-map.md"), "references/component-map.md"],
     [path.join(common, "docs/memory-hygiene.md"), "docs/memory-hygiene.md"],
-    [fs.existsSync(path.join(common, "hooks/mnemo-project-root.js"))
-      ? path.join(common, "hooks/mnemo-project-root.js")
-      : path.join(common, "../../hooks/mnemo-project-root.js"), "hooks/mnemo-project-root.js"],
-    [fs.existsSync(path.join(common, "hooks/mnemo-record-store.js"))
-      ? path.join(common, "hooks/mnemo-record-store.js")
-      : path.join(common, "../../hooks/mnemo-record-store.js"), "hooks/mnemo-record-store.js"],
     [__filename, "scripts/bundle-improvement.js"],
     [path.join(sourceDir, "SKILL.md"), "SKILL.md"],
   ];
@@ -65,6 +74,10 @@ function improvementFiles(sourceDir) {
       add(fs.existsSync(local) ? local : path.join(sourceDir,'../../hooks',name), `hooks/${name}`);
     }
   }
+  return checkedFiles(files);
+}
+
+function checkedFiles(files) {
   // Fail before creating a partial package when a required module is missing.
   for (const [file] of files) {
     if (!fs.statSync(file).isFile()) throw new Error(`Missing Mnemo dependency: ${file}`);
@@ -82,4 +95,17 @@ function bundleImprovement(sourceDir, destDir) {
   }
 }
 
-module.exports = { bundleImprovement, improvementFiles };
+// 소스에서 실행한 점검은 설치된 인계 도구까지 비교한다. 설치본 자체는 누락을 검사한다.
+function staleModules(sourceDir, destDir) {
+  const stale = [];
+  for (const [source, relative] of improvementFiles(sourceDir)) {
+    const dest = path.join(destDir, relative);
+    if (!fs.existsSync(dest) || !fs.statSync(dest).isFile() ||
+        (path.resolve(source) !== path.resolve(dest) && !fs.readFileSync(dest).equals(fs.readFileSync(source)))) {
+      stale.push(relative);
+    }
+  }
+  return stale;
+}
+
+module.exports = { bundleImprovement, improvementFiles, staleModules };

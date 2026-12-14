@@ -4,7 +4,8 @@ Follow this checklist when resuming work from a handoff document to ensure zero-
 
 ## Pre-Resume Verification
 
-- [ ] Read the entire handoff document before taking any action
+- [ ] Check the task and origin before selecting a handoff. If the latest file is incomplete, validate an earlier candidate with `validate_handoff.py`.
+- [ ] Read the entire selected handoff before taking action
 - [ ] Verify you are in the correct project directory
 - [ ] Confirm the git branch matches (or understand why it might differ)
 - [ ] Check the handoff timestamp - how stale is this context?
@@ -25,7 +26,7 @@ Follow this checklist when resuming work from a handoff document to ensure zero-
 
 ## Resume Execution
 
-- [ ] Start with "Immediate Next Steps" item #1
+- [ ] Compare "Immediate Next Steps" against the working tree and last verified results. Resume at the first unfinished step, even if the interrupted turn has no final answer.
 - [ ] Reference "Files Modified" table for context on recent changes
 - [ ] Apply patterns documented in "Key Patterns Discovered"
 - [ ] Follow architectural insights from "Architecture Overview"

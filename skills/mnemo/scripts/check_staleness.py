@@ -20,6 +20,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from list_handoffs import completion_status, created_at, ordered_handoff_files
 from mnemo_markdown import without_fences
 from mnemo_project_root import detect_project_root
 
@@ -58,19 +59,12 @@ def parse_handoff_metadata(filepath: str) -> dict:
     # UTF-8 명시: Windows cp949 fallback 방지
     content = Path(filepath).read_text(encoding="utf-8")
     metadata = {
-        "created": None,
+        "created": created_at(content),
+        "status": completion_status(content),
         "branch": None,
         "project_path": None,
         "modified_files": [],
     }
-
-    # Parse Created timestamp
-    match = re.search(r'Created:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})', content)
-    if match:
-        try:
-            metadata["created"] = datetime.strptime(match.group(1), "%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            pass
 
     # Parse Branch
     match = re.search(r'Branch:\s*(\S+)', content)
@@ -257,10 +251,10 @@ def calculate_staleness_level(
     # Staleness levels: 0=fresh, 1-2=slight, 3-4=stale, 5+=very stale
     if staleness_score == 0:
         level = "FRESH"
-        recommendation = "Safe to resume - minimal changes since handoff"
+        recommendation = "Minimal staleness signals. Verify current files and unfinished work before resuming."
     elif staleness_score <= 2:
         level = "SLIGHTLY_STALE"
-        recommendation = "Generally safe to resume - review changes before continuing"
+        recommendation = "Review changes and unfinished work before continuing"
     elif staleness_score <= 4:
         level = "STALE"
         recommendation = "Proceed with caution - significant changes may affect context"
@@ -279,7 +273,10 @@ def check_staleness(handoff_path: str) -> dict:
         return {"error": f"Handoff file not found: {handoff_path}"}
 
     # Parse handoff
-    metadata = parse_handoff_metadata(handoff_path)
+    try:
+        metadata = parse_handoff_metadata(handoff_path)
+    except (OSError, UnicodeError) as exc:
+        return {"error": f"Unreadable handoff: {path} ({exc})", "staleness_level": "UNKNOWN"}
 
     # Determine project path (핸드오프 파일 위치 기준, 헤더의 Project:는 표시용)
     project_path = resolve_project_path(path, metadata.get("project_path"))
@@ -343,6 +340,11 @@ def check_staleness(handoff_path: str) -> dict:
         result["recommendation"] = "Not a git repo - unable to detect changes"
         result["issues"] = ["Project is not a git repository"]
 
+    # Retain file/branch diagnostics, but never recommend resuming a partial write.
+    if metadata["status"] != "Complete":
+        result["staleness_level"] = "UNKNOWN"
+        result["recommendation"] = "Check the handoff with validate_handoff.py and verify the creation time."
+        result["issues"].insert(0, metadata["status"])
     return result
 
 
@@ -399,7 +401,7 @@ def print_report(result: dict):
     # Color-coded verdict (using text indicators)
     level = result.get("staleness_level", "UNKNOWN")
     if level == "FRESH":
-        print("Verdict: [OK] Safe to resume")
+        print("Verdict: [OK] Check current files before resuming")
     elif level == "SLIGHTLY_STALE":
         print("Verdict: [OK] Review changes, then resume")
     elif level == "STALE":
@@ -416,9 +418,7 @@ def find_all_handoffs(project_path: str = None) -> list[Path]:
     handoffs_dir = base / "docs" / "handoffs"
     if not handoffs_dir.exists():
         return []
-    files = list(handoffs_dir.glob("*.md"))
-    # 파일명 기준 내림차순 (최신 먼저)
-    return sorted(files, reverse=True)
+    return [path for path, _ in ordered_handoff_files(handoffs_dir)]
 
 
 def print_summary_row(handoff_path: str, result: dict):
@@ -432,9 +432,12 @@ def print_summary_row(handoff_path: str, result: dict):
         "UNKNOWN": "[?]",
     }.get(level, "[?]")
     age = result.get("days_old")
-    age_str = f"{int(age)}d" if age is not None and age >= 1 else "<1d"
+    age_str = "?" if age is None else (f"{int(age)}d" if age >= 1 else "<1d")
     name = Path(handoff_path).name
-    print(f"  {icon:<10} {level:<15} {age_str:>6}  {name}")
+    detail = ""
+    if level == "UNKNOWN":
+        detail = result.get("error") or ", ".join(result.get("issues", []))
+    print(f"  {icon:<10} {level:<15} {age_str:>6}  {name}" + (f" — {detail}" if detail else ""))
 
 
 def main():
@@ -458,7 +461,7 @@ def main():
         print(f"  {'-' * 10} {'-' * 15} {'-' * 6}  {'-' * 60}")
 
         worst_level = "FRESH"
-        level_priority = {"FRESH": 0, "SLIGHTLY_STALE": 1, "STALE": 2, "VERY_STALE": 3, "UNKNOWN": 1}
+        level_priority = {"FRESH": 0, "SLIGHTLY_STALE": 1, "STALE": 2, "UNKNOWN": 3, "VERY_STALE": 4}
 
         for hf in handoffs:
             result = check_staleness(str(hf))

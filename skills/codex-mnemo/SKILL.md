@@ -19,7 +19,8 @@ node skills/codex-mnemo/install.js --uninstall  # 제거
 
 Windows 설치기는 Mnemo·TermSnap의 알려진 notify 중계 스크립트에서 native 인자 전달을
 보정한다. 원본은 같은 경로의 `.pre-mnemo-transport.bak`에 한 번 보존하고 기존 명령·알림
-체인은 유지한다. `invoke-notify.ps1`이 명시적으로 Windows argv를 인코딩해 PowerShell 5.1과
+체인은 유지한다. Codex Computer Use가 `--previous-notify`에 기존 알림을 담고 있으면
+안쪽 명령의 저장 연결을 확인하고 바깥 알림을 보존한다. `invoke-notify.ps1`이 명시적으로 Windows argv를 인코딩해 PowerShell 5.1과
 PowerShell 7 `Legacy` 모드에서도 JSON 따옴표·역슬래시·빈 인자를 보존한다.
 
 `--check`는 설치 파일과 알려진 위험 중계 구문을 정적으로 검사한다. 실제 대화 전송·저장의
@@ -28,6 +29,17 @@ PowerShell 7 `Legacy` 모드에서도 JSON 따옴표·역슬래시·빈 인자�
 TermSnap이 중계 스크립트를 다시 생성했다면 설치기를 재실행해 보정하고 다시 검사한다.
 
 ---
+
+## 병렬 작업의 변경 파일 검사
+
+변경 파일 검사는 알림의 `thread-id`로 찾은 세션과 첫 `session_meta`의 식별자·작업 경로가
+일치할 때만 수행한다. 턴 경계와 `turn-id`가 있으면 해당 턴의 변경만 검사한다.
+같은 폴더의 최신 세션을 대신 검사하지 않는다. 식별자가 없는 구형 알림은
+기존 대화 저장 경로를 유지하고 변경 검사를 건너뛴다.
+
+관찰의 `session`은 `thread-id`(없으면 `unknown`), `turn_id`는 개별 턴의 ID다.
+`files`는 해당 턴에서 확인한 편집 경로를 프로젝트 루트 기준으로 담는다. 셸에서 직접 고친 파일과
+종료되지 않은 턴은 관찰에서 빠질 수 있어 인계할 때 Git 변경 후보도 함께 확인한다.
 
 ## Claude Code Mnemo와의 차이
 
@@ -87,10 +99,15 @@ codex-mnemo/
 
 ## Reconcile (누락 턴 복구)
 
-Codex의 notify 훅이 한 번이라도 실패하거나 Codex CLI가 강제 종료되면 해당 턴의
-`conversations/YYYY-MM-DD-codex.md` 미러링이 유실됩니다. 그러나 rollout JSONL
-(`<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl`)은 Codex가 직접 기록하는 source of truth
-이므로, `reconcile_codex_conversations.py`가 이를 스캔해 누락된 turn을 자동 복구합니다.
+notify가 전달되지 않은 완료 턴은 `reconcile_codex_conversations.py`가 원본
+`<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl`에서 찾아 대화 파일에 복구합니다.
+질문·답변 없이 압축만 수행한 턴은 `compaction_only`로 따로 셉니다.
+
+강제 종료로 입력 뒤에 종료 이벤트 없이 다음 턴이 시작되면 `--dry-run --verbose`의
+`interrupted` 또는 병합 미리보기의 `manifest.json` 안 `interrupted_root_turns`에서
+세션·턴 ID를 찾습니다. 해당 원본 입력과 현재 파일을 대조해 빠진 작업만 이어갑니다.
+끝나지 않은 마지막 턴은 실행 중일 수 있어 별도 중단으로 판정하지 않습니다.
+완료되지 않은 답변을 추정해 대화 파일에 추가하지 않습니다.
 
 여기서 `<CODEX_HOME>`은 `CODEX_HOME` 환경 변수 값이며, 미설정 시 `~/.codex`입니다.
 
@@ -98,6 +115,8 @@ Codex의 notify 훅이 한 번이라도 실패하거나 Codex CLI가 강제 종�
 notify에 turn-id가 없는 옛 실행은 입력·답변 전체의 SHA-1 표식을 사용합니다.
 복구 도구는 `conversations/.mnemo-index.json`의 `codex` 네임스페이스에 턴 ID를 저장합니다.
 Claude 인덱스(`claude` 네임스페이스)와 충돌하지 않습니다.
+같은 문답도 턴 ID가 다르면 각각 복구합니다. 자정 뒤 저장한 턴은 기존 날짜에서 확인합니다.
+같은 ID가 여러 날짜에 이미 존재하면 원문을 유지하고 `unresolved`에 보고합니다.
 
 **자동 실행**: Claude Code의 `SessionStart` 훅(`reconcile-conversations.ps1/.sh`)이
 Claude 기록과 최근 7일의 Codex 기록을 복구합니다. Codex만 사용하는 환경에서는 이
@@ -144,19 +163,23 @@ Codex CLI 대화
     → JSON 페이로드 수신 (argv/stdin/파일경로)
     → thread-id 세션 파일의 첫 session_meta가 하위 에이전트면 저장·관찰·이어가기를 건너뜀
       (notify는 하위 에이전트 턴에도 실행된다. 변경 파일 검사 bridge만 돈다. 세션 파일이 없으면 저장)
-    → input-messages에서 AGENTS.md·<environment_context> 같은 주입 메시지는 User로 쓰지 않음
+    → 저장·복구 모두 AGENTS.md 지침·<environment_context>를 입력 조각별로 제외하고 실제 요청만 유지
+    → 복구 요약의 actual_user_messages는 user_message 이벤트 수, fallback_user_turns는 response_item에서 요청을 찾은 턴 수
     → save-turn(오케스트레이터)에서 공통 저장기 호출
       → MEMORY.md + memory/*.md scaffold 자동 생성(없을 때만)
-      → store-turn.js: 실제 사용자 입력 모두를 순서대로 저장(추가 입력은 Follow-up)
+      → store-turn.js: 같은 턴의 실제 입력을 순서대로 저장(추가 입력은 Follow-up)
+      → 누적 알림은 세션·작업 경로·턴 시작과 현재 턴의 입력 전체가 알림 끝과 일치할 때만 이전 문맥을 뺌
+        (세션 파일 없음·불일치·읽기 실패 시 알림의 사용자 입력을 보존)
       → 비어 있지 않은 답변은 길이와 관계없이 저장, 백슬래시·코드 블록을 그대로 보존
       → conversations/.mnemo-pending/에 private 블록을 제거한 완전한 턴을 먼저 보존
-      → 프로젝트별 잠금 아래 User·Assistant·turn-id를 함께 append하고 중복 방지
+      → 프로젝트 잠금 안에서 문답과 관찰을 순서대로 저장. 턴 식별자와 성공한 편집 경로도 대기 파일에 보존
+      → 실행 중인 다른 Codex 알림의 작업은 해당 프로세스에 맡기고 종료된 대기 턴만 회수
       → 쓰기 실패 시 부분 기록을 원래 길이로 되돌리고 제한된 재시도
       → 계속 실패하면 대기 파일과 오류 로그를 남김(성공 로그는 쓰지 않음)
       → 다음 notify가 대기 턴을 재시도하고 성공한 대기 파일만 제거
     → (optional) auto-continue-loop 설치 시 continue-loop 호출
       → loop-state.md 확인
-      → 미완료면 background `codex exec resume --last`
+      → 미완료이고 알림 `thread-id`가 루프 소유 UUID와 일치하면 background `codex exec resume <thread-id> -`
 ```
 
 Node.js가 필수입니다(기존 프로젝트 루트 판별기·hook bridge와 같은 런타임).

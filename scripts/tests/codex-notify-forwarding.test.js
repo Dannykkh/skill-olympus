@@ -52,7 +52,7 @@ for (const [label, shell, legacy] of [
   ["PowerShell 5.1", ps5, false],
   ["PowerShell 7 Legacy", ps7, true],
 ]) {
-  for (const kind of ["Mnemo", "TermSnap"]) {
+  for (const kind of ["Mnemo", "TermSnap", "Computer Use + TermSnap"]) {
     test(`${kind} relay preserves JSON and stores the complete turn in ${label}`, {
       skip: !windows || !fs.existsSync(shell),
     }, t => {
@@ -63,7 +63,7 @@ for (const [label, shell, legacy] of [
         `[IO.File]::WriteAllText(${quote(receipt)}, [string]$args[0], (New-Object Text.UTF8Encoding $false))\nexit 0\n`);
       let notify = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", capture];
       let original;
-      if (kind === "TermSnap") {
+      if (kind !== "Mnemo") {
         const wrapper = path.join(f.home, "hooks", "ide-response-notify-wrapper.ps1");
         original = [
           "# ide-response-notify-wrapper.ps1", "# version: v17",
@@ -82,15 +82,30 @@ for (const [label, shell, legacy] of [
         fs.writeFileSync(wrapper, "\uFEFF" + original);
         notify = [...notify.slice(0, -1), wrapper];
       }
-      fs.writeFileSync(path.join(f.home, "config.toml"), `notify = ${JSON.stringify(notify)}\n`);
+      const configPath = path.join(f.home, "config.toml");
+      const nested = kind === "Computer Use + TermSnap";
+      const computerUse = path.join(f.home, "codex-computer-use.exe");
+      // 외부 앱은 실행하지 않는다. 실제로 보존된 JSON argv를 아래의 셸 실행에 사용한다.
+      if (nested) fs.writeFileSync(computerUse, "");
+      const outer = nested ? [computerUse, "turn-ended", "--previous-notify", JSON.stringify(notify)] : notify;
+      const assignment = `notify = ${JSON.stringify(outer)}\n`;
+      fs.writeFileSync(configPath, assignment);
       const installed = install(f);
       assertSuccess(installed);
-      const config = fs.readFileSync(path.join(f.home, "config.toml"), "utf8");
-      const active = kind === "TermSnap" ? notify : [
+      const config = fs.readFileSync(configPath, "utf8");
+      let active = original ? notify : [
         shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
         path.join(f.home, "hooks", "codex-mnemo-notify-wrapper.ps1"),
       ];
-      assert.ok(config.replaceAll("\\", "/").includes(active.at(-1).replaceAll("\\", "/")), config);
+      if (nested) {
+        assert.ok(config.includes(assignment), config);
+        const args = JSON.parse(config.match(/^notify = (.*)$/m)[1]);
+        active = JSON.parse(args[3]);
+        assert.deepEqual(active, notify);
+        assert.ok(!fs.existsSync(path.join(f.home, "hooks", "codex-mnemo-notify-wrapper.ps1")));
+      } else {
+        assert.ok(config.replaceAll("\\", "/").includes(active.at(-1).replaceAll("\\", "/")), config);
+      }
       const wrapper = active.at(-1);
       if (legacy) {
         const text = fs.readFileSync(wrapper, "utf8").replace(/^\uFEFF/, "");
@@ -118,7 +133,14 @@ for (const [label, shell, legacy] of [
       const beforeReinstall = fs.readFileSync(wrapper, "utf8");
       assertSuccess(install(f));
       assert.equal(fs.readFileSync(wrapper, "utf8"), beforeReinstall);
-      assertSuccess(install(f, "--check"));
+      const healthy = install(f, "--check");
+      assertSuccess(healthy);
+      if (nested) {
+        assert.equal(fs.readFileSync(configPath, "utf8"), config);
+        assert.match(healthy.stdout, /previous command executable: yes/);
+        assert.match(healthy.stdout, /save-turn chained: yes/);
+        assert.ok(healthy.stdout.includes(wrapper));
+      }
       if (original) {
         assert.equal(fs.readFileSync(`${wrapper}.pre-mnemo-transport.bak`, "utf8"), "\uFEFF" + original);
         fs.writeFileSync(wrapper, "\uFEFF" + original);
@@ -129,6 +151,65 @@ for (const [label, shell, legacy] of [
     });
   }
 }
+
+test("Computer Use keeps its outer command when the IDE does not yet run save-turn", {
+  skip: !windows,
+}, t => {
+  const f = fixture(t);
+  const configPath = path.join(f.home, "config.toml");
+  const receipt = path.join(f.root, "ide-receipt.json");
+  const wrapper = path.join(f.home, "hooks", "ide-response-notify-wrapper.ps1");
+  const computerUse = path.join(f.root, "codex-computer-use.exe");
+  fs.writeFileSync(computerUse, "");
+  fs.writeFileSync(wrapper, "\uFEFF" +
+    `[IO.File]::WriteAllText(${quote(receipt)}, [string]$args[0], (New-Object Text.UTF8Encoding $false))\n`);
+  const inner = [ps5, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper];
+  const outer = [computerUse, "turn-ended", "--previous-notify", JSON.stringify(inner), "--extra-option"];
+  fs.writeFileSync(configPath, `notify = ${JSON.stringify(outer, null, 2)}\n`);
+
+  let first;
+  for (let i = 0; i < 2; i++) {
+    assertSuccess(install(f));
+    assertSuccess(install(f, "--check"));
+    const config = fs.readFileSync(configPath, "utf8");
+    assert.doesNotMatch(config, /^\s*\]\s*$/m);
+    const assignment = config.match(/^notify = (.*)$/m)[1];
+    if (i === 0) first = assignment;
+    else assert.equal(assignment, first);
+    const args = JSON.parse(assignment);
+    assert.deepEqual(args, [...outer.slice(0, 3), args[3], "--extra-option"]);
+    const [command, ...rest] = JSON.parse(args[3]);
+    assert.equal(path.basename(rest.at(-1)), "codex-mnemo-notify-wrapper.ps1");
+    const json = JSON.stringify({
+      type: "agent-turn-complete", cwd: f.project, "turn-id": `nested-test-${i}`,
+      "input-messages": ["한글"], "last-assistant-message": 'quoted "reply"',
+    });
+    assertSuccess(spawnSync(command, [...rest, json], {
+      env: f.env, encoding: "utf8", windowsHide: true, timeout: 30000,
+    }));
+    assert.equal(fs.readFileSync(receipt, "utf8"), json);
+  }
+  const history = path.join(f.project, "conversations");
+  const saved = fs.readdirSync(history).filter(name => name.endsWith("-codex.md"))
+    .map(name => fs.readFileSync(path.join(history, name), "utf8")).join("\n");
+  assert.equal((saved.match(/<!-- turn:nested-test-[01] -->/g) || []).length, 2);
+});
+
+test("invalid Computer Use previous-notify cannot replace the existing configuration", t => {
+  const f = fixture(t);
+  const configPath = path.join(f.home, "config.toml");
+  const outer = ["codex-computer-use.exe", "turn-ended", "--previous-notify", '["save-turn.ps1", false]'];
+  const config = `notify = ${JSON.stringify(outer)}\n`;
+  fs.writeFileSync(configPath, config);
+  const result = install(f);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Invalid --previous-notify/);
+  assert.equal(fs.readFileSync(configPath, "utf8"), config);
+  const check = install(f, "--check");
+  assert.equal(check.status, 1);
+  assert.match(check.stdout, /INVALID --previous-notify/);
+  assert.match(check.stdout, /save-turn chained: no/);
+});
 
 test("native forwarding retains empty arguments, backslashes, Unicode and literal shell syntax", {
   skip: !windows,

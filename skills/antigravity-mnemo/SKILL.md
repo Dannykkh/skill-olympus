@@ -1,6 +1,8 @@
 ---
 name: antigravity-mnemo
-description: Install, remove, or diagnose Mnemo long-term conversation memory for Google Antigravity CLI using its global Stop hook and GEMINI.md rules.
+description: >
+  Google Antigravity CLI의 과거 대화 검색, 장기기억, 세션 핸드오프에 사용한다. /mnemo, 므네모, handoff, 기억해, 이전 대화 검색 요청을 처리한다.
+  Install, remove, or diagnose Mnemo conversation memory using the global Stop hook and GEMINI.md rules.
 ---
 
 # Antigravity Mnemo
@@ -33,11 +35,15 @@ current working directory.
 - named entry `olympus-antigravity-mnemo` in `~/.gemini/config/hooks.json`
 - marked rules block in `~/.gemini/GEMINI.md`
 
-The installer also migrates Olympus-managed Gemini CLI Mnemo assets. Unmodified legacy files are removed; modified files are preserved under `~/.gemini/_olympus-preserved/`.
+The installer checks `settings.json` and `config/hooks.json` before migration. It preserves unrelated settings, personal hooks, and an explicit `enableAgents = false`. A legacy `true` is removed only with the corresponding managed `AfterAgent` command. Modified legacy hooks are preserved under `~/.gemini/_olympus-preserved/`.
 
 ## Runtime contract
 
 The Stop hook reads Antigravity's `transcriptPath`, stores every unrecorded user input and the latest model answer in `conversations/YYYY-MM-DD-antigravity.md`, redacts `<private>` blocks, and always permits the Stop event. Transcript position and conversation identity distinguish repeated new input from a replay. Node.js is required; persistence and retry follow the shared [record storage contract](references/record-storage.md).
+
+When agy wraps input in `<USER_REQUEST>` followed by automatic metadata, only the request is saved. Plain messages and steering inputs are preserved. Existing entries from earlier versions are matched against their original bodies to avoid re-queuing them during resume.
+
+The answer journal also carries an observation with the conversation ID, response step and confirmed project-relative edit paths. A tool request alone does not prove a write. The adapter matches an `edit_file` request with its successful result for the same path. A `Created file.` result is accepted only for a single `write_file` call. Check Git changes during handoff for shell edits and unfamiliar tool formats.
 
 ## Rules and past-work lookup
 

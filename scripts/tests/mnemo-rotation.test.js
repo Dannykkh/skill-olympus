@@ -4,13 +4,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { rotateObservations } = require('../../hooks/mnemo-record-store.js');
 
 const repo = path.resolve(__dirname, '../..');
 const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
 const runtimes = [
   ['claude', 'hooks/save-tool-use', 'hooks/save-response'],
-  ['codex', 'skills/codex-mnemo/hooks/save-turn', 'skills/codex-mnemo/hooks/save-turn'],
-  ['grok', 'skills/grok-mnemo/hooks/save-turn', 'skills/grok-mnemo/hooks/save-turn'],
+  ['codex', null, 'skills/codex-mnemo/hooks/save-turn'],
+  ['grok', null, 'skills/grok-mnemo/hooks/save-turn'],
 ];
 
 function execute(source, ext, root, category) {
@@ -29,7 +30,7 @@ function execute(source, ext, root, category) {
 // The automatic project resolver deliberately rejects temp directories.
 for (const [cli, rotationFile, statusFile] of runtimes) {
   for (const ext of ['ps1', 'sh']) {
-    const rotation = fs.readFileSync(path.join(repo, `${rotationFile}.${ext}`), 'utf8')
+    const rotation = rotationFile && fs.readFileSync(path.join(repo, `${rotationFile}.${ext}`), 'utf8')
       .split('# MNEMO_ROTATION_START')[1]?.split('# MNEMO_ROTATION_END')[0];
     const statusText = fs.readFileSync(path.join(repo, `${statusFile}.${ext}`), 'utf8');
     const status = ext === 'ps1'
@@ -37,7 +38,8 @@ for (const [cli, rotationFile, statusFile] of runtimes) {
       : statusText.match(/notify_mnemo_status\(\) \{[\s\S]*?^\}/m)?.[0] + '\nnotify_mnemo_status "$root"';
 
     test(`${cli}/${ext}: rotation preserves backlog and status accepts negative offsets`, () => {
-      assert.ok(rotation);
+      const rotate = rotationFile ? (root, category) => execute(rotation, ext, root, category) : rotateObservations;
+      if (rotationFile) assert.ok(rotation);
       assert.ok(!status.startsWith('undefined'));
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-rotation-'));
       const marker = path.join(root, 'memory/.mnemo-distill-offset');
@@ -50,7 +52,7 @@ for (const [cli, rotationFile, statusFile] of runtimes) {
           // 250 records, >10 MiB: warning must survive rotation and a second rotation.
           const payload = (JSON.stringify({ output: 'x'.repeat(44000) }) + '\n').repeat(250);
           fs.writeFileSync(file, payload);
-          execute(rotation, ext, root, category);
+          rotate(root, category);
           expected[category === 'gotchas' ? 0 : 1] -= 250;
           assert.equal(fs.existsSync(file), false);
           assert.deepEqual(fs.readFileSync(marker, 'utf8').trim().split(/\s+/).map(Number), expected);
@@ -65,14 +67,14 @@ for (const [cli, rotationFile, statusFile] of runtimes) {
         // Below the byte threshold, neither log nor baseline changes.
         const small = path.join(root, 'memory/gotchas/observations.jsonl');
         fs.writeFileSync(small, '{}\n');
-        execute(rotation, ext, root, 'gotchas');
+        rotate(root, 'gotchas');
         assert.equal(fs.readFileSync(small, 'utf8'), '{}\n');
         assert.deepEqual(fs.readFileSync(marker, 'utf8').trim().split(/\s+/).map(Number), expected);
         // Invalid/missing baseline postpones rotation, then status initializes it.
         fs.writeFileSync(small, 'x'.repeat(10485760) + '\n');
         for (const value of ['invalid', null]) {
           if (value === null) fs.unlinkSync(marker); else fs.writeFileSync(marker, value);
-          execute(rotation, ext, root, 'gotchas');
+          rotate(root, 'gotchas');
           assert.ok(fs.existsSync(small));
           execute(status, ext, root, 'gotchas');
           assert.equal(fs.readFileSync(marker, 'utf8').trim(), '1 0 0');

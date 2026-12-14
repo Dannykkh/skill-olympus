@@ -45,6 +45,9 @@ test('concurrent Codex processes store complete records and deduplicate replayed
   }));
   const results = await Promise.all(runs);
   assert.ok(results.every(r => ['saved', 'duplicate'].includes(r.status)), JSON.stringify(results));
+  assert.equal(results.filter(r => r.status === 'saved').length, ids.length);
+  const obs = fs.readFileSync(path.join(root,'memory/learned/observations.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+  assert.deepEqual(obs.map(o => o.turn_id).sort(), [...ids].sort());
   const saved = history(root);
   assert.equal((saved.match(/^date: /gm) || []).length, 1);
   for (const id of ids) {
@@ -52,6 +55,55 @@ test('concurrent Codex processes store complete records and deduplicate replayed
     assert.ok(saved.includes(`Prompt ${id}\n\n## [`));
   }
   assert.equal(pending(root).length, 0);
+});
+
+test('a peer drains interrupted Codex observations once and leaves an active notify to its sender', async t => {
+  const root = fixture(t);
+  const store = require('../../hooks/mnemo-record-store.js');
+  const journal = store.journal(root);
+  const marker = '<!-- turn:observed -->';
+  const queued = store.record(root, 'codex', marker, [
+    {role:'User', text:'question <private>hidden</private>'},
+    {role:'Assistant', text:'Answer for peer'},
+  ], {marker});
+  store.observeTurn(root, queued, {session:'thread-a', turnId:'observed', files:['src/changed.ts']});
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], {windowsHide:true});
+  const closed = once(child, 'close');
+  try {
+    await once(child, 'spawn');
+    journal.put({...queued, notifyPid:child.pid});
+    await journal.locked(j => j.flush());
+    assert.equal(pending(root).length, 1);
+    assert.equal(history(root), '');
+  } finally {
+    child.stdin.end();
+    await closed;
+  }
+  const peer = store.record(root, 'grok', 'peer', [{role:'User',text:'Peer request'}]);
+  await store.storeRecords(root,[peer]);
+  assert.equal(pending(root).length, 0);
+  assert.equal(history(root).split(marker).length - 1, 1);
+  const log = path.join(root,'memory/learned/observations.jsonl');
+  const seen = JSON.parse(fs.readFileSync(log,'utf8'));
+  assert.equal(seen.session,'thread-a');
+  assert.equal(seen.turn_id,'observed');
+  assert.equal(seen.input,'question [PRIVATE]');
+  assert.deepEqual(seen.files,['src/changed.ts']);
+  journal.put(queued);
+  await journal.locked(j => j.flush());
+  assert.deepEqual(JSON.parse(fs.readFileSync(log,'utf8')), seen);
+});
+
+test('replaying a Codex response with a legacy shell observation does not duplicate it', async t => {
+  const root = fixture(t);
+  const item = {...payload('legacy-id'), 'thread-id':'legacy-session'};
+  await storeTurn(root, item);
+  const log = path.join(root, 'memory/learned/observations.jsonl');
+  const old = JSON.stringify({cli:'codex',session:'legacy-session',turn_id:'legacy-id',output:'OK'}) + '\n';
+  fs.writeFileSync(log, old);
+  const replay = await storeTurn(root, item);
+  assert.equal(replay.status, 'duplicate');
+  assert.equal(fs.readFileSync(log,'utf8'), old);
 });
 
 test('storage validation tolerates a pending file disappearing during a concurrent flush', t => {

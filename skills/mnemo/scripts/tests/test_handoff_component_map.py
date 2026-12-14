@@ -13,10 +13,12 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 import create_handoff as creator
+import list_handoffs as listing
 import validate_handoff as validator
 
 NO_GIT = {"untracked_files": [], "renamed_files": []}
@@ -83,6 +85,32 @@ class ComponentMapCheckTests(unittest.TestCase):
         line = self.check([])
         self.assertIn("소스 수 미상", line)
         self.assertIn("이번 세션 파일 변경 없음", line)
+
+    def test_stub_separates_observations_from_other_git_candidates(self):
+        self.git("init", "-q")
+        self.stub()
+        self.touch("src/a.cs")
+        self.git("add", "src/a.cs")
+        self.touch("src/other.cs")
+        self.touch("memory/x.md")
+        git = creator.get_git_info(str(self.root))
+        line = self.check(["src\\a.cs", "memory/x.md"], git)
+        self.assertIn("이번 세션이 고친 파일 1 (src/a.cs)", line)
+        self.assertIn("Git 추가 후보 1개 (src/other.cs)", line)
+        self.assertIn("다른 세션 변경일 수 있음", line)
+        notes = validator.check_component_map_line(f"- Component map: {line}")
+        self.assertEqual(len(notes), 1)
+        self.assertIn("고친 파일 1", notes[0])
+
+        # Git만으로는 소속을 알 수 없으므로 이번 세션의 지도 작성 의무로 세지 않는다.
+        for observed in ([], ["memory/x.md"]):
+            line = self.check(observed, git)
+            self.assertIn("Git 추가 후보 2개 (src/a.cs, src/other.cs)", line)
+            self.assertNotIn("이번 세션이 고친 파일", line)
+            self.assertNotIn("이번 세션 파일 변경 없음", line)
+            self.assertEqual(validator.check_component_map_line(f"- Component map: {line}"), [])
+        self.assertFalse((self.root / creator.COMPONENT_MAP).exists())
+        self.assertFalse((self.root / "codemap/atlas").exists())
 
     def test_notice_needs_the_termsnap_contract_signal(self):
         """스텁이 다른 형식이거나, 지도가 있다고 말하거나, 깨져 있으면 추측하지 않고 줄을 생략한다."""
@@ -210,8 +238,9 @@ class ComponentMapCheckTests(unittest.TestCase):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=self.root,
                        check=True, capture_output=True, timeout=30)
 
-    def test_git_untracked_is_the_fallback_only_without_observations(self):
+    def test_partial_observations_keep_additional_git_candidates_visible(self):
         self.git("init", "-q")
+        self.touch(".mnemo-root", text="")  # 인계 생성기가 만든 저장 위치 표식
         self.contract(owners=["src/a.cs"], uncovered=["src/new.cs", "src/other.cs"])
         self.touch("src/new.cs")
         self.touch("src/other.cs")
@@ -219,10 +248,11 @@ class ComponentMapCheckTests(unittest.TestCase):
         git_info = creator.get_git_info(str(self.root))
         line = self.check([], git_info)
         self.assertIn("이번 세션 미배정 2", line)
-        self.assertIn("git 새 파일로 판정", line)
-        # 관찰이 있으면 untracked(다른 세션 작업이 섞임)는 쓰지 않는다.
+        self.assertIn("다른 세션 변경일 수 있음", line)
+        # 관찰이 있어도 Git에만 남은 미배정을 누락하지 않는다.
         line = self.check(["src/a.cs"], git_info)
-        self.assertTrue(line.startswith("RAN — OK"), line)
+        self.assertIn("이번 세션 미배정 2", line)
+        self.assertIn("Git 추가 후보 2개", line)
 
     def test_git_rename_of_a_source_needs_regeneration_despite_old_mtime(self):
         """git mv는 mtime을 보존한다 — 옛 경로가 소스였는지로 판정한다."""
@@ -237,6 +267,196 @@ class ComponentMapCheckTests(unittest.TestCase):
         line = self.check(["memory/x.md"], git_info)
         self.assertIn("재생성 필요 1 (src/renamed.cs)", line)
 
+    def test_git_additions_outside_assignment_are_visible_even_with_preserved_mtime(self):
+        self.git("init", "-q")
+        self.touch("src/a.cs")
+        self.git("add", "src/a.cs")
+        self.git("commit", "-q", "-m", "base")
+        self.contract(owners=["src/a.cs", "README.md"])
+        self.touch("src/새 파일.cs", self.generated + timedelta(seconds=1))
+        self.touch("new/unit.cs", self.generated - timedelta(minutes=20))
+        self.git("add", "new/unit.cs")
+        self.touch("docs/guide.md")
+        self.touch("src/debug.log")
+        rows = []
+        line = creator.component_map_check(self.root, [], creator.get_git_info(str(self.root)), checklist=rows)
+        self.assertIn("재생성 필요 2", line)
+        for name in ("new/unit.cs", "src/새 파일.cs"):
+            self.assertIn(name, line)
+        self.assertNotIn("guide.md", line)
+        self.assertNotIn("debug.log", line)
+        self.assertNotIn("모두 배정", line)
+        self.assertTrue(validator.check_component_map_line("- Component map: " + line))
+        self.assertFalse(rows)
+
+    def test_only_missing_git_deletions_known_to_termsnap_need_regeneration(self):
+        self.git("init", "-q")
+        for name in ("src/a.cs", "src/b.cs", "src/replaced.cs", "note.log"):
+            self.touch(name)
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "base")
+        self.contract(owners=["src/a.cs", "src/b.cs", "src/replaced.cs"])
+        for name in ("src/a.cs", "src/b.cs", "src/replaced.cs", "note.log"):
+            (self.root / name).unlink()
+        self.git("add", "-u", "src/b.cs", "src/replaced.cs")
+        self.touch("src/replaced.cs", text="recreated")
+        rows = []
+        line = creator.component_map_check(self.root, [], creator.get_git_info(str(self.root)), checklist=rows)
+        self.assertIn("재생성 필요 2", line)
+        self.assertIn("삭제", line)
+        self.assertIn("src/a.cs", line)
+        self.assertIn("src/b.cs", line)
+        self.assertNotIn("note.log", line)
+        self.assertEqual(len(rows), 1)
+        self.assertIn("src/replaced.cs", rows[0])
+
+
+    def review_document(self):
+        self.touch(".mnemo-root")
+        self.contract(owners=["src/a.cs", "src/b.cs", "src/공백 이름.cs"])
+        for name in ("src/a.cs", "src/b.cs", "src/공백 이름.cs"):
+            self.touch(name)
+        observed = ["src/a.cs"]
+        git = {"modified_files": ["src/a.cs", "src/b.cs"], "staged_files": ["src/공백 이름.cs"]}
+        rows = []
+        summary = creator.component_map_check(self.root, observed, git, checklist=rows)
+        self.assertIn("app.core(3)", summary)
+        checklist = "\n" + "\n".join(rows)
+        self.assertEqual(checklist.count("<!-- atlas:"), 3)
+        self.assertEqual(checklist.count("(Git 후보)"), 2)
+        text = "## Session Memory Review\n- Component map: " + summary + " → 설명: 변경 없음" + checklist
+        return self.touch("docs/handoffs/2026-12-12-090000-app.md", text=text), text
+
+    def test_explicit_checks_only_and_idempotent_across_multiple_handoffs(self):
+        doc, content = self.review_document()
+        self.assertEqual(validator.record_reviews(doc, content), 0)
+        self.assertFalse((self.root / "codemap/atlas").exists())
+        first = content.replace("- [ ] `src/a.cs`", "- [x] `src/a.cs`")
+        self.assertEqual(validator.record_reviews(doc, first), 1)
+        record = creator.reviews.read_ledger(self.root)
+        self.assertEqual(set(record["reviews"]), {"src/a.cs"})
+        self.assertEqual(record["reviews"]["src/a.cs"]["source"], "handoff")
+        self.assertIn("이미 확인한 파일 1개", self.check(["src/a.cs"]))
+        self.assertEqual(validator.record_reviews(doc, first), 1)
+        self.assertEqual(creator.reviews.read_ledger(self.root), record)
+        self.assertEqual(validator.record_reviews(doc, content.replace("[ ] `src/공백", "[x] `src/공백")), 1)
+        self.assertEqual(set(creator.reviews.read_ledger(self.root)["reviews"]), {"src/a.cs", "src/공백 이름.cs"})
+
+    def test_stale_snapshot_or_reassignment_rejects_the_whole_write(self):
+        doc, content = self.review_document()
+        selected = content.replace("- [ ]", "- [x]")
+        self.touch("src/b.cs", text="updated")
+        with self.assertRaisesRegex(ValueError, "src/b.cs"):
+            validator.record_reviews(doc, selected)
+        self.assertFalse((self.root / creator.reviews.LEDGER).exists())
+        self.touch("src/b.cs")
+        owners = self.root / creator.COMPONENT_OWNERS
+        data = json.loads(owners.read_text(encoding="utf-8"))
+        data["owners"]["src/a.cs"] = "app.other"
+        owners.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "src/a.cs"):
+            validator.record_reviews(doc, selected)
+        self.assertFalse((self.root / creator.reviews.LEDGER).exists())
+
+    def test_fail_closed_on_missing_descriptions_invalid_map_and_escaping_paths(self):
+        doc, content = self.review_document()
+        selected = content.replace("- [ ]", "- [x]")
+        for marker in ("", "→ 보류: 설명 미확인", "→ 설명: 보강 검증 NOT RUN"):
+            with self.assertRaises(ValueError):
+                validator.record_reviews(doc, selected.replace("→ 설명: 변경 없음", marker))
+        self.assertEqual(validator.record_reviews(doc, "```md\n" + selected + "\n```"), 0)
+        self.assertEqual(validator.record_reviews(doc, "<private>" + selected + "</private>"), 0)
+        with self.assertRaises(ValueError):
+            validator.record_reviews(self.touch("elsewhere.md"), selected)
+        self.contract(owners=["src/a.cs"], errors=1)
+        with self.assertRaisesRegex(creator.reviews.AtlasError, "지도 오류"):
+            validator.record_reviews(doc, selected)
+        self.touch(creator.COMPONENT_MAP, self.generated + timedelta(minutes=10))
+        with self.assertRaisesRegex(creator.reviews.AtlasError, "오래됨"):
+            validator.record_reviews(doc, selected)
+        self.assertFalse((self.root / "codemap/atlas").exists())
+
+    def test_invalid_ledger_and_new_exclusions_are_never_overwritten(self):
+        doc, content = self.review_document()
+        selected = content.replace("- [ ]", "- [x]")
+        ledger = self.touch(creator.reviews.LEDGER, text="{broken")
+        self.assertIn("검증 기록 NOT RUN", self.check(["src/a.cs"]))
+        with self.assertRaises(creator.reviews.AtlasError):
+            validator.record_reviews(doc, selected)
+        self.assertEqual(ledger.read_text(), "{broken")
+        saved = {"format": "atlas-ledger/1", "batches": [], "selection": {"noOpen": ["src/a.cs"]}}
+        ledger.write_text(json.dumps(saved), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "열람"):
+            validator.record_reviews(doc, selected)
+        self.assertEqual(json.loads(ledger.read_text()), saved)
+        rows = []
+        creator.component_map_check(self.root, ["src/a.cs", "src/b.cs"], NO_GIT, checklist=rows)
+        self.assertEqual(len(rows), 1)
+        self.assertIn("src/b.cs", rows[0])
+
+    def test_interleaved_handoff_and_atlas_writes_retain_both_records(self):
+        doc, content = self.review_document()
+        selected = content.replace("- [ ] `src/a.cs`", "- [x] `src/a.cs`")
+        doc.write_text(selected, encoding="utf-8")
+        # 한 프로세스가 장부를 잡고 있는 동안 다른 프로세스의 확정을 시작한다.
+        script = ("import sys; from pathlib import Path; import validate_handoff as v; "
+                  "doc=Path(sys.argv[1]); print('ready',flush=True); "
+                  "v.record_reviews(doc, doc.read_text(encoding='utf-8'))")
+        with creator.reviews.edit_ledger(self.root) as ledger:
+            child = subprocess.Popen([sys.executable, "-B", "-c", script, str(doc)], cwd=SCRIPTS,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
+            self.addCleanup(child.kill)
+            self.assertEqual(child.stdout.readline().strip(), "ready")
+            creator.reviews.remember(ledger, "src/b.cs", "app.core", "previous", "atlas", "app.core#1")
+        stdout, stderr = child.communicate(timeout=20)
+        self.assertEqual(child.returncode, 0, stdout + stderr)
+        updated = creator.reviews.read_ledger(self.root)
+        self.assertEqual(set(updated["reviews"]), {"src/a.cs", "src/b.cs"})
+
+    def test_handoff_cli_to_atlas_and_back(self):
+        doc, content = self.review_document()
+        # 실제 CLI를 거쳐 일반 검증과 기록 요청, 전체 점검의 경계를 함께 검사한다.
+        selected = content.replace("- [ ] `src/a.cs`", "- [x] `src/a.cs`")
+        body = "\n".join("## " + title + "\n\n" + "부품 설명의 책임과 관련 변경 사항을 확인한 결과를 기록했습니다. " * 3
+                         for title in validator.REQUIRED_SECTIONS)
+        def validate(*args):
+            run = subprocess.run([sys.executable, "-B", str(SCRIPTS / "validate_handoff.py"), str(doc), *args],
+                                 capture_output=True, text=True, encoding="utf-8", cwd=self.root, timeout=30)
+            return run.returncode, run.stdout + run.stderr
+        doc.write_text(selected + "\n[TODO: 확인]\n" + body, encoding="utf-8")
+        self.assertEqual(validate("--record-reviews")[0], 1)
+        doc.write_text(selected + "\n" + body, encoding="utf-8")
+        code, output = validate()
+        self.assertEqual(code, 0, output)
+        self.assertFalse((self.root / "codemap/atlas").exists())
+        code, output = validate("--record-reviews")
+        self.assertEqual(code, 0, output)
+        self.assertIn("부품 검증 기록 1개", output)
+        self.assertIn("READY for handoff", output)
+        self.touch("src/a.cs", text="changed after review")
+        code, output = validate("--record-reviews")
+        self.assertEqual(code, 2, output)
+        self.assertIn("NOT RUN", output)
+        self.assertNotIn("ready for handoff", output.lower())
+        self.touch("src/a.cs")
+        atlas = SCRIPTS.parents[1] / "atlas/scripts/atlas_work.py"
+        def command(*args):
+            run = subprocess.run([sys.executable, "-B", str(atlas), *args], capture_output=True,
+                                 text=True, encoding="utf-8", cwd=self.root, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            return creator.reviews.read_ledger(self.root)
+        ledger = command("plan")
+        batch = ledger["batches"][0]
+        self.assertEqual(batch["files"], ["src/b.cs", "src/공백 이름.cs"])
+        self.touch(batch["result"], text=json.dumps({"digest": batch["digest"], "responsibility": "확인",
+                                                    "co_changes": [], "files_read_fully": batch["files"]}))
+        command("check")
+        command("mark", batch["id"], "merged")
+        self.assertEqual(command("plan")["coverage"]["app.core"]["remaining"], 0)
+        self.assertNotIn("고친 부품:", self.check(batch["files"]))
+        self.touch("src/b.cs", text="revised")
+        self.assertEqual(command("plan")["batches"][0]["files"], ["src/b.cs"])
+
 
 class ScaffoldComponentLineTests(unittest.TestCase):
     def scaffold(self, root):
@@ -245,7 +465,51 @@ class ScaffoldComponentLineTests(unittest.TestCase):
                                 capture_output=True, text=True, encoding="utf-8",
                                 errors="replace", cwd=str(root), timeout=90)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        return result.stdout, sorted((root / "docs" / "handoffs").glob("*.md"))[-1].read_text(encoding="utf-8")
+        filename = result.stdout.split("Created handoff document: ", 1)[1].splitlines()[0]
+        return result.stdout, Path(filename).read_text(encoding="utf-8")
+
+    def test_same_second_handoffs_preserve_each_session(self):
+        class FixedClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 12, 9, 0, 0, tzinfo=tz)
+
+        with tempfile.TemporaryDirectory() as temp, patch.object(creator, "datetime", FixedClock), \
+                patch.object(creator, "refresh_anchor_index", return_value="ok"), \
+                patch.object(creator, "memory_preflight", return_value="ok"):
+            root = Path(temp)
+            (root / ".mnemo-root").touch()
+            origins = ["Claude", "Codex", "Claude again"]
+            paths = [Path(creator.generate_handoff(temp, "resume", origin=origin, origin_source="test"))
+                     for origin in origins]
+            self.assertEqual(len(set(paths)), len(origins))
+            for origin, path in zip(origins, paths):
+                self.assertIn("| 요구 | " + origin + " |", path.read_text(encoding="utf-8"))
+
+    def test_list_and_resume_use_numeric_collision_order_not_last_edit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".mnemo-root").touch()
+            folder = root / "docs" / "handoffs"
+            folder.mkdir(parents=True)
+            stem = "2026-12-12-090000-resume"
+            names = [f"{stem}-10.md", f"{stem}-9.md", f"{stem}-2.md", f"{stem}.md"]
+            for name in reversed(names):
+                (folder / name).write_text(f"# Handoff: {name}", encoding="utf-8")
+            os.utime(folder / names[0], (1_700_000_000, 1_700_000_000))
+            (folder / names[-1]).write_text("# Handoff: edited later", encoding="utf-8")
+            for find in (creator.find_previous_handoffs, listing.list_handoffs):
+                self.assertEqual([h["filename"] for h in find(temp)], names)
+            self.assertEqual(creator.get_previous_handoff_info(temp)["filename"], names[0])
+            previous = names[2]
+            result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "create_handoff.py"),
+                                     "continued", "--continues-from", previous],
+                                    cwd=root, capture_output=True, text=True, encoding="utf-8", timeout=90)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            doc = Path(result.stdout.split("Created handoff document: ", 1)[1].splitlines()[0])
+            link = f"[{previous}](./{previous})"
+            self.assertIn(f"**Continues from**: {link}", doc.read_text(encoding="utf-8"))
+            self.assertTrue((doc.parent / previous).is_file())
 
     def test_line_appears_only_for_projects_with_a_map(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -254,6 +518,7 @@ class ScaffoldComponentLineTests(unittest.TestCase):
             (root / "memory" / "architecture").mkdir(parents=True)
             _, text = self.scaffold(root)
             self.assertNotIn("Component map", text)
+            self.assertFalse((root / "codemap").exists())
 
             # TermSnap 코드맵은 있는데 지도가 없는 프로젝트 — 작성 알림 한 줄.
             (root / "codemap" / "components").mkdir(parents=True)
@@ -262,6 +527,7 @@ class ScaffoldComponentLineTests(unittest.TestCase):
                 "status": {"sourceFiles": 12}, "owners": {}, "uncovered": []}), encoding="utf-8")
             stdout, text = self.scaffold(root)
             self.assertIn("- Component map: NONE — 지도 없음(소스 12개", text)
+            self.assertFalse((root / "codemap/atlas").exists())
             self.assertIn("[Mnemo] 부품 지도: NONE", stdout)
             (root / creator.COMPONENT_OWNERS).unlink()
 
@@ -269,6 +535,7 @@ class ScaffoldComponentLineTests(unittest.TestCase):
             stdout, text = self.scaffold(root)
             self.assertIn("- Component map: NOT RUN — owners.json 없음", text)
             self.assertIn("[Mnemo] 부품 지도: NOT RUN", stdout)
+            self.assertFalse((root / "codemap/atlas").exists())
             # 줄은 Session Memory Review 안, 앵커 색인 다음에 온다.
             review = text.split("## Session Memory Review", 1)[1].split("\n## ", 1)[0]
             self.assertLess(review.index("Anchor index"), review.index("Component map"))

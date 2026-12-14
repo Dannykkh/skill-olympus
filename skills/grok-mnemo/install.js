@@ -121,12 +121,16 @@ function check() {
   }
 
   console.log("[1/3] Checking hook script...");
+  for (const name of improvementModules(true)) {
+    console.log("      MISSING or stale module: " + name);
+    issues++;
+  }
   const scriptDest = path.join(hooksDir, hookScriptName());
-  if (fs.existsSync(scriptDest)) {
+  if (fs.existsSync(scriptDest) && fs.readFileSync(scriptDest).equals(fs.readFileSync(hookScriptSrc()))) {
     const stat = fs.statSync(scriptDest);
     console.log(`      OK ${hookScriptName()} (${stat.size} bytes)`);
   } else {
-    console.log(`      MISSING ${scriptDest}`);
+    console.log(`      MISSING or stale ${scriptDest}`);
     console.log("      Fix: node skills/grok-mnemo/install.js");
     issues++;
   }
@@ -187,10 +191,12 @@ function check() {
 }
 
 // ── Install ──
-function installImprovementModules() {
+function improvementModules(checkOnly = false) {
   const local = path.join(sourceDir, "scripts/bundle-improvement.js");
   const helper = fs.existsSync(local) ? local : path.join(sourceDir, "../mnemo/scripts/bundle-improvement.js");
-  require(helper).bundleImprovement(sourceDir, path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "skills", "grok-mnemo"));
+  const dest = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "skills", "grok-mnemo");
+  const bundle = require(helper);
+  return checkOnly ? bundle.staleModules(sourceDir, dest) : bundle.bundleImprovement(sourceDir, dest);
 }
 
 function install() {
@@ -216,7 +222,7 @@ function install() {
     console.error("      skills/ 디렉터리를 복구하세요 (git checkout -- skills/).");
     process.exit(1);
   }
-  installImprovementModules();
+  improvementModules();
 
   ensureDir(hooksDir);
   copyFile(src, dest);

@@ -82,10 +82,6 @@ function findHookSource(file) {
 }
 
 // ── Utility Functions ──
-function normalizePath(p) {
-  return p.replace(/\\/g, "/");
-}
-
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -103,14 +99,6 @@ function removeFile(filePath) {
     return true;
   } catch {
     return false;
-  }
-}
-
-function readJson(filePath) {
-  try {
-    return JSON.parse(fs.readFileSync(filePath, "utf8"));
-  } catch {
-    return {};
   }
 }
 
@@ -169,30 +157,12 @@ function uninstallClaudeMdRules(claudeMdPath) {
 }
 
 // ── Hooks Config ──
-// 훅 타임아웃(초). Claude Code 기본 30초는 일시적 시스템 부하/stdin EOF 지연 시 초과되어
-// "hook timed out after 30s — output discarded" 경고로 출력이 버려진다 → 60초로 상향.
-const HOOK_TIMEOUT_SECONDS = 60;
-const managedHookEvents = {
-  UserPromptSubmit: { script: "save-conversation", matcher: ".*" },
-  PostToolUse: { script: "save-tool-use", matcher: ".*" },
-  Stop: { script: "save-response", matcher: "" },
-  SessionStart: { script: "reconcile-conversations", matcher: "" },
-};
+const { mnemoHooks, readJsonObject: readJson, syncHooks, verifyMnemoHooks, restoreNativeMemory } =
+  require("./scripts/claude-tool-hook");
 
-function buildHooksConfig(hooksDir) {
-  const d = normalizePath(hooksDir);
-  const config = {};
-  for (const [event, { script, matcher }] of Object.entries(managedHookEvents)) {
-    const command = isWindows
-      ? `powershell -NoProfile -ExecutionPolicy Bypass -File "${d}/${script}.ps1"`
-      : `bash "${d}/${script}.sh"`;
-    config[event] = [{ matcher, hooks: [{ type: "command", command, timeout: HOOK_TIMEOUT_SECONDS }] }];
-  }
-  return config;
-}
-
-function mergeHooksConfig(settingsPath, hooksConfig) {
+function mergeHooksConfig(settingsPath, hooksDir) {
   const settings = readJson(settingsPath);
+  syncHooks(settings, hooksDir, mnemoHooks, isWindows ? "--windows" : "--bash");
   // Project-local Mnemo is the semantic memory authority. Keep the previous
   // preference for uninstall, without deleting any native memory history.
   const nativeState = path.join(claudeDir, ".mnemo-native-memory.json");
@@ -201,66 +171,15 @@ function mergeHooksConfig(settingsPath, hooksConfig) {
     value: settings.autoMemoryEnabled,
   });
   settings.autoMemoryEnabled = false;
-  settings.hooks = settings.hooks || {};
-
-  // Add Mnemo hooks (preserve existing hooks)
-  for (const [event, hooks] of Object.entries(hooksConfig)) {
-    settings.hooks[event] = settings.hooks[event] || [];
-
-    // Check for duplicates before adding (verify each hook individually)
-    for (const hook of hooks) {
-      // Extract unique identifier from the hook command to add
-      const hookId = managedHookEvents[event].script;
-
-      // Replace existing Mnemo hooks with the current platform command.
-      // This repairs older Windows installs that still point at bash/*.sh.
-      const existingIndex = settings.hooks[event].findIndex(h => {
-        const existingCmd = h.hooks?.[0]?.command || h.command || "";
-        return existingCmd.includes(hookId);
-      });
-
-      if (existingIndex >= 0) {
-        settings.hooks[event][existingIndex] = hook;
-      } else {
-        settings.hooks[event].push(hook);
-      }
-    }
-  }
-
   writeJson(settingsPath, settings);
 }
 
-function removeHooksConfig(settingsPath) {
+function removeHooksConfig(settingsPath, hooksDir) {
   const settings = readJson(settingsPath);
-  const nativeState = path.join(claudeDir, ".mnemo-native-memory.json");
-  if (fs.existsSync(nativeState)) {
-    const previous = readJson(nativeState);
-    if (settings.autoMemoryEnabled === false) {
-      if (previous.present) settings.autoMemoryEnabled = previous.value;
-      else delete settings.autoMemoryEnabled;
-    }
-    removeFile(nativeState);
-    writeJson(settingsPath, settings);
-  }
-  if (!settings.hooks) return;
-
-  for (const event of Object.keys(settings.hooks)) {
-    settings.hooks[event] = settings.hooks[event].filter(h => {
-      if (!h.hooks || !h.hooks[0] || !h.hooks[0].command) return true;
-      const cmd = h.hooks[0].command;
-      return !cmd.includes("save-conversation") && !cmd.includes("save-tool-use") && !cmd.includes("save-response") && !cmd.includes("reconcile-conversations");
-    });
-
-    if (settings.hooks[event].length === 0) {
-      delete settings.hooks[event];
-    }
-  }
-
-  if (Object.keys(settings.hooks).length === 0) {
-    delete settings.hooks;
-  }
-
-  writeJson(settingsPath, settings);
+  syncHooks(settings, hooksDir, mnemoHooks, "--uninstall");
+  const backup = restoreNativeMemory(settings, settingsPath);
+  if (fs.existsSync(settingsPath)) writeJson(settingsPath, settings);
+  if (backup) fs.unlinkSync(backup);
 }
 
 // ── Install ──
@@ -271,7 +190,6 @@ function installImprovementModules() {
 }
 
 function install() {
-  installImprovementModules();
   console.log(`
 ╔═══════════════════════════════════════════════════════════════╗
 ║  MNEMO: Long-Term Memory System Install                       ║
@@ -282,6 +200,9 @@ function install() {
   const hooksDir = path.join(claudeDir, "hooks");
   const settingsPath = path.join(claudeDir, "settings.json");
   const claudeMdPath = path.join(claudeDir, "CLAUDE.md");
+
+  readJson(settingsPath); // 설정을 읽을 수 없으면 기존 훅도 바꾸지 않는다.
+  installImprovementModules();
 
   // [1/3] Copy hook files
   console.log("[1/3] Installing hook files...");
@@ -313,8 +234,7 @@ function install() {
 
   // [2/3] Configure settings.json hooks
   console.log("\n[2/3] Configuring settings.json hooks...");
-  const hooksConfig = buildHooksConfig(hooksDir);
-  mergeHooksConfig(settingsPath, hooksConfig);
+  mergeHooksConfig(settingsPath, hooksDir);
   console.log("      Done!");
 
   // [3/3] Install CLAUDE.md rules
@@ -342,40 +262,7 @@ function install() {
     }
   }
 
-  // Check settings.json Stop hook
-  const settingsCheck = readJson(settingsPath);
-  const hasStopHook = settingsCheck.hooks?.Stop?.some(h =>
-    h.hooks?.[0]?.command?.includes("save-response") ||
-    h.command?.includes?.("save-response")
-  );
-  const hasSubmitHook = settingsCheck.hooks?.UserPromptSubmit?.some(h =>
-    h.hooks?.[0]?.command?.includes("save-conversation") ||
-    h.command?.includes?.("save-conversation")
-  );
-
-  const hasToolUseHook = settingsCheck.hooks?.PostToolUse?.some(h =>
-    h.hooks?.[0]?.command?.includes("save-tool-use") ||
-    h.command?.includes?.("save-tool-use")
-  );
-
-  if (hasStopHook) {
-    console.log("      ✅ settings.json Stop hook (save-response)");
-  } else {
-    console.log("      ❌ settings.json Stop hook (save-response) not registered!");
-    allOk = false;
-  }
-  if (hasToolUseHook) {
-    console.log("      ✅ settings.json PostToolUse hook (save-tool-use)");
-  } else {
-    console.log("      ❌ settings.json PostToolUse hook (save-tool-use) not registered!");
-    allOk = false;
-  }
-  if (hasSubmitHook) {
-    console.log("      ✅ settings.json UserPromptSubmit hook (save-conversation)");
-  } else {
-    console.log("      ❌ settings.json UserPromptSubmit hook (save-conversation) not registered!");
-    allOk = false;
-  }
+  if (verifyMnemoHooks(readJson(settingsPath), hooksDir, isWindows)) allOk = false;
 
   // Check CLAUDE.md rules
   try {
@@ -392,6 +279,7 @@ function install() {
   }
 
   if (!allOk) {
+    process.exitCode = 1;
     console.log("\n      ⚠️  Some items were not installed correctly.");
     console.log("      Using install.bat or install.sh may provide a more reliable install.");
   }
@@ -468,50 +356,7 @@ function check() {
   const settings = readJson(settingsPath);
   if (settings.autoMemoryEnabled !== false) { console.log("      Project memory requires autoMemoryEnabled=false"); issues++; }
 
-  const expectedExt = isWindows ? ".ps1" : ".sh";
-  const expectedRunner = isWindows ? "powershell" : "bash";
-
-  function validateRegisteredHook(label, hooks, hookId) {
-    const cmd = hooks.find(h => (h.hooks?.[0]?.command || h.command || "").includes(hookId));
-    if (!cmd) {
-      console.log(`      ❌ ${label} hook not registered (${hookId} missing)`);
-      issues++;
-      return;
-    }
-
-    const cmdStr = cmd?.hooks?.[0]?.command || cmd?.command || "";
-    console.log(`      ✅ ${label} → ${hookId}`);
-    console.log(`         ${cmdStr}`);
-
-    const lower = cmdStr.toLowerCase();
-    const expectedScript = `${hookId}${expectedExt}`;
-    if (!lower.includes(expectedRunner) || !lower.includes(expectedScript.toLowerCase())) {
-      console.log(`         ❌ Platform command mismatch: expected ${expectedRunner} with ${expectedScript}`);
-      console.log(`         → Fix: node skills/mnemo/install.js`);
-      issues++;
-    }
-
-    // Verify the referenced file actually exists at the path.
-    const match = cmdStr.match(/-File\s+"([^"]+)"|bash\s+"([^"]+)"/);
-    if (match) {
-      const filePath = match[1] || match[2];
-      const normalizedPath = filePath.replace(/\//g, path.sep);
-      if (fs.existsSync(normalizedPath)) {
-        console.log(`         ✅ File exists`);
-      } else {
-        console.log(`         ❌ File missing: ${normalizedPath}`);
-        console.log(`         → Path is registered in settings.json but the actual file is missing!`);
-        issues++;
-      }
-    } else {
-      console.log(`         ❌ Could not parse hook script path`);
-      issues++;
-    }
-  }
-
-  for (const [event, { script }] of Object.entries(managedHookEvents)) {
-    validateRegisteredHook(event, settings.hooks?.[event] || [], script);
-  }
+  issues += verifyMnemoHooks(settings, hooksDir, isWindows);
 
   // 3. CLAUDE.md rules
   console.log("\n[3/4] Checking CLAUDE.md long-term memory rules...");
@@ -564,8 +409,10 @@ function uninstall() {
   const settingsPath = path.join(claudeDir, "settings.json");
   const claudeMdPath = path.join(claudeDir, "CLAUDE.md");
 
-  // [1/3] Remove hook files
-  console.log("[1/3] Removing hook files...");
+  // 손상된 설정에서 등록을 제거할 수 없다면 기존 훅 파일도 유지한다.
+  console.log("[1/3] Removing settings.json hook config...");
+  removeHooksConfig(settingsPath, hooksDir);
+  console.log("[2/3] Removing hook files...");
   const hookFiles = [
     "save-conversation.ps1", "save-conversation.sh",
     "save-tool-use.ps1", "save-tool-use.sh",
@@ -577,14 +424,9 @@ function uninstall() {
       console.log(`      - ${file} removed`);
     }
   }
-  console.log("      Done!");
-
-  // [2/3] Remove settings.json hook config
   for (const file of runtimeScripts) {
     removeFile(path.join(claudeDir, "scripts", file));
   }
-  console.log("\n[2/3] Removing settings.json hook config...");
-  removeHooksConfig(settingsPath);
   console.log("      Done!");
 
   // [3/3] Remove CLAUDE.md rules
@@ -615,6 +457,7 @@ function uninstall() {
 // CLI, and install.bat/install.sh guard that step separately.
 // --check keeps failing loudly: nothing is installed if the directory is absent.
 if (!fs.existsSync(claudeDir)) {
+  if (isUninstall) process.exit(0);
   if (isCheck) {
     console.error(`Error: ${claudeDir} not found — Mnemo is not installed.`);
     process.exit(1);

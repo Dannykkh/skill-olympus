@@ -138,7 +138,11 @@ class HandoffOriginTests(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stderr)
             created = sorted((project / "docs" / "handoffs").glob("*.md"))
             self.assertEqual(len(created), 1)
-            self.assertIn("## Origin", created[0].read_text(encoding="utf-8"))
+            scaffold = created[0].read_text(encoding="utf-8")
+            self.assertIn("## Origin", scaffold)
+            verification = scaffold.split("### Implemented Features")[1].split("### Feature Boundary")[0]
+            for field in ("장부", "QA 원본", "결과 경로", "AC", "시나리오 ID"):
+                self.assertIn(field, verification)
 
             second = subprocess.run(
                 [sys.executable, str(CREATE), "second-task", "--continues-from", created[0].name],

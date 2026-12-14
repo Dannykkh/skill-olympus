@@ -38,7 +38,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 
-from mnemo_project_root import detect_project_root
+from mnemo_project_root import detect_project_root, memory_write_lock
 from mnemo_markdown import (ENTRY_META, entry_names, headings, is_memory_index,
                             iter_entry_blocks, mask_fences, mask_private, memory_files,
                             meta_line, require_project_path, without_fences)
@@ -626,12 +626,18 @@ def check_record_paths(root: Path, report: Report, fix: bool = False) -> None:
         return
 
     if fix:
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        skipped = []
         for path, raw, new in changes:
-            path.with_name(f"{path.name}.bak-{stamp}").write_bytes(raw.encode("utf-8", errors="surrogateescape"))
-            path.write_bytes(new.encode("utf-8", errors="surrogateescape"))
+            original = raw.encode("utf-8", errors="surrogateescape")
+            if not replace_memory_file(root, path, original, new):
+                skipped.append(path.relative_to(root).as_posix())
+        if skipped:
+            report.add("WARN", "기록 안의 절대경로",
+                       f"동시 변경·링크로 보정 보류 {len(skipped)}개: {', '.join(skipped[:5])}" + suffix,
+                       "다른 쓰기가 끝난 뒤 --fix 로 남은 경로를 확인합니다.")
+            return
         report.add("WARN" if prose else "OK", "기록 안의 절대경로",
-                   f"보정함: {summary} → 루트 기준 상대경로 (원본은 .bak-{stamp})" + suffix,
+                   f"보정함: {summary} → 루트 기준 상대경로 (원본은 .bak-<시각>)" + suffix,
                    "루트 밖 경로는 다른 곳을 건드렸다는 정보이므로 그대로 두었습니다.")
         return
 
@@ -930,6 +936,11 @@ def memory_link_target(root: Path, source: Path, target: str):
 
 def replace_memory_file(root: Path, path: Path, original: bytes, changed: str) -> bool:
     """Back up exact bytes, preserve concurrent changes, then atomically replace."""
+    with memory_write_lock(root):
+        return _replace_checked(root, path, original, changed)
+
+
+def _replace_checked(root: Path, path: Path, original: bytes, changed: str) -> bool:
     require_project_path(root, path)
     if path.is_symlink() or path.read_bytes() != original:
         return False
@@ -941,7 +952,7 @@ def replace_memory_file(root: Path, path: Path, original: bytes, changed: str) -
     try:
         with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".mnemo-upgrade-", delete=False) as stream:
             temporary = Path(stream.name)
-            stream.write(changed.encode("utf-8"))
+            stream.write(changed.encode("utf-8", errors="surrogateescape"))
         if path.read_bytes() != original:
             return False
         os.replace(temporary, path)
@@ -1492,8 +1503,11 @@ def read_chart(root: Path) -> dict:
 
 
 def append_chart(root: Path, metrics: dict, fixed: list, fix: bool, *, upgrade_memory: bool = False) -> None:
-    path = root / "memory" / CHART_NAME
-    path.parent.mkdir(parents=True, exist_ok=True)
+    with memory_write_lock(root):
+        _append_visit(root / "memory" / CHART_NAME, metrics, fixed, fix, upgrade_memory)
+
+
+def _append_visit(path: Path, metrics: dict, fixed: list, fix: bool, upgrade_memory: bool) -> None:
     new = not path.is_file()
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     lines = []

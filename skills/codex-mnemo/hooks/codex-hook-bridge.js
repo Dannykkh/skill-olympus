@@ -3,6 +3,9 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const cp = require("child_process");
+const readline = require("node:readline");
+const { validatePath } = require(fs.existsSync(path.join(__dirname, "mnemo-project-root.js"))
+  ? "./mnemo-project-root.js" : "../../../hooks/mnemo-project-root.js");
 const EMPTY_SUMMARY = {
   warnings: 0,
   errors: 0,
@@ -27,7 +30,7 @@ function isHookEnabled(scriptBase) {
 
 function readStdin() {
   try {
-    return fs.readFileSync(0, "utf8");
+    return fs.readFileSync(0, "utf8").replace(/^\uFEFF+/, "");
   } catch {
     return "";
   }
@@ -78,82 +81,66 @@ function toAbsolutePath(baseDir, targetPath) {
   }
 }
 function relativePath(baseDir, targetPath) {
+  return path.relative(baseDir, targetPath).replace(/\\/g, "/");
+}
+
+// save-turn이 찾은 스레드만 검사한다. cwd가 같은 다른 세션은 대체 후보가 아니다.
+async function matchesSession(file, threadId, cwd) {
+  if (!file || !threadId || !cwd) return false;
+  const root = fs.realpathSync.native(path.join(CODEX_HOME, "sessions"));
+  const relative = path.relative(root, fs.realpathSync.native(file));
+  if (path.isAbsolute(relative) || relative.startsWith(".." + path.sep) || !relative.endsWith(".jsonl")) {
+    return false;
+  }
+
+  // 사용자 포크와 작업자 rollout에 상속된 두 번째 session_meta는 무시한다.
+  const input = fs.createReadStream(file, { encoding: "utf8" });
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
   try {
-    const rel = path.relative(baseDir, targetPath);
-    return rel && !rel.startsWith("..") ? rel.replace(/\\/g, "/") : targetPath;
-  } catch {
-    return targetPath;
+    let count = 0;
+    for await (const line of lines) {
+      const item = parseJsonSafe(line);
+      if (item?.type === "session_meta") {
+        const meta = item.payload;
+        return (
+          (meta?.id ?? meta?.session_id) === threadId &&
+          !!meta.cwd &&
+          path.relative(meta.cwd, cwd) === ""
+        );
+      }
+      if (++count === 3) break;
+    }
+    return false;
+  } finally {
+    lines.close();
+    input.destroy();
   }
 }
 
-function selectSessionFile(preferredCwd) {
-  const sessionRoot = path.join(CODEX_HOME, "sessions");
-  if (!fs.existsSync(sessionRoot)) return "";
-
-  const files = [];
-  const stack = [sessionRoot];
-  while (stack.length > 0) {
-    const dir = stack.pop();
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(fullPath);
-      } else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
-        try {
-          const stat = fs.statSync(fullPath);
-          files.push({ fullPath, mtimeMs: stat.mtimeMs });
-        } catch {}
-      }
-    }
-  }
-
-  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  const recentFiles = files.slice(0, 20);
-  if (recentFiles.length === 0) return "";
-
-  const preferred = normalizePathSafe(preferredCwd);
-  if (!preferred) return recentFiles[0].fullPath;
-
-  for (const file of recentFiles) {
-    try {
-      const head = fs.readFileSync(file.fullPath, "utf8").split(/\r?\n/, 3);
-      for (const line of head) {
-        const parsed = parseJsonSafe(line);
-        if (
-          parsed &&
-          parsed.type === "session_meta" &&
-          normalizePathSafe(parsed.payload?.cwd) === preferred
-        ) {
-          return file.fullPath;
-        }
-      }
-    } catch {}
-  }
-
-  return recentFiles[0].fullPath;
-}
-
-function readSessionTail(filePath, maxBytes = 4 * 1024 * 1024) {
-  if (!filePath || !fs.existsSync(filePath)) return [];
+// 긴 턴이나 지연된 알림도 해당 턴 시작까지 거슬러 올라간다. UTF-8 행은 통째로 디코딩한다.
+function* sessionEntriesNewestFirst(filePath) {
+  const fd = fs.openSync(filePath, "r");
   try {
-    const stat = fs.statSync(filePath);
-    const readBytes = Math.min(maxBytes, stat.size);
-    const fd = fs.openSync(filePath, "r");
-    try {
-      const buffer = Buffer.alloc(readBytes);
-      fs.readSync(fd, buffer, 0, readBytes, stat.size - readBytes);
-      return buffer.toString("utf8").split(/\r?\n/);
-    } finally {
-      fs.closeSync(fd);
+    let offset = fs.fstatSync(fd).size;
+    let partial = Buffer.alloc(0);
+    while (offset > 0) {
+      const size = Math.min(offset, 4 * 1024 * 1024);
+      offset -= size;
+      const chunk = Buffer.allocUnsafe(size + partial.length);
+      if (fs.readSync(fd, chunk, 0, size, offset) !== size) throw new Error("Rollout truncated");
+      partial.copy(chunk, size);
+      let end = chunk.length;
+      while (end > 0) {
+        const newline = chunk.lastIndexOf(10, end - 1);
+        if (newline < 0 && offset > 0) break;
+        const item = parseJsonSafe(chunk.toString("utf8", newline + 1, end));
+        if (item) yield item;
+        end = newline;
+      }
+      partial = chunk.subarray(0, Math.max(0, end));
     }
-  } catch {
-    return [];
+  } finally {
+    fs.closeSync(fd);
   }
 }
 
@@ -165,30 +152,32 @@ function isUserMessage(entry) {
   );
 }
 
-function getCurrentTurnEntries(sessionFile) {
-  const lines = readSessionTail(sessionFile);
-  const parsed = [];
-  for (const line of lines) {
-    if (!line) continue;
-    const entry = parseJsonSafe(line);
-    if (entry) parsed.push(entry);
-  }
-
-  let startIndex = -1;
-  for (let i = parsed.length - 1; i >= 0; i -= 1) {
-    if (isUserMessage(parsed[i])) {
-      startIndex = i;
-      break;
+function getCurrentTurnEntries(sessionFile, turnId) {
+  // 지연된 notify와 추가 입력이 있는 턴은 마지막 user 메시지로 경계를 정할 수 없다.
+  const entries = [];
+  let hasLifecycle = false;
+  for (const item of sessionEntriesNewestFirst(sessionFile)) {
+    const event = item.type === "event_msg" && item.payload?.type;
+    if (turnId && (event === "task_started" || event === "task_complete" || event === "turn_aborted")) {
+      if (event === "task_started" && item.payload.turn_id === turnId) {
+        entries.reverse();
+        return { turnId, entries, userText: extractText(entries.find(isUserMessage)?.payload.content).trim() };
+      }
+      hasLifecycle = true;
+      entries.length = 0;
+      continue;
+    }
+    if (turnId && item.payload?.turn_id && item.payload.turn_id !== turnId) continue;
+    if (isUserMessage(item) || event === "user_message" || item.payload?.name === "apply_patch" ||
+        event === "patch_apply_end" || item.payload?.item?.type === "FileChange") {
+      entries.push(item);
+      if (!turnId && isUserMessage(item)) break;
     }
   }
-
-  return {
-    entries: startIndex >= 0 ? parsed.slice(startIndex + 1) : parsed,
-    userText:
-      startIndex >= 0
-        ? extractText(parsed[startIndex].payload?.content).trim()
-        : "",
-  };
+  if (hasLifecycle) return null;
+  const index = entries.findIndex(isUserMessage);
+  return { entries: (index < 0 ? entries : entries.slice(0, index)).reverse(),
+    userText: extractText(entries[index]?.payload.content).trim() };
 }
 
 function addTouchedFile(map, filePath, isNew) {
@@ -241,18 +230,39 @@ function extractFilesFromPatch(baseDir, patchText, files) {
   }
 }
 
-function collectTouchedFiles(baseDir, turnEntries) {
+function collectTouchedFiles(baseDir, cwd, turnEntries) {
   const files = new Map();
+  const completed = new Set();
   for (const entry of turnEntries) {
-    if (entry?.type !== "response_item") continue;
+    if (entry.type !== "event_msg") continue;
     const payload = entry.payload || {};
-    if (payload.type !== "custom_tool_call" || payload.name !== "apply_patch")
-      continue;
-    extractFilesFromPatch(baseDir, payload.input || "", files);
+    const patch = payload.type === "patch_apply_end" ? payload :
+      payload.type === "item_completed" && payload.item?.type === "FileChange" ? payload.item : null;
+    if (!patch) continue;
+    if (patch.call_id || patch.id) completed.add(patch.call_id || patch.id);
+    if (patch.success !== true && patch.status !== "completed") continue;
+    for (const [file, change] of Object.entries(patch.changes || {})) {
+      addTouchedFile(files, toAbsolutePath(cwd, file), change.type === "add");
+      if (change.move_path) addTouchedFile(files, toAbsolutePath(cwd, change.move_path), false);
+    }
   }
-  return [...files.values()].sort((a, b) =>
-    a.filePath.localeCompare(b.filePath),
-  );
+  // 완료 이벤트가 없는 구형 rollout은 직접 호출된 apply_patch만 해석한다.
+  for (const entry of turnEntries) {
+    const p = entry.payload;
+    if (entry.type === "response_item" && p?.type === "custom_tool_call" && p.name === "apply_patch" &&
+        !completed.has(p.call_id) && (!p.status || p.status === "completed")) {
+      extractFilesFromPatch(cwd, p.input || "", files);
+    }
+  }
+  const local = new Map();
+  for (const item of files.values()) {
+    const resolved = validatePath(item.filePath, { allowTemp: true });
+    if (!resolved) continue;
+    const rel = path.relative(baseDir, resolved);
+    if (!rel || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) continue;
+    addTouchedFile(local, resolved, item.isNew);
+  }
+  return [...local.values()].sort((a, b) => a.filePath.localeCompare(b.filePath));
 }
 
 function findCommand(candidates) {
@@ -382,22 +392,30 @@ function shouldValidateApi(filePath) {
 async function main() {
   const baseDirArg = process.argv.find((arg) => arg.startsWith("--base-dir="));
   const payload = parseJsonSafe(readStdin()) || {};
-  const baseDir =
+  const baseDir = fs.realpathSync.native(
     (baseDirArg ? baseDirArg.slice("--base-dir=".length) : "") ||
     payload.cwd ||
     payload["working-directory"] ||
     payload.working_directory ||
     payload["project-root"] ||
     payload.project_root ||
-    process.cwd();
+    process.cwd());
 
-  const sessionFile = selectSessionFile(baseDir);
-  const { entries, userText: sessionUserText } =
-    getCurrentTurnEntries(sessionFile);
+  const sessionFile = process.argv
+    .find((arg) => arg.startsWith("--session-file="))
+    ?.slice("--session-file=".length);
+  const threadId = String(payload["thread-id"] || payload.thread_id || "").trim();
+  const cwd = payload.cwd || payload["working-directory"] || payload.working_directory || baseDir;
+  if (!(await matchesSession(sessionFile, threadId, cwd))) {
+    return skip("thread session mismatch");
+  }
+  const turn = getCurrentTurnEntries(sessionFile, String(payload["turn-id"] || payload.turn_id || "").trim());
+  if (!turn) return skip("turn not found");
+  const { entries, userText: sessionUserText } = turn;
   const userText =
     extractText(payload["input-messages"] || payload.input_messages).trim() ||
     sessionUserText;
-  const touchedFiles = collectTouchedFiles(baseDir, entries);
+  const touchedFiles = collectTouchedFiles(baseDir, cwd, entries);
 
   const summary = {
     warnings: 0,
@@ -508,7 +526,9 @@ async function main() {
   process.stdout.write(JSON.stringify(summary));
 }
 
-main().catch(() => {
-  process.stdout.write(JSON.stringify(EMPTY_SUMMARY));
-  process.exit(0);
-});
+function skip(reason) {
+  process.stdout.write(JSON.stringify({ ...EMPTY_SUMMARY, messages: [`hook-bridge-skip: ${reason}`] }));
+}
+
+module.exports = { matchesSession, getCurrentTurnEntries, isUserMessage, collectTouchedFiles };
+if (require.main === module) main().catch(() => skip("session or hook unavailable"));
