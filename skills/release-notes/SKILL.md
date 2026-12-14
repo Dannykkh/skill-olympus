@@ -2,7 +2,7 @@
 name: release-notes
 description: >
   Conventional Commits 기반 릴리즈 노트 자동 생성. 버전 결정 + CHANGELOG.md + Git 태그 + GitHub Release.
-  /release, release, 릴리즈, release-notes, 릴리즈 노트, 버전 올려, changelog 요청에 사용한다.
+  /release-notes, /release, 릴리즈 노트 작성, 버전 올리기, changelog 생성 요청에 사용한다.
 ---
 
 # Release Notes — 릴리즈 노트 자동화
@@ -12,22 +12,22 @@ description: >
 
 ## Quick Start
 
-```
-/release                    # 자동 버전 결정 + CHANGELOG + 태그
-/release patch              # patch 버전 강제 (0.1.0 → 0.1.1)
-/release minor              # minor 버전 강제 (0.1.0 → 0.2.0)
-/release major              # major 버전 강제 (0.1.0 → 1.0.0)
-/release --dry-run          # 미리보기만 (변경 없음)
-/release --no-tag           # CHANGELOG만 생성 (태그 안 찍음)
-/release --github           # GitHub Release도 생성
-```
+등록명은 `/release-notes`다. Grok에서 같은 이름의 내장 명령이 있으면 `grok inspect --json`의 `invocableAs`를 확인해 `/user:release-notes`를 사용한다. `/release`는 자연어 별칭이다.
 
-**공식 호출명:** `/release` (별칭: `릴리즈`, `릴리즈 노트`, `버전 올려`)
+```
+/release-notes                    # 자동 버전 결정 + CHANGELOG + 태그
+/release-notes patch              # patch 버전 강제 (0.1.0 → 0.1.1)
+/release-notes minor              # minor 버전 강제 (0.1.0 → 0.2.0)
+/release-notes major              # major 버전 강제 (0.1.0 → 1.0.0)
+/release-notes --dry-run          # 미리보기만 (변경 없음)
+/release-notes --no-tag           # CHANGELOG만 생성 (태그 안 찍음)
+/release-notes --github           # GitHub Release도 생성
+```
 
 ## 파이프라인 위치
 
 ```
-/commit-work → /release
+commit-work → release-notes
   커밋 작성      릴리즈 노트 + 버전 + 태그
 ```
 
@@ -135,10 +135,10 @@ Semantic Versioning (major.minor.patch) 규칙:
 ### 수동 결정 (인수 있을 때)
 
 ```
-/release major    →  major 강제
-/release minor    →  minor 강제
-/release patch    →  patch 강제
-/release v2.0.0   →  특정 버전 강제
+/release-notes major    →  major 강제
+/release-notes minor    →  minor 강제
+/release-notes patch    →  patch 강제
+/release-notes v2.0.0   →  특정 버전 강제
 ```
 
 ### 첫 릴리즈
@@ -323,7 +323,7 @@ EOF
 👉 다음 단계:
   git push origin master       → 코드 푸시
   git push origin v{X.Y.Z}     → 태그 푸시
-  /release --github             → GitHub Release 생성 (선택)
+  /release-notes --github             → GitHub Release 생성 (선택)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 

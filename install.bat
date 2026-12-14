@@ -211,7 +211,7 @@ REM ============================================
 if "%MODE%"=="uninstall" (
     echo [1/14] Removing settings.json hook config...
     if exist "%CLAUDE_DIR%\settings.json" (
-        node "%SCRIPT_DIR%install-hooks-config.js" "%CLAUDE_DIR%\hooks" "%CLAUDE_DIR%\settings.json" --uninstall
+        node "%SCRIPT_DIR%install-hooks-config.js" "%CLAUDE_DIR%\hooks" "%CLAUDE_DIR%\settings.json" --uninstall || exit /b 1
         echo       Done!
     ) else (
         echo       [WARN] Claude settings.json not found, skipping
@@ -623,7 +623,7 @@ where claude >nul 2>nul && set "HAS_CLAUDE_CLI=1"
 REM Hook config for settings.json (component-based filtering)
 echo.
 echo [4/7] Configuring settings.json hooks... (Claude)
-node "%SCRIPT_DIR%install-hooks-config.js" "%CLAUDE_DIR%/hooks" "%CLAUDE_DIR%\settings.json" --windows --components !BUNDLES! --llms !LLMS!
+node "%SCRIPT_DIR%install-hooks-config.js" "%CLAUDE_DIR%/hooks" "%CLAUDE_DIR%\settings.json" --windows --components !BUNDLES! --llms !LLMS! || exit /b 1
 
 REM Install CLAUDE.md long-term memory rules (mnemo: required)
 echo.
@@ -795,14 +795,13 @@ if 1==1 (
             set "CODEX_MCP_RESULT=Skip: no install-mcp-codex.js"
             set "CODEX_MCP_FAILED=1"
         )
-        REM Current Codex releases ship stable multi-agent enabled by default.
         REM Preserve the user's feature configuration instead of mutating it.
-        set "CODEX_MULTI_AGENT_RESULT=Native default (settings unchanged)"
+        set "CODEX_MULTI_AGENT_RESULT=CLI-managed (settings unchanged)"
     ) else (
         set "CODEX_MCP_RESULT=Skip: codex CLI not found"
         set "CODEX_MULTI_AGENT_RESULT=Skip: codex CLI not found"
     )
-    echo       MCP: !CODEX_MCP_RESULT!, multi_agent: !CODEX_MULTI_AGENT_RESULT!
+    echo       MCP: !CODEX_MCP_RESULT!, Codex subagents: !CODEX_MULTI_AGENT_RESULT!
 )
 
 REM Codex Orchestrator MCP runtime (build required, registration opt-in)
@@ -1090,7 +1089,7 @@ if "!HAS_CODEX!"=="1" (
     echo   - Mnemo: !CODEX_MNEMO_RESULT!
     echo   - Skills/Hooks: !CODEX_SYNC_RESULT!
     echo   - MCP: !CODEX_MCP_RESULT!
-    echo   - multi_agent: !CODEX_MULTI_AGENT_RESULT!
+    echo   - Codex subagents: !CODEX_MULTI_AGENT_RESULT!
     echo   - Orchestrator: !CODEX_ORCH_RESULT!
 )
 if "!HAS_ANTIGRAVITY!"=="1" (

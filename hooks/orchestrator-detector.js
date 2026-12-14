@@ -1,154 +1,58 @@
 #!/usr/bin/env node
-/**
- * Orchestrator Mode Detector Hook
- *
- * Detects keywords in user prompt and injects mode instructions.
- *
- * Supported keywords:
- *   zeus        - Zeus mode (전자동 파이프라인: 설계→구현→테스트)
- *   workpm      - PM mode (Claude Agent Teams)
- *   workpm-mcp  - PM mode (MCP only, all CLIs)
- *   pmworker    - Worker mode
- *   agent-team  - Agent Teams Lead mode (포세이돈)
- *   팀 실행      - Agent Teams Lead mode (한국어)
- *
- * Hook Type: UserPromptSubmit
- * Output: JSON with additionalContext
- */
+// UserPromptSubmit also receives background reports and expanded pasted text.
+// Look for an invocation on the first line, never a keyword in the body.
+const INVOCATION = /(?:^|\s)(\/?)(zeus|제우스|agent[- ]?team|poseidon|포세이돈|에이전트\s*팀|팀\s*실행|pmworker|(?:workpm|daedalus|다이달로스)(?:[- ]?mcp|\s+--mcp)?)(?:[ \t]*(으로|로|을|를))?(?=\s|$)/i;
+const META = /사용법|사용 방법|설명|예시|예제|예[:：]|비교|오발동|실행 (?:방법|로그|여부)|어떻게|뭐야|무엇|\b(?:explain|example|usage|compare|what|how)\b/i;
+const NEGATED = /(?:하|쓰|돌리)지\s*(?:마|말|않)|금지|말고|\b(?:not|never|don['’]t)\b/i;
+const TASK = /구현|만들|개발|추가|처리|수행|구축|생성|고쳐|\b(?:build|create|implement|fix|deploy|add)\b/i;
 
-// Patterns for detection (zeus는 최상위 우선순위)
-const ZEUS_PATTERN = /(?:^|\s)(?:zeus|제우스|\/zeus)(?:\s|$)/i;
-const WORKPM_PATTERN = /(?:^|\s)\/?(?:workpm|daedalus|다이달로스)(?:\s|$)/i;
-const WORKPM_MCP_PATTERN = /(?:^|\s)\/?(?:(?:workpm|daedalus)[- ]?mcp|(?:workpm|daedalus)\s+--mcp|다이달로스\s+--mcp)(?:\s|$)/i;
-const PMWORKER_PATTERN = /(?:^|\s)\/?pmworker(?:\s|$)/i;
-const AGENT_TEAM_PATTERN = /(?:^|\s)\/?(?:agent[- ]?team|poseidon|포세이돈|에이전트\s*팀|팀\s*실행)(?:\s|$)/i;
+function processPrompt({ prompt, source }) {
+  if (source === 'system' || typeof prompt !== 'string') return null;
+  const text = prompt.trim();
+  if (!text || /^[<>`"'!]/.test(text)) return null;
 
-/**
- * Build PM mode context
- */
-function buildPMContext() {
-  return `
-[PM MODE — 다이달로스(Daedalus) ACTIVATED]
+  const [line] = text.split(/[\r\n]/, 1);
+  const match = INVOCATION.exec(line);
+  if (!match) return null;
+  const [token, slash, name, particle] = match;
+  const before = line.slice(0, match.index);
+  const [args] = text.slice(match.index + token.length).trimStart().split(/[\r\n]/, 1);
+  if (before.startsWith('/') || /\bwithout\b/i.test(before)) return null;
+  if (META.test(before) || META.test(args) || NEGATED.test(before) || NEGATED.test(args)) return null;
+  if (/^(?:훅|스킬|명령어|관련|점검|검토|감사|없이|제외|(?:--)?help\b|[?？])/i.test(args)) return null;
 
-Read skills/workpm/SKILL.md first, then follow the Claude native 5-phase workflow in skills/orchestrator/commands/workpm.md.
-All PM principles, phase details, and checklist rules are in those workflow files.
+  const run = /\b(?:run|use|start|invoke|activate)$/i.test(before)
+    || /^(?:실행|시작|진행|호출|가동|돌려|해\s*줘)/.test(args);
+  // Generic team terminology belongs to Claude's native workflow.
+  if (!slash && /^(?:agent team|에이전트\s*팀)$/i.test(name) && !/^실행/.test(args)) return null;
 
-Start now: Read skills/workpm/SKILL.md, then skills/orchestrator/commands/workpm.md
-`;
-}
-
-/**
- * Build PM mode context (MCP only — works on Claude, Codex, Antigravity)
- */
-function buildPMMCPContext() {
-  return `
-[PM MODE — MCP ONLY]
-
-Read skills/orchestrator/commands/workpm-mcp.md and follow the 4-phase workflow exactly as written.
-This mode uses ONLY orchestrator_* MCP tools — works on Claude, Codex, and Antigravity.
-
-Start now: Read skills/orchestrator/commands/workpm-mcp.md
-`;
-}
-
-/**
- * Build Worker mode context
- */
-function buildWorkerContext() {
-  return `
-[WORKER MODE ACTIVATED]
-
-Read skills/orchestrator/commands/pmworker.md and follow the worker procedure exactly as written.
-
-Start now: Read skills/orchestrator/commands/pmworker.md
-`;
-}
-
-/**
- * Build Zeus mode context (전자동 파이프라인)
- */
-function buildZeusContext() {
-  return `
-[ZEUS MODE ACTIVATED — 전자동 파이프라인]
-
-Read skills/zeus/SKILL.md and follow the workflow exactly as written.
-All phase details, rules, and fallback conditions are in the SKILL.md file.
-
-CRITICAL: NEVER call AskUserQuestion. 절대 멈추지 않는다. 에러 시 기록하고 계속 진행.
-
-Start now: Read skills/zeus/SKILL.md — then execute all phases without stopping.
-`;
-}
-
-/**
- * Build Agent Teams Lead context (포세이돈)
- */
-function buildAgentTeamContext() {
-  return `
-[AGENT TEAM MODE — 포세이돈(Poseidon) ACTIVATED]
-
-Read skills/agent-team/SKILL.md and follow the workflow exactly as written.
-All PM principles, steps, expert matching rules, and verification loops are in the SKILL.md file.
-
-Start now: Read skills/agent-team/SKILL.md
-`;
-}
-
-/**
- * Main processing function
- */
-function processPrompt(prompt) {
-  // Detect zeus (최상위 우선순위 — 전자동 파이프라인)
-  if (ZEUS_PATTERN.test(prompt)) {
-    return {
-      hookSpecificOutput: {
-        hookEventName: 'UserPromptSubmit',
-        additionalContext: buildZeusContext(),
-      },
-    };
+  // Mid-sentence mentions need an explicit verb or "with <skill>" task.
+  // A leading slash, standalone alias or section path is also a command.
+  if (before || particle) {
+    const via = slash || particle === '으로' || particle === '로';
+    if (!run && !(via && TASK.test(args))) return null;
+  } else if (!slash && args && !run && !TASK.test(args) && !/^(?:--|["']|\S+[\\/])/.test(args)) {
+    return null;
   }
 
-  // Detect agent-team (우선 체크 — workpm보다 먼저)
-  if (AGENT_TEAM_PATTERN.test(prompt)) {
-    return {
-      hookSpecificOutput: {
-        hookEventName: 'UserPromptSubmit',
-        additionalContext: buildAgentTeamContext(),
-      },
-    };
-  }
+  let skill = 'workpm';
+  let command = 'workpm';
+  if (/^(?:zeus|제우스)$/i.test(name)) skill = 'zeus';
+  else if (/^(?:agent|poseidon|포세이돈|에이전트|팀)/i.test(name)) skill = 'agent-team';
+  else if (/^pmworker$/i.test(name)) command = 'pmworker';
+  else if (/mcp$/i.test(name)) command = 'workpm-mcp';
 
-  // Detect workpm-mcp (MCP only mode, check before workpm)
-  if (WORKPM_MCP_PATTERN.test(prompt)) {
-    return {
-      hookSpecificOutput: {
-        hookEventName: 'UserPromptSubmit',
-        additionalContext: buildPMMCPContext(),
-      },
-    };
-  }
-
-  // Detect workpm (Agent Teams mode)
-  if (WORKPM_PATTERN.test(prompt)) {
-    return {
-      hookSpecificOutput: {
-        hookEventName: 'UserPromptSubmit',
-        additionalContext: buildPMContext(),
-      },
-    };
-  }
-
-  // Detect pmworker
-  if (PMWORKER_PATTERN.test(prompt)) {
-    return {
-      hookSpecificOutput: {
-        hookEventName: 'UserPromptSubmit',
-        additionalContext: buildWorkerContext(),
-      },
-    };
-  }
-
-  return null;
+  // This hint does not override the user's intent or duplicate a native skill invocation.
+  const hint = `For explicit execution only, use skills/${skill}/SKILL.md once (project, active skill root, then SKILLS-CATALOG.md).`;
+  const detail = skill === 'workpm'
+    ? ` Follow workpm's source-only resolver for \${orchestrator_root}/commands/${command}.md.`
+    : '';
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'UserPromptSubmit',
+      additionalContext: hint + detail,
+    },
+  };
 }
 
 /**
@@ -191,9 +95,7 @@ async function main() {
     }
 
     const data = JSON.parse(input);
-    const prompt = data.prompt || '';
-
-    const result = processPrompt(prompt);
+    const result = processPrompt(data);
 
     if (result) {
       console.log(JSON.stringify(result));

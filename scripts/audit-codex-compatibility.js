@@ -6,6 +6,11 @@ const os = require("os");
 const path = require("path");
 const { execFileSync, execSync } = require("child_process");
 
+const { maskToml } = require("./codex-skill-dedup");
+const {
+  readNotifyArgs, notifyTarget, getNotifyScriptPath, notifyChainsSaveTurn,
+} = require("../skills/codex-mnemo/install");
+
 const args = process.argv.slice(2);
 const writeIndex = args.indexOf("--write");
 const outputPath =
@@ -144,6 +149,10 @@ function listDirectories(dirPath) {
     .sort((a, b) => a.localeCompare(b));
 }
 
+function skillDirectories(root) {
+  return listDirectories(root).filter((name) => fs.existsSync(path.join(root, name, "SKILL.md")));
+}
+
 function countFiles(dirPath, matcher) {
   if (!fs.existsSync(dirPath)) return 0;
   return fs
@@ -258,10 +267,9 @@ function markerSummary(item) {
 function scanSkillFlags(managedSkillNames = null) {
   const results = [];
 
-  for (const skillName of listDirectories(skillsDir)) {
+  for (const skillName of skillDirectories(skillsDir)) {
     const skillDir = path.join(skillsDir, skillName);
     const skillPath = path.join(skillDir, "SKILL.md");
-    if (!fs.existsSync(skillPath)) continue;
 
     const markers = scanMarkdownFilesForMarkers(listMarkdownFiles(skillDir));
     const flags = markers.map((marker) => marker.key);
@@ -396,79 +404,42 @@ function getTomlSection(content, sectionName) {
   return lines.slice(start, end).join("\n");
 }
 
-function parseTomlStringArray(block) {
-  const values = [];
-  let i = 0;
-  while (i < block.length) {
-    const quote = block[i];
-    if (quote !== "'" && quote !== '"') {
-      i += 1;
-      continue;
-    }
-
-    i += 1;
-    let value = "";
-    while (i < block.length) {
-      const ch = block[i];
-      if (quote === "'" && ch === "'" && block[i + 1] === "'") {
-        value += "'";
-        i += 2;
-        continue;
+// Read global, sectioned or dotted booleans only. Profiles, CLI overrides and
+// the effective runtime policy cannot be determined from this file alone.
+function subagentSettings(content) {
+  const result = { "agents.enabled": "unset", "features.multi_agent": "unset", "features.multi_agent_v2": "unset" };
+  try {
+    const { masked, keys } = maskToml(content);
+    let section = [];
+    for (const raw of masked.split(/\r?\n/)) {
+      const line = raw.trim();
+      const header = line.match(/^\[(.+)\]$/);
+      if (header) section = keys(header[1]);
+      const match = line.match(/^([^=]+)=(.*)$/);
+      if (!match) continue;
+      const parts = [...section, ...keys(match[1])];
+      const value = match[2].trim();
+      if (parts.length === 1 && ["agents", "features"].includes(parts[0])) {
+        // Inline tables can contain nested keys. Avoid inferring a default.
+        for (const key of Object.keys(result)) {
+          if (key.startsWith(parts[0] + ".")) result[key] = "unverified (inline table)";
+        }
       }
-      if (quote === '"' && ch === "\\" && i + 1 < block.length) {
-        value += block[i + 1];
-        i += 2;
-        continue;
+      const key = parts.join(".");
+      if (parts.length === 2 && Object.hasOwn(result, key)) {
+        result[key] = /^(true|false)$/.test(value) ? value : "unverified";
       }
-      if (ch === quote) {
-        i += 1;
-        break;
-      }
-      value += ch;
-      i += 1;
     }
-    values.push(value);
+  } catch {
+    for (const key of Object.keys(result)) result[key] = "unverified";
   }
-  return values;
-}
-
-function readNotifyArgs(content) {
-  const lines = content.replace(/\r\n/g, "\n").split("\n");
-  for (let i = 0; i < lines.length; i += 1) {
-    if (!/^\s*notify\s*=/.test(lines[i])) continue;
-
-    let block = lines[i];
-    while (!/\]/.test(block) && i + 1 < lines.length) {
-      i += 1;
-      block += `\n${lines[i]}`;
-    }
-    return parseTomlStringArray(block);
-  }
-  return [];
-}
-
-function getNotifyScriptPath(notifyArgs) {
-  for (let i = 0; i < notifyArgs.length; i += 1) {
-    if (/^-File$/i.test(notifyArgs[i]) && notifyArgs[i + 1]) {
-      return notifyArgs[i + 1];
-    }
-  }
-  return notifyArgs.find((arg) => /\.(ps1|sh)$/i.test(arg)) || "";
-}
-
-function notifyChainsSaveTurn(notifyArgs) {
-  if (notifyArgs.some((arg) => /save-turn\.(ps1|sh)/i.test(arg))) {
-    return true;
-  }
-
-  const scriptPath = getNotifyScriptPath(notifyArgs);
-  if (!scriptPath) return false;
-  return /save-turn\.(ps1|sh)/i.test(readText(path.normalize(scriptPath)));
+  return result;
 }
 
 function parseTomlAudit(manifest = {}) {
   const content = readText(codexConfigPath);
   const notifyArgs = readNotifyArgs(content);
+  const target = notifyTarget(notifyArgs);
   const orchestratorSection = getTomlSection(
     content,
     "mcp_servers.orchestrator",
@@ -518,12 +489,12 @@ function parseTomlAudit(manifest = {}) {
   return {
     hasConfig: Boolean(content),
     hasNotify: /(?:^|\n)notify\s*=/.test(content),
-    notifyUsesSaveTurn: notifyChainsSaveTurn(notifyArgs),
+    notifyUsesSaveTurn: target === null ? "unverified" : notifyChainsSaveTurn(target) ? "yes" : "no",
     notifyCommand: notifyArgs[0] || "",
     notifyCommandExecutable:
       notifyArgs.length > 0 ? commandExists(notifyArgs[0]) : false,
-    notifyScriptPath: getNotifyScriptPath(notifyArgs),
-    hasMultiAgent: /multi_agent\s*=\s*true/.test(content),
+    notifyScriptPath: getNotifyScriptPath(target || []),
+    subagents: subagentSettings(content),
     hasContext7: /\[mcp_servers\.context7\]/.test(content),
     hasPlaywright: /\[mcp_servers\.playwright\]/.test(content),
     hasChromeDevtools: /\[mcp_servers\.chrome-devtools\]/.test(content),
@@ -582,16 +553,16 @@ function buildMarkdown() {
     ? manifest.managedCodexNotifyHooks.length
     : 0;
 
-  const repoSkills = listDirectories(skillsDir).length;
+  const repoSkills = skillDirectories(skillsDir).length;
   const repoHooks = countFiles(hooksDir, (name) =>
     [".ps1", ".sh", ".js"].includes(path.extname(name).toLowerCase()),
   );
-  const installedCodexSkills = listDirectories(
+  const installedCodexSkills = skillDirectories(
     path.join(codexHome, "skills"),
   ).length;
-  const dormantCodexSkillSources = listDirectories(
+  const dormantCodexSkillSources = skillDirectories(
     path.join(codexHome, ".olympus", "source-skills"),
-  ).length;
+  ).filter((name) => !managedSkillNames.has(name)).length;
   const installedCodexAgentSources = countFiles(
     path.join(codexHome, "agents"),
     (name) => name.toLowerCase().endsWith(".md"),
@@ -607,13 +578,11 @@ function buildMarkdown() {
 
   const globalAgentsText = readText(codexAgentsPath);
   const hasMnemoRules = /<!-- CODEX-MNEMO:START -->/.test(globalAgentsText);
-  const hasTagRules = /응답 키워드 규칙/.test(globalAgentsText);
+  const hasTagRules = /응답 키워드 규칙|응답 끝에 `#tags:`/.test(globalAgentsText);
   const hasConversationSearchRules = /과거 (?:대화 검색 규칙|작업·결정 검색|대화·결정 검색)/.test(
     globalAgentsText,
   );
-  const hasOrchestratorModeRules = /오케스트레이터 모드 자동 해석/.test(
-    globalAgentsText,
-  );
+  const hasInvocationRules = /실행 의도로 지정한 스킬명/.test(globalAgentsText);
 
   const installedSkillFlags = skillFlags.filter(
     (item) => item.installedInCodex !== false,
@@ -636,20 +605,20 @@ function buildMarkdown() {
   lines.push("# Codex Compatibility Report");
   lines.push("");
   lines.push(`- Generated: ${getKstDate()}`);
-  lines.push(`- Project: \`${repoRoot.replace(/\\/g, "/")}\``);
+  lines.push(`- Project: \`${path.basename(repoRoot)}\``);
   lines.push(`- Codex CLI: \`${getCodexVersion()}\``);
   lines.push("");
   lines.push("## Inventory");
   lines.push("");
-  lines.push(`- Repo skills: ${repoSkills}`);
+  lines.push(`- Local skill sources (including untracked): ${repoSkills}`);
   lines.push(`- Repo root hooks (.ps1/.sh/.js): ${repoHooks}`);
   lines.push(`- Managed sync skills: ${managedSkills}`);
-  lines.push(`- Dormant Olympus skill sources: ${dormantCodexSkillSources}`);
+  lines.push(`- Mirrored skill sources outside the active manifest: ${dormantCodexSkillSources}`);
   lines.push(`- Managed sync root hooks: ${managedHooks}`);
   lines.push(`- Managed Codex notify hooks: ${managedCodexNotifyHooks}`);
-  lines.push(`- Installed Codex skills (total): ${installedCodexSkills}`);
+  lines.push(`- Top-level skill directories with SKILL.md (including unmanaged): ${installedCodexSkills}`);
   lines.push(`- Installed Codex agent source files (.md): ${installedCodexAgentSources}`);
-  lines.push(`- Effective Codex custom-agent definitions (.toml): ${installedCodexCustomAgents}`);
+  lines.push(`- Installed Codex agent files (.toml): ${installedCodexCustomAgents}`);
   lines.push(`- Installed Codex hooks (total files): ${installedCodexHooks}`);
   lines.push("");
   lines.push("## Working Well");
@@ -658,35 +627,38 @@ function buildMarkdown() {
     "- The fail-closed allowlist syncs only core harnesses and Codex adapters into `~/.codex/skills/`. Other compatible sources remain outside discovery in `~/.codex/.olympus/source-skills/` and are routed by exact catalog path. Duplicate project mirrors are opt-in via `--include-project-skills`.",
   );
   lines.push(
-    "- No custom agent sources ship. Delegation uses Codex built-in subagents and procedures live in skills; the sync moves known legacy Olympus agent copies to a backup folder.",
+    "- Olympus uses built-in subagents for delegation and skills for procedures. Sync backs up known legacy Olympus agent copies.",
   );
   lines.push(
-    "- `config.toml` notify is wired directly or through a wrapper to `save-turn`, so Codex-Mnemo runs automatically each turn.",
+    "- Codex-Mnemo expects `notify` to call `save-turn` directly or through a wrapper. Check the configuration below.",
   );
   lines.push(
-    "- `save-turn` fans out to Chronos `continue-loop` and the Codex hook bridge, so Codex has memory + auto-resume + file-hook enforcement chaining without desktop notifications.",
+    "- `save-turn` can invoke Chronos and the Codex hook bridge after a turn. Post-turn checks cannot prevent a tool call.",
   );
   lines.push(
-    "- Global `~/.codex/AGENTS.md` already contains Codex-Mnemo rules (`#tags`, past conversation search, MEMORY.md handling).",
+    "- The rule coverage section checks the selected Codex home for Mnemo instructions.",
   );
   lines.push("");
   lines.push("## config.toml Audit");
   lines.push("");
   lines.push(`- notify configured: ${tomlAudit.hasNotify ? "yes" : "no"}`);
   lines.push(
-    `- notify uses save-turn hook: ${tomlAudit.notifyUsesSaveTurn ? "yes" : "no"}`,
+    `- notify uses save-turn hook: ${tomlAudit.notifyUsesSaveTurn}`,
   );
   if (tomlAudit.notifyCommand) {
-    lines.push(`- notify command: \`${tomlAudit.notifyCommand}\``);
+    lines.push(`- notify command: \`${path.win32.basename(tomlAudit.notifyCommand)}\``);
     lines.push(
       `- notify command executable: ${tomlAudit.notifyCommandExecutable ? "yes" : "no"}`,
     );
   }
   if (tomlAudit.notifyScriptPath) {
-    lines.push(`- notify script: \`${tomlAudit.notifyScriptPath}\``);
+    lines.push(`- notify script: \`${path.win32.basename(tomlAudit.notifyScriptPath)}\``);
   }
   lines.push(
-    `- multi_agent enabled: ${tomlAudit.hasMultiAgent ? "yes" : "no"}`,
+    `- agents.enabled: ${tomlAudit.subagents["agents.enabled"]}`,
+    `- features.multi_agent (legacy): ${tomlAudit.subagents["features.multi_agent"]}`,
+    `- features.multi_agent_v2: ${tomlAudit.subagents["features.multi_agent_v2"]}`,
+    "- These values describe global config.toml only. Verify delegation in a fresh CLI session.",
   );
   lines.push(`- context7 MCP present: ${tomlAudit.hasContext7 ? "yes" : "no"}`);
   lines.push(
@@ -705,7 +677,7 @@ function buildMarkdown() {
     `- codex hook bridge installed: ${tomlAudit.hasHookBridgeInstalled ? "yes" : "no"}`,
   );
   if (tomlAudit.orchestratorPath) {
-    lines.push(`- orchestrator path: \`${tomlAudit.orchestratorPath}\``);
+    lines.push(`- orchestrator entry point: \`${path.win32.basename(tomlAudit.orchestratorPath)}\``);
   }
   if (tomlAudit.orchestratorProjectRoot) {
     lines.push(
@@ -740,36 +712,36 @@ function buildMarkdown() {
   lines.push("");
   if (installedCodexAgentSources === 0) {
     lines.push(
-      `1. No Olympus custom agents ship. Codex built-in subagents and on-demand skills remain available; effective custom agents: ${installedCodexCustomAgents}.`,
+      `1. No Olympus custom agents ship. Codex controls native delegation. Installed .toml files: ${installedCodexCustomAgents}.`,
     );
   } else {
     lines.push(
-      `1. ${installedCodexAgentSources} Markdown files remain in \`~/.codex/agents\`; Codex ignores them (custom agents need \`.toml\`). Known Olympus names move to a backup folder on the next sync; effective custom agents: ${installedCodexCustomAgents}.`,
+      `1. ${installedCodexAgentSources} Markdown files remain in \`~/.codex/agents\`; Codex ignores them (custom agents need \`.toml\`). Known Olympus names move to a backup folder on the next sync; installed .toml files: ${installedCodexCustomAgents}.`,
     );
   }
   lines.push(
-    "2. Codex does not expose Claude's native `UserPromptSubmit / PreToolUse / PostToolUse / Stop` lifecycle directly.",
+    "2. Codex supports [native hooks](https://learn.chatgpt.com/docs/hooks), including `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`.",
   );
   lines.push(
-    "   File-oriented hooks are now bridged via `notify -> save-turn -> codex-hook-bridge`, but the timing still differs from Claude and true pre-write blocking is not identical.",
+    "   The Olympus `notify -> save-turn -> codex-hook-bridge` path runs after the turn. It cannot block a write in advance.",
   );
   if (!tomlAudit.orchestratorTracksCurrentSource) {
     lines.push(
-      "2. `orchestrator` currently points outside this repo when `config.toml` references another installation root.",
+      "3. This audit could not match the `orchestrator` MCP entry to the current source.",
     );
     lines.push(
       "   Re-run `node scripts/sync-codex-assets.js` or re-register the MCP entry from this repo before relying on local orchestrator changes.",
     );
   } else {
     lines.push(
-      "3. `orchestrator` runs from the non-discovery Codex runtime mirror synchronized from the current source; it does not re-enter the active skill registry.",
+      "3. The configured `orchestrator` path matches this repository or its synchronized runtime mirror.",
     );
   }
   lines.push(
     `4. ${highInstalledSkillFlags.length} Codex-installed skills contain high-risk markers (vendor-only question tools, removed Claude team lifecycle calls, or non-portable question parameters).`,
   );
   lines.push(
-    `   Additional review markers: ${reviewInstalledSkillFlags.length} installed skills, ${excludedSkillFlags.length} Codex-excluded skills. Excluded skills are not immediate Codex runtime risk but should stay documented as CLI-specific.`,
+    `   Additional review markers: ${reviewInstalledSkillFlags.length} installed skills, ${excludedSkillFlags.length} sources outside the active manifest. Check catalog availability before using a source-only module.`,
   );
   lines.push("");
   lines.push("## Compatibility Classification");
@@ -784,7 +756,7 @@ function buildMarkdown() {
     `- Codex-installed skills with review markers: ${reviewInstalledSkillFlags.length}`,
   );
   lines.push(
-    `- Codex-excluded skills with markers: ${excludedSkillFlags.length}`,
+    `- Sources outside the active manifest with markers: ${excludedSkillFlags.length}`,
   );
   lines.push("");
 
@@ -810,7 +782,7 @@ function buildMarkdown() {
   const excludedRows = excludedSkillFlags
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name));
-  lines.push("### Codex-Excluded Skills With Markers");
+  lines.push("### Sources Outside the Active Manifest With Markers");
   lines.push("");
   if (excludedRows.length === 0) {
     lines.push("- None detected.");
@@ -819,7 +791,7 @@ function buildMarkdown() {
     lines.push("|---|---|---|");
     for (const item of excludedRows) {
       lines.push(
-        `| \`${item.name}\` | excluded from Codex sync | ${markerSummary(item)} |`,
+        `| \`${item.name}\` | outside the active manifest | ${markerSummary(item)} |`,
       );
     }
   }
@@ -841,10 +813,10 @@ function buildMarkdown() {
     "- `codex-mnemo` — Codex-specific notify workflow and global AGENTS rules.",
   );
   lines.push(
-    "- `auto-continue-loop` — Codex notify chain using `save-turn -> continue-loop -> codex exec resume --last`.",
+    "- `auto-continue-loop` — Codex notify chain using `save-turn -> continue-loop -> codex exec resume <thread-id> -`.",
   );
   lines.push(
-    "- `agent-team-codex` — Codex-native adapter for the shared agent-team contract; the common `agent-team` package is excluded from Codex sync to avoid duplicate routing.",
+    "- `agent-team-codex` — Codex-native adapter for the shared agent-team contract; the common `agent-team` package is outside the Codex active manifest to avoid duplicate routing.",
   );
   lines.push("");
   lines.push("## Rule Coverage");
@@ -859,8 +831,8 @@ function buildMarkdown() {
     }`,
   );
   lines.push(
-    `- Orchestrator mode auto-interpretation rules present: ${
-      hasOrchestratorModeRules ? "yes" : "no"
+    `- Explicit skill invocation rules present: ${
+      hasInvocationRules ? "yes" : "no"
     }`,
   );
   lines.push("");

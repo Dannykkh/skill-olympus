@@ -179,7 +179,7 @@ fi
 if [ "$MODE" = "uninstall" ]; then
     echo "[1/14] settings.json 훅 설정 제거 중..."
     if [ -f "$CLAUDE_DIR/settings.json" ]; then
-        node "$SCRIPT_DIR/install-hooks-config.js" "$CLAUDE_DIR/hooks" "$CLAUDE_DIR/settings.json" --uninstall
+        node "$SCRIPT_DIR/install-hooks-config.js" "$CLAUDE_DIR/hooks" "$CLAUDE_DIR/settings.json" --uninstall || exit 1
         echo "      완료!"
     else
         echo "      [경고] Claude settings.json 없음, 건너뜀"
@@ -560,7 +560,7 @@ command -v claude >/dev/null 2>&1 && HAS_CLAUDE_CLI=1
 # settings.json 훅 설정 (컴포넌트 기반 필터링)
 echo ""
 echo "[4/7] settings.json 훅 설정 중... (Claude)"
-node "$SCRIPT_DIR/install-hooks-config.js" "$CLAUDE_DIR/hooks" "$CLAUDE_DIR/settings.json" --bash --components "$BUNDLES" --llms "$LLMS"
+node "$SCRIPT_DIR/install-hooks-config.js" "$CLAUDE_DIR/hooks" "$CLAUDE_DIR/settings.json" --bash --components "$BUNDLES" --llms "$LLMS" || exit 1
 
 # CLAUDE.md 장기기억 규칙 (mnemo: 필수 설치)
 echo ""
@@ -712,14 +712,13 @@ if true; then
             CODEX_MCP_RESULT="스킵(install-mcp-codex.js 없음)"
             CODEX_MCP_FAILED=1
         fi
-        # Current Codex releases ship stable multi-agent enabled by default.
         # Preserve the user's feature configuration instead of mutating it.
-        CODEX_MULTI_AGENT_RESULT="네이티브 기본값(설정 변경 없음)"
+        CODEX_MULTI_AGENT_RESULT="CLI 관리(설정 변경 없음)"
     else
         CODEX_MCP_RESULT="스킵(codex CLI 없음)"
         CODEX_MULTI_AGENT_RESULT="스킵(codex CLI 없음)"
     fi
-    echo "      MCP: $CODEX_MCP_RESULT, multi_agent: $CODEX_MULTI_AGENT_RESULT"
+    echo "      MCP: $CODEX_MCP_RESULT, Codex subagents: $CODEX_MULTI_AGENT_RESULT"
 fi
 
 # Codex Orchestrator MCP 런타임 빌드(필수), 등록은 --register-mcp 일 때만
@@ -978,7 +977,7 @@ if [ "$HAS_CODEX" = "1" ]; then
     echo "  - Mnemo: $CODEX_MNEMO_RESULT"
     echo "  - Skills/Hooks: $CODEX_SYNC_RESULT"
     echo "  - MCP: $CODEX_MCP_RESULT"
-    echo "  - multi_agent: $CODEX_MULTI_AGENT_RESULT"
+    echo "  - Codex subagents: $CODEX_MULTI_AGENT_RESULT"
     echo "  - Orchestrator: $CODEX_ORCH_RESULT"
 fi
 if [ "$HAS_ANTIGRAVITY" = "1" ]; then

@@ -37,7 +37,7 @@ test("Windows installer stops when stale-asset quarantine fails", () => {
   );
 });
 
-test("installers preserve the stable Codex multi-agent setting", () => {
+test("installers leave Codex subagent settings under CLI control", () => {
   const windowsInstaller = fs.readFileSync(
     path.join(repoRoot, "install.bat"),
     "utf8",
@@ -47,5 +47,7 @@ test("installers preserve the stable Codex multi-agent setting", () => {
   for (const installer of [windowsInstaller, unixInstaller]) {
     assert.doesNotMatch(installer, /codex\s+features\s+enable\s+multi_agent/i);
     assert.match(installer, /settings unchanged|설정 변경 없음/i);
+    assert.match(installer, /Codex subagents:/);
+    assert.doesNotMatch(installer, /multi_agent:|Native default|네이티브 기본값/i);
   }
 });

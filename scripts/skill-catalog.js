@@ -3,42 +3,31 @@
 const fs = require("fs");
 const path = require("path");
 
-function extractFrontmatterDescription(filePath, fallbackHeading = true) {
-  if (!fs.existsSync(filePath)) return "";
-  try {
-    const content = fs.readFileSync(filePath, "utf8");
-    const lines = content.split("\n");
+function catalogText(value) {
+  // Descriptions are also the alias index for on-demand lookups.
+  return value.trim().replace(/\s+/g, " ").replace(/\|/g, "／");
+}
 
-    for (let i = 0; i < lines.length && i < 30; i += 1) {
-      const match = lines[i].match(/^description:\s*(.*)/);
-      if (!match) continue;
-
-      const value = match[1].trim().replace(/^["']|["']$/g, "");
-      if (value && value !== ">" && value !== "|") {
-        return value.replace(/\|/g, "／").slice(0, 120);
+function extractFrontmatterDescription(filePath) {
+  const content = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+  const header = content.match(/^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m);
+  if (header && header.index === 0) {
+    const lines = header[1].split(/\r?\n/);
+    const index = lines.findIndex(line => /^description:/.test(line));
+    if (index >= 0) {
+      const value = lines[index].slice("description:".length).trim();
+      if (value && !/^[>|][+-]?$/.test(value)) {
+        return catalogText(value.replace(/^(["'])(.*)\1$/, "$2"));
       }
-
-      const descLines = [];
-      for (let j = i + 1; j < lines.length && j < i + 10; j += 1) {
-        const next = lines[j];
-        if (!/^\s+\S/.test(next)) break;
-        descLines.push(next.trim());
+      const block = [];
+      for (const line of lines.slice(index + 1)) {
+        if (/^\S/.test(line)) break;
+        block.push(line);
       }
-      if (descLines.length > 0) {
-        return descLines.join(" ").replace(/\|/g, "／").slice(0, 120);
-      }
+      if (block.join("").trim()) return catalogText(block.join(" "));
     }
-
-    if (fallbackHeading) {
-      const headingMatch = content.match(/^#\s+(.+)$/m);
-      if (headingMatch) {
-        return headingMatch[1].trim().replace(/\|/g, "／").slice(0, 120);
-      }
-    }
-    return "";
-  } catch {
-    return "";
   }
+  return catalogText(content.match(/^#\s+(.+)$/m)?.[1] || "");
 }
 
 // These modules have executable runtimes that must survive a dormant-library
@@ -49,7 +38,7 @@ const EXECUTABLE_RUNTIME_MODULES = new Set(["orchestrator"]);
 // Mnemo adapters share executable assets, without registering another skill or
 // maintaining per-runtime source copies. Bundle these at the existing sync point.
 function copyMnemoSupportFiles(sourceDir, destDir) {
-  if (!["mnemo", "codex-mnemo", "antigravity-mnemo", "grok-mnemo"].includes(path.basename(sourceDir))) return;
+  if (!["mnemo", "codex-mnemo", "antigravity-mnemo", "grok-mnemo", "devin-mnemo"].includes(path.basename(sourceDir))) return;
   const { bundleImprovement } = require("../skills/mnemo/scripts/bundle-improvement");
   bundleImprovement(sourceDir, destDir);
 }
@@ -194,8 +183,8 @@ function syncExecutableRuntimeModule(destHome, name, skillMd) {
   }
 }
 
-function syncSkillSourceLibrary(destHome, skillFiles) {
-  const olympusRoot = path.join(path.resolve(destHome), ".olympus");
+function syncSkillSourceLibrary(destHome, skillFiles, libraryHome = destHome) {
+  const olympusRoot = path.join(path.resolve(libraryHome), ".olympus");
   const sourceRoot = path.join(olympusRoot, "source-skills");
   const nonce = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const stagingRoot = path.join(olympusRoot, `.source-skills.staging-${nonce}`);
@@ -287,6 +276,7 @@ function generateSkillsCatalog(skillFiles, source = "installer", options = {}) {
     "> active만 CLI의 상시 스킬 레지스트리에 들어갑니다. source-only는 사용자의 명시 요청 또는 active 하네스의 내부 모듈 계약에 따라 아래 원본 경로에서 직접 읽습니다.",
     "> active는 Olympus가 관리하는 설치 상태입니다. CLI별 사용자 설정(예: Claude `skillOverrides`)이 일부를 추가로 비활성화할 수 있으며 동기화기는 그 사용자 선택을 보존합니다.",
     "> source-only를 모두 런타임에 복원하려면 설치 또는 동기화 명령에 `--include-source-only-skills`를 지정하세요.",
+    "> 설명의 별칭은 자연어 검색에도 쓰입니다. 직접 입력할 명령은 현재 CLI에서 확인하세요. Grok은 내장 명령과 겹칠 때 grok inspect의 invocableAs를 사용합니다.",
     "> 일부 CLI는 미등록 `/이름`을 모델 전달 전에 거부합니다. source-only를 직접 요청할 때는 자연어를 사용하고, active 하네스는 slash 호출 없이 정확한 원본을 읽습니다. 네이티브 슬래시 메뉴가 필요하면 위 opt-in으로 활성화하세요.",
     "",
     `기본 활성 스킬: ${activeCount}개.`,
@@ -302,7 +292,7 @@ function generateSkillsCatalog(skillFiles, source = "installer", options = {}) {
     const skillPath = active && destHome
       ? path.join(destHome, "skills", name, "SKILL.md")
       : srcPath;
-    const description = extractFrontmatterDescription(srcPath, true);
+    const description = extractFrontmatterDescription(srcPath);
     lines.push(
       `| ${name} | ${status} | ${description} | ${displayPath(skillPath)} |`,
     );

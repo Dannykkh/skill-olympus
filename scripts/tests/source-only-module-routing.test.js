@@ -729,6 +729,8 @@ test("mnemo templates and hooks route memory maintenance without active slash as
     const source = relativePath.includes("grok-mnemo")
       ? readRepoFile("skills/mnemo/templates/claude-md-rules.md") + "\n" + adapter
       : adapter;
+    assert.match(source, /응답 끝에 `#tags:` 줄을 붙인다/, `${relativePath} lacks normal response tags`);
+    assert.match(source, /JSON만.*한 줄.*`#tags:`.*덧붙이지 않는다/, `${relativePath} must respect exact output`);
     assert.match(source, /SKILLS-CATALOG\.md/, `${relativePath} lacks catalog routing`);
     assert.match(source, /source-only 하위 모듈|내부 모듈은 source-only로 유지/, `${relativePath} lacks source-only module semantics`);
     assert.match(source, /정확한 `SKILL\.md`/, `${relativePath} does not require the exact entry point`);

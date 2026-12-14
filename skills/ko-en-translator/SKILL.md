@@ -3,8 +3,8 @@ name: ko-en-translator
 description: |
   한국어↔영어 양방향 번역 스킬. 일반 텍스트, 기술 문서, 코드 주석, README,
   커밋 메시지, i18n JSON/YAML 파일을 자연스럽게 번역합니다.
-  "번역해줘", "translate", "한영 번역", "영한 번역", "i18n" 요청에 실행.
-  /translate로 실행.
+  한영·영한 번역 요청에 사용한다. i18n 키 오류 조사나 설정 변경만 요청하면 실행하지 않는다.
+  등록명은 /ko-en-translator. /translate는 자연어 별칭이다.
 metadata:
   version: "1.0.0"
 ---

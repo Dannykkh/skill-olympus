@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
-const { syncSkillSourceLibrary } = require("../skill-catalog");
+const { generateSkillsCatalog, syncSkillSourceLibrary } = require("../skill-catalog");
 
 const repoRoot = path.resolve(__dirname, "..", "..");
 const temporaryHomes = new Set();
@@ -522,6 +522,30 @@ test("syncs remove legacy agent copies an old manifest recorded and preserve mod
   }
 });
 
+test("catalog keeps late aliases in a single cell without copying metadata or body examples", () => {
+  const root = makeTempHome("ccc-catalog-alias-");
+  const long = "기능 설명 ".repeat(30);
+  const block = Array.from({ length: 12 }, (_, i) => "  line " + i);
+  const skills = new Map([
+    ["inline", writeFixtureFile(root, "inline/SKILL.md",
+      `---\nname: inline\ndescription: "${long}| /translate"\n---\n`)],
+    ["block", writeFixtureFile(root, "block/SKILL.md", [
+      "\uFEFF---", "name: block", "description: >-", ...block, "", "  /adr",
+      "metadata:", "  license: skip-me", "---", "description: /wrong",
+    ].join("\r\n"))],
+    ["fallback", writeFixtureFile(root, "fallback/SKILL.md",
+      "---\nname: fallback\n---\n# Fallback\ndescription: /wrong\n")],
+  ]);
+  const catalog = generateSkillsCatalog(skills, "test", { activeSkillNames: ["inline"] });
+  const rows = catalog.split("\n").filter(line => /^\| (inline|block|fallback) /.test(line));
+  assert.equal(rows.length, 3);
+  for (const row of rows) assert.equal(row.split("|").length, 6);
+  assert.match(catalog, /inline \| active \| .*／ \/translate \|/);
+  assert.match(catalog, /block \| source-only \| line 0 .*line 11 \/adr \|/);
+  assert.match(catalog, /fallback \| source-only \| Fallback \|/);
+  assert.doesNotMatch(catalog, /skip-me|\/wrong/);
+});
+
 test("catalog generation publishes a portable dormant library and sync manifests follow catalog work", () => {
   const tempHome = makeTempHome("ccc-portable-catalog-test-");
   const generateCatalogs = path.join(repoRoot, "scripts", "generate-catalogs.js");
@@ -768,8 +792,42 @@ test("orchestrator direct installer uses the runtime mirror and bounded hook fal
   }
 });
 
+test("Codex audit separates explicit native and legacy settings from runtime availability", () => {
+  const codexHome = makeTempHome("ccc-codex-agent-settings-");
+  const config = path.join(codexHome, "config.toml");
+  function check(text, enabled, legacy, v2, saveTurn = "no") {
+    fs.writeFileSync(config, text);
+    const result = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "audit-codex-compatibility.js")], {
+      cwd: repoRoot,
+      env: { ...process.env, CODEX_HOME: codexHome },
+      encoding: "utf8",
+      timeout: 30000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const rows = result.stdout.split(/\r?\n/);
+    assert.ok(rows.includes("- agents.enabled: " + enabled));
+    assert.ok(rows.includes("- features.multi_agent (legacy): " + legacy));
+    assert.ok(rows.includes("- features.multi_agent_v2: " + v2));
+    assert.ok(rows.includes("- notify uses save-turn hook: " + saveTurn));
+    assert.doesNotMatch(result.stdout, /multi_agent enabled:|subagents and on-demand skills remain available|does not expose Claude|effective .*custom.agent/i);
+    assert.equal(fs.existsSync(path.join(codexHome, "AGENTS.md")), false);
+    assert.equal(fs.readFileSync(config, "utf8"), text);
+  }
+  check('# multi_agent = true\nnotes = """\n[agents]\nenabled = false\n"""\n[profiles.local.features]\nmulti_agent = true', "unset", "unset", "unset");
+  check('[agents] # opt out\nenabled = false\n[features]\nmulti_agent = true\nmulti_agent_v2 = false\n', "false", "true", "false");
+  const external = ["codex-computer-use.exe", "turn-ended", "--previous-notify"];
+  const previous = JSON.stringify(["bash", "/fixture/save-turn.sh"]);
+  check("notify = " + JSON.stringify([...external, previous], null, 2) + '\nagents.enabled = true\nfeatures."multi_agent" = false\n', "true", "false", "unset", "yes");
+  check("notify = " + JSON.stringify([...external, "bad json"]), "unset", "unset", "unset", "unverified");
+  check('agents = { enabled = false }\n', "unverified (inline table)", "unset", "unset");
+});
+
 test("Codex compatibility audit reads the selected CODEX_HOME manifest", () => {
   const codexHome = makeTempHome("ccc-codex-audit-home-");
+  for (const name of ["argos", "internal"]) {
+    writeFixtureFile(codexHome, path.join(".olympus", "source-skills", name, "SKILL.md"), "fixture");
+  }
+  fs.mkdirSync(path.join(codexHome, ".olympus", "source-skills", "empty"));
   fs.writeFileSync(
     path.join(codexHome, ".codex-sync-manifest.json"),
     JSON.stringify({
@@ -792,6 +850,7 @@ test("Codex compatibility audit reads the selected CODEX_HOME manifest", () => {
   );
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Managed sync skills: 2/);
+  assert.match(result.stdout, /Mirrored skill sources outside the active manifest: 1/);
   assert.match(result.stdout, /Managed sync root hooks: 1/);
   assert.match(result.stdout, /Managed Codex notify hooks: 1/);
 });

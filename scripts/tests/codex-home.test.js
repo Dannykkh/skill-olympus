@@ -75,11 +75,9 @@ function writeRollout(root, projectRoot, fileName, touchedFile, message) {
       },
     },
   ];
-  fs.writeFileSync(
-    path.join(sessionsDir, fileName),
-    `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
-    "utf8",
-  );
+  const file = path.join(sessionsDir, fileName);
+  fs.writeFileSync(file, `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`, "utf8");
+  return { file, threadId };
 }
 
 function findPython() {
@@ -265,8 +263,8 @@ test("hook bridge reads the current turn from custom CODEX_HOME sessions", () =>
   fs.mkdirSync(projectRoot, { recursive: true });
 
   try {
-    writeRollout(codexHome, projectRoot, "rollout-custom.jsonl", "custom-home.txt", "custom home");
-    writeRollout(
+    const { file, threadId } = writeRollout(codexHome, projectRoot, "rollout-custom.jsonl", "custom-home.txt", "custom home");
+    const legacy = writeRollout(
       path.join(fakeHome, ".codex"),
       projectRoot,
       "rollout-legacy.jsonl",
@@ -274,25 +272,28 @@ test("hook bridge reads the current turn from custom CODEX_HOME sessions", () =>
       "legacy home",
     );
 
-    const result = spawnSync(
-      process.execPath,
-      [path.join(mnemoRoot, "hooks", "codex-hook-bridge.js"), `--base-dir=${projectRoot}`],
-      {
+    const inspect = (sessionFile, fields = {}) => {
+      const args = [path.join(mnemoRoot, "hooks", "codex-hook-bridge.js"), `--base-dir=${projectRoot}`];
+      if (sessionFile) args.push(`--session-file=${sessionFile}`);
+      const result = spawnSync(process.execPath, args, {
         cwd: projectRoot,
-        env: {
-          ...isolatedEnv(fakeHome, codexHome),
-          CODEX_HOOK_BRIDGE_HOOKS: "none",
-        },
-        input: JSON.stringify({ cwd: projectRoot }),
+        env: { ...isolatedEnv(fakeHome, codexHome), CODEX_HOOK_BRIDGE_HOOKS: "none" },
+        input: JSON.stringify({ cwd: projectRoot, "thread-id": threadId, "turn-id": "turn-root-1", ...fields }),
         encoding: "utf8",
         windowsHide: true,
-      },
-    );
-    const output = `${result.stdout || ""}\n${result.stderr || ""}`;
-    assert.equal(result.status, 0, output);
-    const summary = JSON.parse(result.stdout);
+      });
+      assert.equal(result.status, 0, result.stderr || String(result.error));
+      return JSON.parse(result.stdout);
+    };
+    const summary = inspect(file);
     assert.deepEqual(summary.touchedFiles, ["custom-home.txt"]);
     assert.deepEqual(summary.newFiles, ["custom-home.txt"]);
+    assert.deepEqual(inspect(legacy.file).touchedFiles, []);
+    assert.deepEqual(inspect(null).touchedFiles, []);
+    assert.deepEqual(inspect(file, { "thread-id": "" }).touchedFiles, []);
+    assert.deepEqual(inspect(file, { "thread-id": "other-thread" }).touchedFiles, []);
+    assert.deepEqual(inspect(file, { "turn-id": "other-turn" }).touchedFiles, []);
+    assert.deepEqual(inspect(file, { cwd: fakeHome }).touchedFiles, []);
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }

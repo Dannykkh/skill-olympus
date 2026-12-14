@@ -73,8 +73,7 @@ function withoutManagedBlock(text) {
 
 // A conservative lexical reader, not a TOML reserializer. Mask comments and
 // strings (including multiline prompts) before recognizing section headers.
-// Unsupported skill override forms cause a visible skip instead of guessing.
-function userOverrides(text) {
+function maskToml(text) {
   const strings = [];
   let masked = "";
   for (let i = 0; i < text.length;) {
@@ -119,6 +118,12 @@ function userOverrides(text) {
     const key = part.trim();
     return /^@\d+$/.test(key) ? strings[Number(key.slice(1))] : key;
   });
+  return { masked, keys, strings };
+}
+
+// Unsupported skill override forms cause a visible skip instead of guessing.
+function userOverrides(text) {
+  const { masked, keys, strings } = maskToml(text);
   const overrides = new Set();
   let section = [];
   let skillEntry = null;
@@ -303,4 +308,4 @@ function reconcileCodexSkillDuplicates({ codexHome, userHome = os.homedir(), unl
   return result;
 }
 
-module.exports = { reconcileCodexSkillDuplicates };
+module.exports = { maskToml, reconcileCodexSkillDuplicates };

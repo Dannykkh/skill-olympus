@@ -77,9 +77,9 @@ function findFileWithContent(root, expectedContent, requiredPathPart = "") {
   return null;
 }
 
-function assertDormantOrchestratorModule(home, runtimeName) {
+function assertDormantOrchestratorModule(home, runtimeName, libraryHome = home) {
   const sourceRoot = path.join(
-    home,
+    libraryHome,
     ".olympus",
     "source-skills",
     "orchestrator",
@@ -117,11 +117,11 @@ function assertDormantOrchestratorModule(home, runtimeName) {
   );
 }
 
-function assertConsistencyAuditInstallation(home, catalog) {
+function assertConsistencyAuditInstallation(home, catalog, libraryHome = home) {
   const sharedRule = "references/business-rule-consistency.md";
   for (const [name, status, root] of [
     ["consistency-audit", "active", path.join(home, "skills")],
-    ["code-reviewer", "source-only", path.join(home, ".olympus", "source-skills")],
+    ["code-reviewer", "source-only", path.join(libraryHome, ".olympus", "source-skills")],
   ]) {
     const row = catalog.split("\n").find(
       (line) => line.startsWith(`| ${name} | ${status} |`),
@@ -142,18 +142,25 @@ function assertConsistencyAuditInstallation(home, catalog) {
   }
 }
 
-// Atlas runs its ledger script and hands the reader brief to workers, so an installed
-// SKILL.md without those two files points at nothing.
-function assertAtlasInstallation(home, catalog) {
+// Atlas and all Mnemo adapters in this home must share the same review logic.
+function assertAtlasInstallation(home, catalog, ...adapters) {
   const row = catalog.split("\n").find((line) => line.startsWith("| atlas | active |"));
   assert.ok(row, "Missing active catalog entry for atlas");
   const installedEntry = path.normalize(row.split("|").at(-2).trim());
   assert.equal(installedEntry, path.join(home, "skills", "atlas", "SKILL.md"));
-  for (const relative of ["scripts/atlas_work.py", "references/reader-brief.md"]) {
+  const shared = "scripts/component_review.py";
+  for (const relative of ["scripts/atlas_work.py", shared, "references/reader-brief.md"]) {
     assert.deepEqual(
       fs.readFileSync(path.join(path.dirname(installedEntry), relative)),
       fs.readFileSync(path.join(repoRoot, "skills", "atlas", relative)),
       `atlas ${relative} must be installed with the skill`,
+    );
+  }
+  for (const name of adapters) {
+    assert.deepEqual(
+      fs.readFileSync(path.join(home, "skills", name, shared)),
+      fs.readFileSync(path.join(home, "skills", "atlas", shared)),
+      `${name} and Atlas must use the same component review module`,
     );
   }
 }
@@ -334,7 +341,7 @@ test("codex-only install.bat succeeds without a preexisting .claude directory", 
   assert.match(grokCompatCatalog, expectedSourceOnlySkillPattern);
   assert.match(grokCompatCatalog, /\.olympus\/source-skills\/docx\/SKILL\.md/);
   assertConsistencyAuditInstallation(path.join(tempHome, ".claude"), grokCompatCatalog);
-  assertAtlasInstallation(path.join(tempHome, ".claude"), grokCompatCatalog);
+  assertAtlasInstallation(path.join(tempHome, ".claude"), grokCompatCatalog, "mnemo", "grok-mnemo");
   assertDormantOrchestratorModule(path.join(tempHome, ".claude"), "Claude/Grok");
   assert.equal(fs.existsSync(path.join(tempHome, ".claude", "agents")), false);
   assert.equal(
@@ -537,6 +544,7 @@ test(`Antigravity-only install.bat ${scenario.name}`, () => {
         path.join(
           googleHome,
           "antigravity-cli",
+          "skills",
           ".olympus",
           "source-skills",
           "antigravity",
@@ -570,7 +578,7 @@ test(`Antigravity-only install.bat ${scenario.name}`, () => {
     );
     assert.equal(
       hooks["olympus-core"].PreToolUse[0].matcher,
-      "write_to_file|replace_file_content|multi_replace_file_content",
+      "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
     );
     assert.match(hooks["olympus-core"].Stop[0].command, /antigravity-hook\.js"? chronos$/);
     assert.match(
@@ -799,7 +807,7 @@ test("Codex global sync does not apply project-manifest ownership to another hom
     assert.equal(globalManifest.scopeRoot, codexHome);
     const catalog = fs.readFileSync(path.join(codexHome, "SKILLS-CATALOG.md"), "utf8");
     assertConsistencyAuditInstallation(codexHome, catalog);
-    assertAtlasInstallation(codexHome, catalog);
+    assertAtlasInstallation(codexHome, catalog, "codex-mnemo");
   } finally {
     if (projectManifestBefore === null) {
       fs.rmSync(projectManifestPath, { force: true });
@@ -876,10 +884,11 @@ test("Antigravity hook config preserves unrelated groups and rejects the retired
   assert.equal(install.status, 0, install.stderr);
   const configured = JSON.parse(fs.readFileSync(configPath, "utf8"));
   assert.ok(configured.thirdParty);
-  assert.equal(
-    configured["olympus-core"].PreToolUse[0].matcher,
-    "write_to_file|replace_file_content|multi_replace_file_content",
-  );
+  const edits = new RegExp(`^(?:${configured["olympus-core"].PreToolUse[0].matcher})$`);
+  for (const name of ["edit_file", "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content"]) {
+    assert.match(name, edits);
+  }
+  for (const name of ["read_file", "run_command"]) assert.doesNotMatch(name, edits);
   assert.match(configured["olympus-core"].PreToolUse[0].hooks[0].command, /antigravity-hook\.js"? safety$/);
   assert.match(configured["olympus-core"].Stop[0].command, /antigravity-hook\.js"? chronos$/);
 
@@ -1334,7 +1343,7 @@ test("Claude skill sync installs only the allowlist and catalogs source-only pat
   assert.match(catalog, /\| zephermine \| active \|/);
   assert.match(catalog, /\| docx \| source-only \|/);
   assertConsistencyAuditInstallation(tempHome, catalog);
-  assertAtlasInstallation(tempHome, catalog);
+  assertAtlasInstallation(tempHome, catalog, "mnemo", "grok-mnemo");
   assert.match(
     catalog,
     new RegExp(
@@ -1395,9 +1404,20 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
   const skillsCatalog = fs.readFileSync(path.join(cliHome, "SKILLS-CATALOG.md"), "utf8");
   assert.match(skillsCatalog, /기본 활성 스킬: 24개/);
   assert.match(skillsCatalog, expectedSourceOnlySkillPattern);
-  assertConsistencyAuditInstallation(cliHome, skillsCatalog);
-  assertAtlasInstallation(cliHome, skillsCatalog);
-  assertDormantOrchestratorModule(cliHome, "Antigravity");
+  const resources = path.join(skillsHome, ".olympus");
+  assert.equal(fs.readFileSync(path.join(resources, "SKILLS-CATALOG.md"), "utf8"), skillsCatalog);
+  assert.equal(fs.existsSync(path.join(resources, "SKILL.md")), false);
+  const dormantRows = skillsCatalog.split("\n").filter(line => line.includes("| source-only |"));
+  assert.ok(dormantRows.length >= 79);
+  for (const row of dormantRows) {
+    const [, name, , , entry] = row.split("|").map(cell => cell.trim());
+    assert.equal(path.normalize(entry), path.join(resources, "source-skills", name, "SKILL.md"));
+    assert.equal(fs.existsSync(entry), true);
+    assert.equal(fs.existsSync(path.join(skillsHome, name, "SKILL.md")), false);
+  }
+  assertConsistencyAuditInstallation(cliHome, skillsCatalog, skillsHome);
+  assertAtlasInstallation(cliHome, skillsCatalog, "antigravity-mnemo");
+  assertDormantOrchestratorModule(cliHome, "Antigravity", skillsHome);
   assert.equal(
     fs.existsSync(path.join(googleHome, "config", "hooks", "antigravity-hook.js")),
     true,
@@ -1410,6 +1430,9 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
     fs.mkdirSync(staleExcludedDir, { recursive: true });
     fs.writeFileSync(path.join(staleExcludedDir, "SKILL.md"), "stale incompatible copy");
   }
+  const legacyLibrary = path.join(cliHome, ".olympus", "source-skills");
+  fs.mkdirSync(legacyLibrary, { recursive: true });
+  fs.writeFileSync(path.join(legacyLibrary, "local.md"), "user edit");
   const retiredFlagResult = spawnSync(
     process.execPath,
     [syncAntigravityAssets, "--include-source-only-agents"],
@@ -1417,6 +1440,10 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
   );
   assert.equal(retiredFlagResult.status, 0);
   assert.match(retiredFlagResult.stderr, /ignored --include-source-only-agents/);
+  assert.equal(fs.existsSync(legacyLibrary), false);
+  const backup = path.join(googleHome, "_olympus-preserved");
+  const localEdit = fs.readdirSync(backup, { recursive: true }).find(name => name.endsWith("local.md"));
+  assert.equal(fs.readFileSync(path.join(backup, localEdit), "utf8"), "user edit");
   assert.equal(fs.existsSync(agentsHome), false);
   for (const name of RUNTIME_SKILL_EXCLUSIONS.antigravity) {
     assert.equal(
@@ -1425,6 +1452,10 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
       `Antigravity retained incompatible skill ${name}`,
     );
   }
+  const unlink = spawnSync(process.execPath, [syncAntigravityAssets, "--unlink"], { cwd: repoRoot, env, encoding: "utf8" });
+  assert.equal(unlink.status, 0, unlink.stderr);
+  assert.equal(fs.existsSync(resources), false);
+  assert.equal(fs.readFileSync(path.join(backup, localEdit), "utf8"), "user edit");
 });
 
 test("Antigravity sync migrates legacy Gemini layouts and preserves modified assets", () => {
@@ -1880,10 +1911,134 @@ test("no custom agent prompts ship", () => {
   assert.deepEqual(prompts, []);
 });
 
+function antigravityMnemoHome() {
+  const home = makeTempHome("ccc-antigravity-mnemo-");
+  const googleHome = path.join(home, ".gemini");
+  fs.mkdirSync(path.join(googleHome, "config"), { recursive: true });
+  const env = isolatedHomeEnv(home, { ANTIGRAVITY_HOME: googleHome });
+  const run = (...args) => spawnSync(process.execPath, [installAntigravityMnemo, ...args], {
+    cwd: repoRoot, env, encoding: "utf8", timeout: 30000,
+  });
+  return {
+    googleHome, run,
+    settingsPath: path.join(googleHome, "settings.json"),
+    hooksPath: path.join(googleHome, "config", "hooks.json"),
+  };
+}
+
+for (const key of ["settingsPath", "hooksPath"]) {
+  test(`Antigravity Mnemo validates ${key} before changing either configuration or managed files`, () => {
+    const fixture = antigravityMnemoHome();
+    const { googleHome, settingsPath, hooksPath, run } = fixture;
+    const rules = path.join(googleHome, "GEMINI.md");
+    const hook = path.join(googleHome, "config", "hooks", "olympus-save-turn.js");
+    fs.writeFileSync(settingsPath, '{"preference":"keep"}');
+    const installed = run();
+    assert.equal(installed.status, 0, installed.stderr);
+    fs.appendFileSync(rules, "\nuser rule\n");
+    fs.appendFileSync(hook, "\n// user change\n");
+    const paths = [settingsPath, hooksPath, rules, hook];
+    const snapshot = () => paths.map(file => fs.statSync(file).isDirectory() ? "directory" : fs.readFileSync(file));
+    const invalidInputs = [
+      '{"private-key":"secret-value",', "[]", "null",
+      Buffer.concat([Buffer.from('{"label":"'), Buffer.from([0xff]), Buffer.from('"}')]),
+    ];
+    if (key === "hooksPath") invalidInputs.push('{"olympus-antigravity-mnemo":{"Stop":{}}}');
+    for (const invalid of invalidInputs) {
+      fs.writeFileSync(fixture[key], invalid);
+      const original = snapshot();
+      for (const args of [[], ["--check"], ["--doctor"], ["--uninstall"]]) {
+        const result = run(...args);
+        assert.equal(result.status, 1, `${args} must reject invalid ${key}`);
+        assert.ok(result.stderr.includes(fixture[key]), result.stderr);
+        assert.doesNotMatch(result.stderr, /private-key|secret-value/);
+        assert.deepEqual(snapshot(), original, `${args} changed files after a read failure`);
+      }
+    }
+    fs.unlinkSync(fixture[key]);
+    fs.mkdirSync(fixture[key]);
+    const original = snapshot();
+    for (const args of [[], ["--uninstall"]]) {
+      const result = run(...args);
+      assert.equal(result.status, 1);
+      assert.ok(result.stderr.includes(fixture[key]), result.stderr);
+      assert.deepEqual(snapshot(), original);
+    }
+  });
+}
+
+test("Antigravity Mnemo preserves user settings and unrelated hooks across install, check and removal", () => {
+  const { googleHome, settingsPath, hooksPath, run } = antigravityMnemoHome();
+  const personalScript = path.join(googleHome, "hooks", "save-turn.ps1");
+  fs.mkdirSync(path.dirname(personalScript));
+  fs.writeFileSync(personalScript, "personal script");
+  const otherCommand = { command: 'bash "/custom/gemini-mnemo/save-turn.sh"' };
+  const original = {
+    enableAgents: true, experimental: { enableAgents: false },
+    hooks: { BeforeAgent: [], AfterAgent: [{ hooks: [otherCommand] }, { hooks: [] }] },
+  };
+  const settings = "\uFEFF" + JSON.stringify(original);
+  fs.writeFileSync(settingsPath, settings);
+  const id = "olympus-antigravity-mnemo";
+  const personalHooks = {
+    other: { Stop: [otherCommand] },
+    [id]: { Stop: [{ command: "node /custom/olympus-save-turn.js" }], PreToolUse: [otherCommand] },
+  };
+  fs.writeFileSync(hooksPath, "\uFEFF" + JSON.stringify(personalHooks));
+  for (const args of [[], [], ["--check"], ["--doctor"], ["--uninstall"]]) {
+    const result = run(...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(settingsPath, "utf8"), settings);
+    assert.equal(fs.readFileSync(personalScript, "utf8"), "personal script");
+    const config = JSON.parse(fs.readFileSync(hooksPath, "utf8"));
+    if (!args.includes("--uninstall")) {
+      const stop = config[id].Stop;
+      assert.equal(stop.length, 2);
+      config[id].Stop = stop.filter(hook => hook.command === personalHooks[id].Stop[0].command);
+    }
+    assert.deepEqual(config, personalHooks);
+  }
+});
+
+test("Antigravity Mnemo migrates only generated AfterAgent commands and keeps explicit false", () => {
+  const { googleHome, settingsPath, run } = antigravityMnemoHome();
+  const script = path.join(googleHome, "hooks", "save-turn.ps1");
+  fs.mkdirSync(path.dirname(script));
+  fs.writeFileSync(script, "still in use");
+  const legacy = { command: `powershell -NoProfile -ExecutionPolicy Bypass -File "${script}"` };
+  const custom = { command: legacy.command + " -Custom" };
+  const settings = {
+    enableAgents: false, experimental: { enableAgents: true },
+    hooks: { BeforeAgent: [{ hooks: [legacy] }], AfterAgent: [{ matcher: "mine", hooks: [legacy, custom] }] },
+  };
+  fs.writeFileSync(settingsPath, "\uFEFF" + JSON.stringify(settings));
+  const result = run("--uninstall");
+  assert.equal(result.status, 0, result.stderr);
+  settings.hooks.AfterAgent[0].hooks = [custom];
+  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath, "utf8")), settings);
+  assert.equal(fs.readFileSync(script, "utf8"), "still in use");
+});
+
+test("Antigravity Mnemo check rejects a namesake or duplicate in place of one managed Stop hook", () => {
+  const { hooksPath, run } = antigravityMnemoHome();
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(fs.readFileSync(hooksPath, "utf8"));
+  const group = config["olympus-antigravity-mnemo"];
+  const [managed] = group.Stop;
+  for (const stop of [[{ command: "node /personal/olympus-save-turn.js" }], [managed, managed]]) {
+    group.Stop = stop;
+    const original = JSON.stringify(config);
+    fs.writeFileSync(hooksPath, original);
+    const check = run("--check");
+    assert.equal(check.status, 1);
+    assert.match(check.stderr, /Stop hook/);
+    assert.equal(fs.readFileSync(hooksPath, "utf8"), original);
+  }
+});
+
 test("Antigravity Mnemo migrates legacy Gemini entries without deleting user rules", () => {
-  const tempRoot = makeTempHome("ccc-antigravity-mnemo-test-");
-  const googleHome = path.join(tempRoot, ".gemini");
-  fs.mkdirSync(googleHome, { recursive: true });
+  const { googleHome, run } = antigravityMnemoHome();
   fs.writeFileSync(
     path.join(googleHome, "AGENTS.md"),
     [
@@ -1930,13 +2085,7 @@ test("Antigravity Mnemo migrates legacy Gemini entries without deleting user rul
     "utf8",
   );
 
-  const env = { ...process.env, ANTIGRAVITY_HOME: googleHome };
-  const result = spawnSync(process.execPath, [installAntigravityMnemo], {
-    cwd: repoRoot,
-    env,
-    encoding: "utf8",
-    timeout: 30000,
-  });
+  const result = run();
   assert.equal(
     result.status,
     0,
@@ -1977,20 +2126,10 @@ test("Antigravity Mnemo migrates legacy Gemini entries without deleting user rul
     "modified legacy hook was not preserved",
   );
 
-  const check = spawnSync(process.execPath, [installAntigravityMnemo, "--check"], {
-    cwd: repoRoot,
-    env,
-    encoding: "utf8",
-    timeout: 30000,
-  });
+  const check = run("--check");
   assert.equal(check.status, 0, check.stderr);
 
-  const uninstall = spawnSync(process.execPath, [installAntigravityMnemo, "--uninstall"], {
-    cwd: repoRoot,
-    env,
-    encoding: "utf8",
-    timeout: 30000,
-  });
+  const uninstall = run("--uninstall");
   assert.equal(uninstall.status, 0, uninstall.stderr);
   const remainingRules = fs.readFileSync(path.join(googleHome, "GEMINI.md"), "utf8");
   assert.match(remainingRules, /keep this rule/);

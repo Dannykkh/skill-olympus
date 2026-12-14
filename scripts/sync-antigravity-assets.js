@@ -60,6 +60,10 @@ const targets = {
   agents: path.join(configHome, "agents"),
   hooks: path.join(configHome, "hooks"),
 };
+// agy can read skill resources, but protects files directly under cliHome.
+// Keep the dormant library out of the list of top-level skill entry points.
+const skillResources = path.join(targets.skills, ".olympus");
+const resourceCatalog = path.join(skillResources, "SKILLS-CATALOG.md");
 const manifestPath = path.join(cliHome, ".olympus-sync-manifest.json");
 const legacyManifestPath = path.join(googleHome, ".gemini-sync-manifest.json");
 const preserveStamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -375,6 +379,9 @@ function run() {
     safeRemove(path.join(cliHome, "SKILLS-CATALOG.md"));
     safeRemove(path.join(cliHome, "AGENTS-CATALOG.md"));
     safeRemove(path.join(cliHome, ".olympus", "source-skills"));
+    safeRemove(resourceCatalog);
+    safeRemove(path.join(skillResources, "source-skills"));
+    removeIfEmpty(skillResources);
     safeRemove(path.join(cliHome, ".olympus", "runtime-modules"));
   } else {
     for (const name of selection.skillNames) {
@@ -384,10 +391,13 @@ function run() {
     const compatibleSkillFiles = new Map(
       Array.from(allSkillFiles.entries()).filter(([name]) => !selection.runtimeExcludedNames.includes(name)),
     );
-    const sourceSkillFiles = syncSkillSourceLibrary(cliHome, compatibleSkillFiles);
+    const sourceSkillFiles = syncSkillSourceLibrary(cliHome, compatibleSkillFiles, targets.skills);
     const skillsCatalog = writeSkillsCatalog(cliHome, sourceSkillFiles, "antigravity-sync", {
       activeSkillNames: selection.skillNames,
     });
+    fs.copyFileSync(skillsCatalog, resourceCatalog);
+    // Older installs may contain local edits. Preserve the old library on migration.
+    removeLegacyGeneratedPath(path.join(cliHome, ".olympus", "source-skills"), "legacy-antigravity-library");
     writeManifest(selection.skillNames, Array.from(hookFiles.keys()));
     console.log(`[antigravity-sync] skills_catalog=${skillsCatalog}`);
   }
