@@ -4,7 +4,7 @@
 >
 > Olympus 공개 추적 스킬 소스 107개는 기본 allowlist 합집합 28개(사용자 진입점 22개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나뉩니다. 호환 어댑터를 고르면 Claude는 활성 25개, Codex/Antigravity는 활성 24개이며 Grok 설치 표면은 Claude의 25개를 공유합니다. 내부 전용 `deploymonitor`는 로컬에만 있습니다. 활성 하네스는 필요한 내부 모듈을 카탈로그에서 직접 읽고, 표의 나머지 로컬 스킬도 `SKILLS-CATALOG.md`의 source-only 경로에서 명시 요청합니다. 사용자 정의 에이전트는 기본 등록하지 않습니다.
 >
-> **호출 규칙:** 아래 `고정 호출명` 표만 기본 slash 진입점입니다. source-only 항목은 자연어로 기능을 요청하면 LLM이나 활성 하네스가 카탈로그의 현재 `SKILL.md`를 직접 읽어 적용합니다. source-only 이름을 `/name`으로 입력하는 방식은 `--include-source-only-skills`로 활성 등록한 환경에서만 보장됩니다. 표의 “opt-in 시 `/name`” 표기도 모두 이 조건을 뜻합니다.
+> **호출 규칙** 아래 표는 요청에 쓰는 이름과 별칭을 함께 표시합니다. CLI가 미등록 명령을 먼저 처리하면 별칭을 문장 안에서 요청하거나 실제 등록명을 사용하세요. Grok의 내장 명령과 겹치면 `grok inspect --json`의 `invocableAs`를 확인합니다. source-only 항목은 자연어로 기능을 요청하면 LLM이나 활성 하네스가 카탈로그의 현재 `SKILL.md`를 직접 읽어 적용합니다. source-only 이름을 `/name`으로 입력하는 방식은 `--include-source-only-skills`로 활성 등록한 환경에서만 보장됩니다. 표의 “opt-in 시 `/name`” 표기도 모두 이 조건을 뜻합니다.
 
 ## 고정 호출명
 
@@ -12,24 +12,25 @@
 |------|--------|
 | 젭마인 | `/zephermine` |
 | 제우스 | `/zeus` |
-| 다이달로스 | `/daedalus` (workpm) |
+| 다이달로스 | `workpm` (별칭 `/daedalus`) |
 | 아르고스 | `/argos` |
-| 크로노스 | `/chronos` |
+| 크로노스 | `auto-continue-loop` (별칭 `/chronos`) |
 | 미노스 | `/minos` |
-| 대니즈팀 | `/agent-team` |
+| 에이전트 팀 | `agent-team` (Codex `agent-team-codex`, 별칭 `/poseidon`) |
+| 므네모 | Claude `mnemo`, Codex `codex-mnemo`, Antigravity `antigravity-mnemo`, Grok `grok-mnemo` |
 | 클리오 | `/clio` |
 | 테미스 | `/themis` |
-| 헤르메스 | `/hermes` |
-| 아테나 | `/athena` |
-| 아프로디테 | `/aphrodite` |
+| 헤르메스 | `biz-strategy` (별칭 `/hermes`) |
+| 아테나 | `ceo` (별칭 `/athena`) |
+| 아프로디테 | `design-plan` (별칭 `/aphrodite`) |
 | 헤스티아 | `/hestia` |
 | 비정합성 점검 | `/consistency-audit` |
 | 아틀라스 (부품 지도 전체 정리) | `/atlas` |
 | 이리스 (REST API·MCP 명세·구현·점검) | `/iris` |
 | SEO+AEO+GEO 감사 | `/seo-audit` |
 | 코드 설명 | `/explain` |
-| 한↔영 번역 | `/translate` (ko-en-translator) |
-| 릴리즈 노트 | `/release` (release-notes) |
+| 한↔영 번역 | `ko-en-translator` (별칭 `/translate`) |
+| 릴리즈 노트 | `release-notes` (Grok `/user:release-notes`, 별칭 `/release`) |
 | 코드 기반 영상 | `/video-maker` |
 | 레시피 수확·적용 | `/recipe` (“레시피로 뽑아줘”, “llm.md로 추출”) |
 | API 통합 테스트 | “API 테스트해줘” (api-tester) |
@@ -282,7 +283,7 @@ claude plugin install voltagent-qa-sec
 | `skills/flow-verifier/` | 프로세스 다이어그램 생성 → 구현 후 코드 흐름 검증 (mermaid-diagrams 연동, Chronos 통합) |
 | `skills/code-reviewer/` | 자동 코드 리뷰 |
 | `skills/consistency-audit/` | 기능별로 실제 진입점의 업무 규칙을 대조하는 읽기 전용 점검 |
-| `skills/atlas/` | TermSnap 부품 지도 전체 정리 — 묶음별 읽기 작업자(백그라운드), 근거 줄 대조, 장부로 재개 |
+| `skills/atlas/` | TermSnap 부품 지도 정리. Mnemo와 확인 기록을 공유하고 `plan --gaps`로 지난 선택 범위 밖까지 누락 점검 |
 | `skills/vercel-react-best-practices/` | Vercel 45개 규칙 |
 | `skills/api-tester/` | 프론트-백엔드 통합 테스트 |
 | `skills/iris/` | REST API·MCP 명세 작성(새로·코드에서 거꾸로) → 구현 → 명세 대조·실제 호출 점검. 규약은 젭마인 `api-spec-guide.md`·`mcp-spec-guide.md`를 읽음 |
@@ -303,7 +304,7 @@ claude plugin install voltagent-qa-sec
 | `skills/clio/` | 역사의 뮤즈(Closer) — 파이프라인 완료 후 흐름도 추출 + 문서 산출물(PRD, 기술문서, 매뉴얼) 일괄 생성 (/clio) |
 | `skills/themis/` | 테미스(Themis) — 개인정보 수집/저장/전송/삭제 전수 감사(file:line 근거) + 국가별(한국/미국/EU) 개인정보처리방침 초안 생성 (/themis) |
 | `skills/recipe/` | 레시피 — 프로젝트에서 잘 만든 UI·백엔드·MCP·인프라를 `recipe.md`(LLM이 읽는 설명서) + 혼자 실행되는 견본으로 수확·검색·적용. 라이브러리는 레포 밖 개인 폴더(`CODE_RECIPES_DIR`, 기본 `~/code-recipes`) (`/recipe`) |
-| `skills/release-notes/` | 릴리즈 노트 — Conventional Commits 기반 버전 결정 + CHANGELOG.md + Git 태그 + GitHub Release (`/release`) |
+| `skills/release-notes/` | 릴리즈 노트 — Conventional Commits 기반 버전 결정 + CHANGELOG.md + Git 태그 + GitHub Release (`release-notes`) |
 | `skills/estimate/` | 개발 견적서 — 기능별 공수 산정 + 비용 그룹별(개발비/인건비/클라우드/API/잡비) 엑셀 출력 (source-only, opt-in 시 `/estimate`) |
 | `skills/biz-strategy/` | 헤르메스(Hermes) — 비즈니스 모델/수익/시장(TAM/SAM/SOM)/GTM/지표/코호트 6영역 분석 (/hermes) |
 | `skills/ceo/` | 아테나(Athena) — CEO 코칭. Go/No-Go 판정, 전략적 도전, 스코프 결정 (/athena) |
@@ -311,7 +312,7 @@ claude plugin install voltagent-qa-sec
 | `skills/design-plan/` | 아프로디테(Aphrodite) — 경험 주도 디자인 오케스트레이터. exact Codex Product Design selector가 marketplace에 확인된 경우만 요청당 1회 추천하고, 확인 불가면 UNKNOWN+로컬 구현. 동일 계약의 plugin 유무 대조, 사실·자산 provenance, 웹 전용 GSAP motion contract, 요청 결정 계층 라우터와 루트 PRODUCT.md 포함 (/aphrodite) |
 | `skills/stitch/` | Stitch 실행 어댑터 — 아프로디테 산출물(DESIGN.md, design-refs)을 Stitch MCP 작업(생성/편집/변형/동기화/React 변환)으로 컴파일 + `.stitch/` 상태 관리 |
 | `skills/theme-factory/` | 테마 팩토리 — 슬라이드/문서/HTML에 입히는 색·폰트 테마 14종 (한글 테마 4종 포함, Anthropic 공식 벤더링) |
-| `skills/ko-en-translator/` | 한↔영 번역 — 텍스트, 기술 문서, 코드 주석, i18n 파일, 커밋 메시지 양방향 번역 (/translate) |
+| `skills/ko-en-translator/` | 한↔영 번역 — 텍스트, 기술 문서, 코드 주석, i18n 파일, 커밋 메시지 양방향 번역 (`ko-en-translator`) |
 | `skills/deprecation-and-migration/` | 코드 부채 정리 + 마이그레이션 — 레거시 폐기 계획, API 버전 전환, Strangler Fig 패턴, 부채 감사 (/deprecate) |
 | `skills/documentation-and-adrs/` | ADR(Architecture Decision Records) — 아키텍처 결정 기록 + 인덱스 관리 + MEMORY.md 연동 (source-only, opt-in 시 `/adr`) |
 | `skills/shipping-and-launch/` | 출시 체크리스트 — 프리런치 품질 게이트, 단계적 롤아웃, 롤백 플레이북, Post-Launch 점검 (source-only, opt-in 시 `/launch`) |

@@ -251,7 +251,7 @@ Source-only does not mean that an old skill version is being retained. It means 
 Olympus `SKILL.md` and supporting files remain available without being registered in the CLI's automatic
 discovery directory**.
 
-- Current sources are copied under each CLI's `.olympus/source-skills/` and recorded in `SKILLS-CATALOG.md`.
+- Current sources are recorded in `SKILLS-CATALOG.md` under each CLI home. Antigravity also publishes the catalog in `~/.gemini/antigravity-cli/skills/.olympus/` so its native file reader can open the catalog and the adjacent `source-skills/` library. Other CLIs use `.olympus/source-skills/` under their own home.
 - An active Olympus harness or the LLM can read that catalog source when a task needs it.
 - Use `--include-source-only-skills` to put every compatible source-only skill back into slash menus and automatic matching.
 - That option activates current Olympus sources; it does not restore an older modified copy from `_olympus-preserved`.
@@ -428,6 +428,10 @@ and her remembering crosses every session, every CLI, every dawn.
 
 ## Recent changes
 
+**[v7.21.0](CHANGELOG.md#7210---2026-12-14)** lets Atlas pick up where a Mnemo handoff left off. In a TermSnap project with a current component map and file assignments, a validated handoff can record the files you reviewed. Run `/atlas` to find gaps. Atlas reuses a review only while the file path, component and contents still match. A moved or edited file returns to the review list. Without `codemap/`, Atlas stops and leaves the project untouched.
+
+Zeus now checks the evidence for a run before reporting success. Codex follows the public entry point to confirm which implementation the project uses, even when an older file still exists.
+
 **v7.20.3** closes the gaps that the third blind run found, plus an ordering problem in v7.20.2. Aphrodite now records its check of the originals you provide in the design brief, so the Experience Contract can cite it before the layout exists. Your `ui` recipes are named as the one thing Aphrodite still looks up itself. An asset that slipped in without a rights check is marked for removal. In Zephermine, a contract change now also adds the test scenario and updates the source verdict before the checklist is rebuilt. Post-hoc source tracing is the one stated exception to the rule that sections change only through a contract change. See the [release notes](CHANGELOG.md#7203---2026-12-04).
 
 **v7.20.2** narrows Aphrodite's resource composition to what an Olympus install can actually run. Olympus ships no design candidate library or candidate search tool, so the candidate-review and re-search steps are gone. When you hand over per-screen originals (your captures, library elements, components or `ui` recipes), Aphrodite opens each one and checks it against the screen's task. It does not adopt an original that does not fit or cannot be opened, tells you so, and treats screens without an original as new design. The mapping table, the paired source/implementation check and the rights check stay as they were. See the [release notes](CHANGELOG.md#7202---2026-12-04).
@@ -565,7 +569,7 @@ without silently adding the optional business, CEO, or documentation stages.
 | Design or redesign a real interface | `/aphrodite` | Rendered wireframes and decision checks before visual directions, then `DESIGN.md` and implementation |
 | Verify code against the plan | `/argos` | Evidence-linked construction inspection report |
 | Design, build, or check a REST API or MCP server on its own | `/iris` | `api-spec.md`/`mcp-spec.md` (new or reverse-engineered from code), the implementation with tests, and a spec-vs-code check with real calls; MCP picks per-tool definitions or Code Mode (`search`+`execute`) |
-| Fill in the TermSnap component map of an existing project in one pass | `/atlas` | `codemap/component-map.json` with what each component is responsible for and what must change together, plus the checked evidence lines |
+| Build or audit a TermSnap component map in a project with `codemap/` | `/atlas` | `codemap/component-map.json` with responsibilities and related changes. Atlas [shares file reviews with Mnemo handoffs](skills/mnemo/references/component-map.md#아틀라스와-확인-기록-공유) and assigns only unreviewed or changed files |
 | Compare a feature’s rules across entry points | `/consistency-audit session resume` | A read-only report of conflicting results and duplicated rules, with the inputs and source locations that show them |
 | Make browser and API tests pass | `/minos` | Playwright tests and bounded repair cycles |
 | Keep fixing until a measurable condition is met | `/chronos` | Resumable audit log, verified fixes, or an honest blocker brief |
@@ -727,7 +731,7 @@ The four Mnemo adapters bundle these [dedicated procedures](skills/mnemo/referen
 
 Rules that hold it together: memory is **project-local**; links between entries use **entry numbers** (`[[041-…]]`, `g:072`) while tags stay for search. A plain Doctor diagnosis writes no files. Repairs, upgrades, structural promotion, and visit records require explicit flags; upgrades and structural promotion back up original files. Verified, unambiguous references can be repaired mechanically; lifecycle decisions and conditions for reconsidering them remain with the agent and user.
 
-**The thread that ties it together.** A memory entry is a claim; the conversation is its evidence; nothing used to link them. So the entry ID is now the key: the conversation tag line carries `arch:NNN` (or `learned:NNN`, `gotcha:NNN`), the entry carries `files:`, and a derived index turns that around so a *file* can name the decisions resting on it. Hooks deliver that index the moment you edit, on Claude, Grok and Antigravity — three runtimes, three different mechanisms (`additionalContext`, the same schema again, and `injectSteps` behind a two-stage relay), one experience. Codex has only a turn-level `notify`, so it gets the rule and the scaffold instead; capture and linking work there, only the automatic nudge is missing. All four CLIs write conversations into the same project store, which is why that is the part worth guaranteeing first.
+**The thread that ties it together.** A memory entry is a claim; the conversation is its evidence; nothing used to link them. So the entry ID is now the key: the conversation tag line carries `arch:NNN` (or `learned:NNN`, `gotcha:NNN`), the entry carries `files:`, and a derived index turns that around so a *file* can name the decisions resting on it. Hooks deliver that index the moment you edit, on Claude, Grok and Antigravity — three runtimes, three different mechanisms (`additionalContext`, the same schema again, and `injectSteps` behind a two-stage relay), one experience. On Codex, Olympus records the turn through `notify` and uses the rule and scaffold to guide decision lookups during edits. All four CLIs write conversations into the same project store, which is why that is the part worth guaranteeing first.
 
 **Conversational context and existing memories.** Mnemo also recalls ordinary chat: preferences, promises, reasons, and changed conditions. It searches tags, titles, and bodies without embeddings or a vector database; a code map is optional for programming tasks. The shared read-only [`recall.py`](skills/mnemo/scripts/recall.py) returns questions with their responses and follows replacement decisions, dependencies, and evidence links within an output budget. The current agent supplies keywords and synonyms and judges whether the evidence still applies.
 
@@ -815,9 +819,9 @@ Codex skills install globally only by default, avoiding duplicate discovery from
 isolated project-mirror test. All runtimes use a fail-closed skill allowlist. Its cross-runtime union
 contains 28 skills: 22 user entry points and 6 `agent-team`/`mnemo` adapters. Each runtime excludes
 3 or 4 incompatible adapters, leaving Claude with 25 active skills and Codex/Antigravity/standalone Grok
-with 24; the installed Grok surface reads Claude's shared 25. The same 79 public non-allowlisted sources are
-copied to the non-scanned `.olympus/source-skills` library and listed as source-only with an exact path in
-`SKILLS-CATALOG.md`. The source-only `orchestrator` also has a non-discoverable executable mirror under
+with 24; the installed Grok surface reads Claude's shared 25. The catalog lists the exact path to each of the 79
+source-only modules. Antigravity keeps them under `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`.
+Claude and Codex use `.olympus/source-skills/` under their respective homes and Grok reads the Claude copy. The source-only `orchestrator` also has a non-discoverable executable mirror under
 `.olympus/runtime-modules/orchestrator`; MCP registration points there and dependency caches survive source refreshes. Activate every compatible source-only skill with `--include-source-only-skills`,
 or only the legacy eight coding guides with `--include-broad-coding-skills`. Source-only skills can be
 requested in natural language through the catalog; use the full opt-in when a native `/skill-name`
@@ -900,7 +904,7 @@ No custom agents ship. Normal delegation uses each CLI's native subagents; proce
 | protect-files | PreToolUse | Sensitive file protection |
 | validate-api | PostToolUse | API file validation |
 | loop-stop | Stop | Chronos auto-iteration |
-| orchestrator-detector | UserPromptSubmit | PM/Worker mode detection |
+| orchestrator-detector | UserPromptSubmit | Skill hints for explicit Zeus, Agent Team and WorkPM requests |
 
 ---
 

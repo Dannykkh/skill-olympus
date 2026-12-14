@@ -155,18 +155,24 @@ Based on [Vercel's agent evaluation research](https://vercel.com/blog/agents-md-
 
 훅은 특정 이벤트에서 자동 실행되어 규칙을 강제합니다.
 
+Claude 통합 설치기와 Mnemo 단독 설치기는 `skills/mnemo/scripts/claude-tool-hook.js`에서
+공유하는 명령으로 훅을 등록하고 확인한다. 같은 설정 폴더에 설치한 Bash·PowerShell 명령만
+교체하거나 제거한다. 같은 그룹의 개인 명령과 다른 경로의 동명 스크립트는 기존 matcher를 유지한다.
+`settings.json`의 UTF-8 BOM을 허용하고 JSON을 읽을 수 없으면 덮어쓰지 않고 실패한다.
+`node skills/mnemo/install.js --check`로 네 가지 등록의 이벤트·명령·경로·matcher와 중복을 확인한다.
+
 ### Available Hooks
 
 |훅|타이밍|트리거|동작|
 |---|---|---|---|
 |check-new-file.sh|PreToolUse|새 파일 생성|유사 파일 경고|
-|protect-files.sh|PreToolUse|민감 파일 수정|.env, credentials 보호|
+|protect-files.sh / .ps1|PreToolUse|민감 파일 수정|대상 경로 검사 후 거부 사유를 stderr로 보내고 종료 코드 2 반환|
 |validate-api.sh|PostToolUse|API 파일 수정|구문/타입 검사|
 |save-conversation.sh|UserPromptSubmit|모든 입력|사용자 입력을 대화 파일에 저장|
 |save-response.sh|Stop|세션 종료|Assistant 응답을 대화 파일에 저장|
-|save-tool-use.sh|PostToolUse|도구 실행|도구 사용 로그 + gotchas/learned 관찰 저장|
+|save-tool-use.sh|PostToolUse|Claude는 기존 미기록 12종을 실행 전에 제외|편집·명령·MCP 등 사용 로그와 gotchas/learned 관찰, 편집 관련 결정 안내|
 |reconcile-conversations.sh|SessionStart|세션 시작|Claude transcript + Codex rollout JSONL 기준으로 save-response/save-turn이 놓친 턴을 backfill (멱등)|
-|orchestrator-detector.js|UserPromptSubmit|workpm/pmworker 입력|PM/Worker 모드 감지|
+|orchestrator-detector.js|UserPromptSubmit|Zeus·Agent Team·WorkPM 명시 호출|실행 의도일 때만 해당 정본 경로 안내|
 |loop-stop.sh|Stop|Chronos 루프 활성 시|세션 종료 가로채서 프롬프트 재투입 (자동 반복)|
 
 ### 3-Layer Architecture
@@ -193,11 +199,11 @@ Layer 3: Skills (On-demand Analysis)
     "PreToolUse": [
       {
         "matcher": "Write",
-        "hooks": ["bash hooks/check-new-file.sh"]
+        "hooks": [{ "type": "command", "command": "bash hooks/check-new-file.sh" }]
       },
       {
         "matcher": "Edit|Write",
-        "hooks": ["bash hooks/protect-files.sh"]
+        "hooks": [{ "type": "command", "command": "bash hooks/protect-files.sh" }]
       }
     ],
     "PostToolUse": []

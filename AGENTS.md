@@ -127,37 +127,10 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, e
 
 ---
 
-## Repository Overview
+## 스킬과 에이전트 조회
 
-A comprehensive collection of skills and agents for Claude Code and other AI coding agents. Extends agent capabilities across development, documentation, planning, and professional workflows.
-
-## Available Resources
-
-### Skill sources (공개 추적 107개; 기본 allowlist 합집합 28개, 런타임별 활성 24개 또는 25개)
-
-| 카테고리 | 스킬 | 설명 |
-|----------|------|------|
-| 🤖 AI Tools | codex, antigravity, orchestrator, workpm (다이달로스), agent-team, agent-team-codex, llm-provider-setup | 외부 AI 모델 연동 + 프로바이더·모델·추론 설정 + 멀티 AI 오케스트레이션 + 다이달로스(현장감독) PM + 4-CLI 네이티브 멀티에이전트 (orchestrator MCP는 폴백) + Codex Multi-Agent |
-| 🔮 Meta | agent-md-refactor, autoresearch, command-creator, plugin-forge, skill-judge, find-skills, manage-skills, project-gotchas, memory-distill, skill-evolve, verify-implementation | 플러그인/스킬 생성/검색/검증 + 오답노트 자동 관리 + raw 관찰 정제(rebuild) + 스킬 프롬프트 자동 최적화 (Hill Climbing) + gotcha/learned 기반 스킬 자기개선 루프 |
-| 📝 Documentation | api-handoff, crafting-effective-readmes, diagram-design, domain-dictionary, draw-io, excalidraw, marp-slide, mermaid-diagrams, writing-clearly-and-concisely, docx, pdf, excel2md | 문서/다이어그램 + 에디토리얼 다이어그램 렌더링(.mmd → 브랜드 HTML+SVG 표현 계층) + 도메인 용어사전 (DDD Ubiquitous Language) + Office 문서 읽기/생성/편집 (Word/PDF/Excel) |
-| 📖 Learning | explain | 코드 설명 (비유 + Mermaid) + 줌아웃 모드 (호출자/형제/상위 맵) |
-| 🎨 Frontend | design-plan (아프로디테), frontend-design, design-system-starter, theme-factory, mui, openapi-to-typescript, react-dev, vercel-react-best-practices, stitch, seo-audit, ui-ux-auditor, data-visualization | 사이트 벤치마크·Experience Contract·실제 렌더 3안·UX/접근성/성능 게이트를 지휘하는 디자인 오케스트레이터 + React/TypeScript/디자인/Stitch UI 생성 + 테마·SEO·UI/UX 감사 + 차트 선택 가이드 |
-| 🛠️ Development | iris (이리스), database-schema-designer, supabase-postgres-best-practices, dependency-updater, deprecation-and-migration, docker-deploy, docker-db-backup, deploymonitor, wrangler, documentation-and-adrs, fullstack-coding-standards, dotnet-coding-standards, wpf-coding-standards, hestia (헤스티아), naming-analyzer, python-backend-fastapi, social-login, health-data | REST API·MCP 명세→구현→점검(도구별 정의·Code Mode 선택, 이리스) + 개발 도구 + Postgres 최적화 + Cloudflare Workers 배포 + 헬스 데이터(Health Connect/HealthKit) 연동 |
-| 🎯 Planning | game-changing-features, shipping-and-launch, zeus (제우스), zephermine (젭마인), ship-learn-next | 계획/요구사항 |
-| 👔 Professional | daily-meeting-update, workplace-conversations, professional-communication | 비즈니스 커뮤니케이션 |
-| 🧪 Testing | code-reviewer, consistency-audit (기능별 비정합성 점검), minos, auto-continue-loop, flow-verifier, argos (아르고스), clio (클리오), themis (테미스), api-tester, test-driven-development, systematic-debugging, semgrep-rule-creator | 테스트/리뷰/자동 수정 루프/플로우 검증/감리(준공검사)/최종 점검+산출물 + 개인정보 전수 감사→국가별 처리방침 생성(ko/us/eu) + API 연동 테스트 + TDD 사이클 + 근본원인 디버깅 + Semgrep 커스텀 규칙 |
-| 📦 Git | commit-work, release-notes | Git 워크플로우 & 릴리즈 노트 자동화 (버전+CHANGELOG+태그) |
-| 💰 Estimation | estimate | 개발 견적서 자동 생성 (비용 그룹별 공수 산정 → 엑셀 출력) |
-| 📈 Business | biz-strategy (헤르메스), ceo (아테나), okr | 사업성 검토, CEO 코칭 (Go/No-Go), OKR 목표 관리 |
-| 🎬 Media | video-maker | 영상 요청 진입점. Remotion(React/TSX)·HyperFrames(HTML/CSS/GSAP) 중 엔진 하나로 스크립트→음성(TTS)→컴포지션→자막→렌더. brief 유형(나레이션·모션 단편·앱 홍보, 앱 홍보는 Capture 단계), TTS 공급자(Typecast·HeyGen·ElevenLabs·Gemini·Edge TTS·Kokoro) 선택, 전역 HyperFrames 번들은 source-only 모듈로만 읽음 |
-| 🌐 Translation | ko-en-translator | 한국어↔영어 양방향 번역 (텍스트, 기술 문서, 코드 주석, i18n 파일, 커밋 메시지) |
-| 🔧 Utilities | datadog-cli, domain-name-brainstormer, humanizer, jira, meme-factory, ppt-generator, web-design-guidelines, web-to-markdown, youtube-transcript | 유틸리티 + YouTube 자막 추출/요약 |
-| 📊 Research | reddit-researcher | Reddit 시장 조사 + 리드 스코어링 + Pain Point 분류 |
-| 🧠 Memory/Session | mnemo, codex-mnemo, antigravity-mnemo, grok-mnemo, memory-compact, recipe, atlas (아틀라스) | TermSnap 부품 지도 전체 정리(읽기 작업자 + 근거 줄 대조, 아틀라스) + 기억 시스템 (대화 저장 + 태깅 + 검색 + MEMORY.md + 세션 핸드오프 + 파일→결정 앵커 조회) + CLI별 어댑터 (Codex notify / Antigravity PreToolUse+PostInvocation / Grok camelCase envelope·post_tool_use) + 메모리 크기 점검 및 압축 |
-
-### Agents (배포하지 않음)
-
-사용자 정의 에이전트는 배포하지 않습니다. `agents/`의 독립 참고 에이전트와 스킬이 소유하던 호환 프롬프트 2개(`chronos-worker`, `gotcha-analyzer`)는 v5.0.0 이후 설치·스킬 참조·호출이 한 번도 없어 삭제했고, 에이전트 설치 파이프라인도 걷어냈습니다. 일반 분업은 각 CLI의 네이티브 서브에이전트, 절차는 스킬이 맡습니다. 예전 설치가 남긴 Olympus 에이전트 사본은 다음 설치 때 백업 폴더로 옮겨집니다.
+- 스킬 이름·설명·활성 여부는 현재 CLI의 `SKILLS-CATALOG.md`에서 찾는다. 설치 전에는 [공개 스킬 안내](README-ko.md)와 [설치 정책](scripts/skill-install-policy.js)을 참고한다.
+- 역할 분담은 위 Native-First 규칙을 따른다. 기존 설치에 남은 Olympus 에이전트는 [설치 정리 절차](scripts/prune-stale-assets.js)가 처리한다.
 
 ## Creating a New Skill
 

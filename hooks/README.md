@@ -2,49 +2,26 @@
 
 Claude Code 훅 스크립트 모음입니다.
 
-## 환경별 사용법
+## 파일 보호 훅 등록
 
-### Windows (Git Bash 설치됨)
+통합 설치기를 쓰면 등록된 항목을 다시 추가할 필요가 없습니다. 아래는 저장소 루트에서 실행하는 프로젝트의 Claude 설정 예입니다. 명령은 표준 입력으로 JSON을 받습니다.
+
 ```json
 {
   "hooks": {
-    "UserPromptSubmit": [
-      { "command": "bash hooks/save-conversation.sh \"$PROMPT\"" }
-    ],
     "PreToolUse": [
-      { "matcher": "Write", "command": "bash hooks/protect-files.sh \"$TOOL_INPUT\"" }
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "bash hooks/protect-files.sh" }
+        ]
+      }
     ]
   }
 }
 ```
 
-### Windows (PowerShell만 사용)
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      { "command": "powershell -ExecutionPolicy Bypass -File hooks/save-conversation.ps1 \"$PROMPT\"" }
-    ],
-    "PreToolUse": [
-      { "matcher": "Write", "command": "powershell -ExecutionPolicy Bypass -File hooks/protect-files.ps1 \"$TOOL_INPUT\"" }
-    ]
-  }
-}
-```
-
-### Mac/Linux
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      { "command": "bash hooks/save-conversation.sh \"$PROMPT\"" }
-    ],
-    "PreToolUse": [
-      { "matcher": "Write", "command": "bash hooks/protect-files.sh \"$TOOL_INPUT\"" }
-    ]
-  }
-}
-```
+Bash 버전에는 `jq`가 필요합니다. Windows PowerShell에서는 같은 항목의 명령을 `powershell -NoProfile -ExecutionPolicy Bypass -File hooks/protect-files.ps1`로 바꿉니다. [Claude](https://code.claude.com/docs/en/hooks#exit-code-2)와 [Grok](https://docs.grok.com/build/features/hooks)에서 보호 대상은 종료 코드 2와 stderr로 거부합니다. 이 검사는 등록한 편집 도구의 대상 경로에 적용됩니다. 셸 명령 전체를 통제하지 않습니다.
 
 ## 훅 목록
 
@@ -53,7 +30,7 @@ Claude Code 훅 스크립트 모음입니다.
 | save-conversation | 사용자 입력 저장 | UserPromptSubmit |
 | save-response | Assistant 응답 저장 (코드 블록 제거, 2000자) | Stop |
 | loop-stop | Chronos 강제 루프 가드 (Claude 전용) | Stop |
-| orchestrator-detector.js | PM/Worker 모드 감지 | UserPromptSubmit |
+| orchestrator-detector.js | Zeus·Agent Team·WorkPM 실행 요청에만 정본 경로 안내. 설명·거절·다른 명령·시스템 알림은 제외 | UserPromptSubmit |
 | protect-files | 중요 파일 보호 | PreToolUse (Write/Edit) |
 | check-new-file | 새 파일 생성 검토 | PreToolUse (Write) |
 | validate-code | 코드 품질 검사 | PostToolUse (Write/Edit) |
@@ -64,8 +41,7 @@ Claude Code 훅 스크립트 모음입니다.
 
 ## Codex 브리지
 
-Codex는 Claude처럼 `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop` 훅을 모두 노출하지 않습니다.
-대신 `notify -> save-turn` 경로에서 현재 턴의 session JSONL을 읽어 수정 파일을 복원한 뒤 아래 훅을 fan-out합니다.
+[Codex 네이티브 훅](https://learn.chatgpt.com/docs/hooks)에는 `PreToolUse` 등 도구 실행 전후 이벤트가 있습니다. 이 저장소의 Codex 브리지는 `notify -> save-turn` 경로에서 턴이 끝난 뒤 session JSONL로 변경 파일을 확인하고 아래 훅을 실행합니다. 이 경로의 `protect-files`는 사후 진단이며 쓰기를 미리 차단할 수 없습니다.
 
 - `check-new-file`
 - `protect-files`

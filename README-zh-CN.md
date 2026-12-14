@@ -33,7 +33,7 @@ Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI**
 
 [快速开始](#快速开始) · [选择工作流](#选择工作流) · [CLI 支持](#cli-支持) · [English 详细版](README.md)
 
-> Olympus 不是把大量提示词全部塞进上下文。默认只公开 20 个清晰入口，底层 79 个
+> Olympus 不是把大量提示词全部塞进上下文。默认只公开 22 个清晰入口，底层 79 个
 > source-only 模块会在真正需要时通过目录读取。
 
 ---
@@ -167,7 +167,7 @@ slash 命令，请用自然语言指定。已确认安装文件与源文件一�
 
 ### OpenClaw 和 Hermes Agent：skills-only 安装
 
-专用安装器会安装 20 个通用用户入口和 79 个 source-only 模块，不会安装插件、hooks、
+专用安装器会安装 22 个通用用户入口和 79 个 source-only 模块，不会安装插件、hooks、
 Mnemo、MCP、自定义智能体，也不会安装四个集成 CLI 的专用适配器。
 
 ```powershell
@@ -198,6 +198,8 @@ git pull
 
 重新运行安装器只会按当前策略同步 Olympus 管理的名称，不会删除名称不同的第三方技能。
 同名但被修改过的内容不会丢失，而会移动到 `_olympus-preserved`。
+
+Antigravity 将 `SKILLS-CATALOG.md` 和 `source-skills/` 一起放在 `~/.gemini/antigravity-cli/skills/.olympus/` 下。
 
 source-only 表示保留当前版本的 `SKILL.md` 和配套文件，但不把它们注册到 CLI 的自动发现
 目录。若要把所有兼容模块重新加入 slash 菜单和自动匹配，请使用：
@@ -255,6 +257,7 @@ Chronos 的 `Complete` 要求所有需求均有证据且验证通过；`Blocked`
 | 核对同一功能在不同入口的业务规则 | `/consistency-audit 恢复会话` | 列出相同条件下结果不同的入口及重复实现的规则，附上输入和代码位置 |
 | 修复直到 QA 通过 | `/minos` | Playwright 测试和修复日志 |
 | 持续逐项修复 | `/chronos` | 审计日志、验证结果、可恢复状态 |
+| 检查 TermSnap 组件地图的遗漏 | `/atlas` | [与交接流程共享的检查记录](skills/mnemo/references/component-map.md)以及未检查和已变更的文件清单 |
 | 查找过去的决定 | `/mnemo` | 对话搜索、语义记忆、会话交接 |
 
 完整技能、智能体参考和 hook 清单请查看[英文 README](README.md#whats-inside)。
@@ -338,6 +341,12 @@ node --test scripts/tests/*.test.js
 **最后更新：** 2026-11-22
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## v7.21.0 — Atlas 与 Mnemo 交接流程共享文件检查记录
+
+如果项目有 TermSnap 组件地图和最新的文件归属表，就可以在验证交接文档时记录已实际检查的文件。下次运行 `/atlas` 时，只有路径、所属组件和内容都一致的文件才会沿用上次的检查结果。移动过、修改过或尚未检查的文件仍需检查。如果没有 `codemap/`，Atlas 会直接退出，不会创建目录。
+
+Zeus 在报告成功之前会核对本次运行的验证记录。即使旧实现仍然存在，Codex 也会从公开入口追踪调用路径，确认项目实际使用的代码。
 
 ## v7.20.3 — 修正第三次盲测指出的问题和依据顺序
 

@@ -250,7 +250,7 @@ source-only는 기존 스킬을 삭제하거나 예전 버전으로 보관한다
 Olympus 버전의 `SKILL.md`와 부속 파일을 그대로 보존하되, CLI의 자동 탐색 디렉터리에는
 등록하지 않는 상태**입니다.
 
-- 현재 원본은 각 CLI의 `.olympus/source-skills/`에 복사되고 `SKILLS-CATALOG.md`에 경로가 기록됩니다.
+- 각 CLI 홈의 `SKILLS-CATALOG.md`에 원본 경로를 기록합니다. Antigravity는 파일 읽기 도구에서 접근할 수 있는 `~/.gemini/antigravity-cli/skills/.olympus/`에 카탈로그와 `source-skills/`를 함께 둡니다. 다른 CLI는 홈의 `.olympus/source-skills/`를 사용합니다.
 - 필요한 작업에서는 활성 Olympus 하네스나 LLM이 카탈로그의 원본을 읽어 사용할 수 있습니다.
 - 모든 source-only 스킬을 slash 메뉴와 자동 매칭 대상에 다시 올리려면 `--include-source-only-skills`를 사용합니다.
 - 이 옵션은 현재 Olympus 원본을 활성화합니다. `_olympus-preserved`에 백업된 과거 수정본을 복구하는 옵션은 아닙니다.
@@ -427,6 +427,10 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 
 ## 최근 변경
 
+**[v7.21.0](CHANGELOG.md#7210---2026-12-14)**부터 아틀라스가 Mnemo 핸드오프의 파일별 검토 기록을 이어받습니다. TermSnap 부품 지도와 최신 파일 배정표가 있는 프로젝트에서 인계 문서를 검증할 때 직접 확인한 파일을 기록할 수 있습니다. 이후 `/atlas`를 실행하면 경로·소속 부품·내용이 모두 같은 파일은 건너뛰고, 이동하거나 수정한 파일과 아직 확인하지 않은 파일을 찾습니다. `codemap/`이 없으면 아틀라스는 폴더를 만들지 않고 종료합니다.
+
+제우스는 성공을 보고하기 전에 해당 실행의 근거를 검사합니다. Codex는 예전 구현 파일이 남아 있어도 공개 진입점에서 호출 경로를 따라가 현재 쓰는 코드를 확인합니다.
+
 **v7.20.3**에서는 세 번째 블라인드 실행이 찾은 빈틈과 v7.20.2의 순서 문제를 고쳤습니다. 아프로디테는 사용자가 준 원본을 확인한 결과를 디자인 브리프에 남겨, 레이아웃을 만들기 전에도 Experience Contract가 그 기록을 근거로 가리킬 수 있습니다. 아프로디테가 직접 찾는 것은 사용자의 `ui` 레시피뿐이라고 명시했고, 권리 확인 없이 들어간 자산은 제거 대상으로 표시합니다. 젭마인은 계약 변경 때 테스트 시나리오를 함께 더하고, 체크리스트를 다시 만들기 전에 원문 판정부터 고칩니다. 섹션은 계약 변경으로만 바꾼다는 규칙에는 사후 원문 대조 작성이라는 예외 하나를 명시했습니다. [릴리즈 노트](CHANGELOG.md#7203---2026-12-04)
 
 **v7.20.2**에서는 아프로디테의 보유 리소스 조합을 Olympus 설치만으로 실제 돌아가는 범위로 줄였습니다. Olympus에는 디자인 후보 라이브러리나 후보 검색 도구가 없어서, 후보 평가와 재검색 단계를 뺐습니다. 화면별 참고 원본(직접 가진 캡처, 라이브러리 요소, 컴포넌트, `ui` 레시피)을 주면 아프로디테가 하나씩 열어 그 화면의 과업과 대조합니다. 맞지 않거나 열 수 없는 원본은 채택하지 않고 알려 주며, 원본이 없는 화면은 신규 설계로 둡니다. 화면별 대응 표, 원본·구현 캡처 대조, 사용 권리 확인은 그대로입니다. [릴리즈 노트](CHANGELOG.md#7202---2026-12-04)
@@ -564,7 +568,7 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 | 실제 화면을 설계하거나 다시 만들기 | `/aphrodite` | 시각 탐색 전 와이어프레임 렌더와 판단 기록, `DESIGN.md`, 구현 |
 | 코드가 설계와 맞는지 검사하기 | `/argos` | 근거가 연결된 준공검사 보고서 |
 | REST API나 MCP 서버만 따로 설계·구현·점검하기 | `/iris` 또는 `이리스` | 새로 쓰거나 코드에서 거꾸로 만든 `api-spec.md`·`mcp-spec.md`, 테스트를 갖춘 구현, 실제 호출을 곁들인 명세↔코드 점검. MCP는 도구별 정의와 Code Mode(`search`+`execute`) 중 선택 |
-| 기존 프로젝트의 TermSnap 부품 지도를 한 번에 채우기 | `부품 지도 전체 정리해줘` 또는 `/atlas` | 부품마다 무엇을 책임지고 고칠 때 무엇을 함께 고쳐야 하는지 적힌 `codemap/component-map.json`, 근거 줄 대조 결과 |
+| TermSnap 코드맵이 있는 프로젝트의 부품 지도 작성·누락 점검 | `부품 지도 전체 정리해줘` 또는 `/atlas` | 부품의 책임과 함께 고칠 사항을 담은 `codemap/component-map.json`. [Mnemo 인계와 공유하는 확인 기록](skills/mnemo/references/component-map.md#아틀라스와-확인-기록-공유)으로 미확인·변경 파일만 다시 읽음 |
 | 기존 기능의 비정합성 점검 | `세션 재개 기능 비정합성 점검해줘` 또는 `/consistency-audit 세션 재개` | 같은 조건에서 결과가 달라지는 경로와 따로 구현한 업무 규칙을 코드 위치와 함께 보고 |
 | 브라우저·API 테스트를 통과시키기 | `/minos` | Playwright 테스트와 제한된 수정 반복 |
 | 측정 가능한 조건까지 계속 고치기 | `/chronos` | 재개 가능한 감사 로그, 검증된 수정 또는 정직한 막힘 브리프 |
@@ -720,7 +724,7 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 
 이 체계를 지탱하는 규칙: 기억은 **프로젝트 로컬**이고, 항목 간 링크는 **번호**(`[[041-…]]`, `g:072`)로, 태그는 검색용입니다. **닥터의 기본 진단은 파일을 쓰지 않습니다.** 보정·정비·구조 승격·방문 기록에는 명시적 플래그가 필요하며, 정비·구조 승격은 원문을 백업합니다. 확인된 단일 참조는 기계적으로 보정하고, 수명주기 결정과 재검토 조건은 에이전트와 사용자가 판단합니다.
 
-**이것을 하나로 묶는 실.** 기억 항목은 주장이고 대화는 증거인데, 둘을 잇는 링크가 없었습니다. 그래서 항목 ID를 키로 삼습니다. 대화의 태그 줄이 `arch:NNN`(learned·gotcha는 `learned:NNN`·`gotcha:NNN`)을, 항목이 `files:`를 들고, 파생 색인이 그것을 뒤집어 **파일에서 결정으로** 되짚게 합니다. 훅이 편집 직후 그 색인을 전달하며, Claude·Grok·Antigravity 세 런타임이 각각 다른 수단(`additionalContext`, 같은 스키마, 두 단 `injectSteps`)으로 같은 경험을 만듭니다. Codex는 턴 단위 `notify`만 있어 규칙과 스캐폴드로 대신합니다 — 포착과 연결은 되고 자동 알림만 없습니다. 네 CLI가 같은 프로젝트 저장소에 대화를 쓰므로, 먼저 보장할 것은 그 포착입니다.
+**이것을 하나로 묶는 실.** 기억 항목은 주장이고 대화는 증거인데, 둘을 잇는 링크가 없었습니다. 그래서 항목 ID를 키로 삼습니다. 대화의 태그 줄이 `arch:NNN`(learned·gotcha는 `learned:NNN`·`gotcha:NNN`)을, 항목이 `files:`를 들고, 파생 색인이 그것을 뒤집어 **파일에서 결정으로** 되짚게 합니다. 훅이 편집 직후 그 색인을 전달하며, Claude·Grok·Antigravity 세 런타임이 각각 다른 수단(`additionalContext`, 같은 스키마, 두 단 `injectSteps`)으로 같은 경험을 만듭니다. Codex용 Olympus는 턴이 끝나면 `notify`를 통해 기록합니다. 편집 시점의 결정 조회는 규칙과 스캐폴드가 안내합니다. 네 CLI가 같은 프로젝트 저장소에 대화를 쓰므로, 먼저 보장할 것은 그 포착입니다.
 
 **일반 대화의 맥락과 기존 기억 정비.** 므네모는 선호·약속·이유·변경된 조건도 기억합니다. 임베딩이나 벡터 DB 없이 태그·제목·본문을 검색하며, 코드맵은 개발 작업에서 선택적으로 활용합니다. 공통 읽기 전용 도구 [`recall.py`](skills/mnemo/scripts/recall.py)는 질문과 응답을 함께 반환하고 대체 결정·의존 관계·근거 링크를 출력 예산 안에서 따라갑니다. 현재 에이전트가 검색어·동의어를 제공하고 지금도 적용할 수 있는 근거인지 판단합니다.
 
@@ -807,8 +811,8 @@ Codex 스킬은 기본적으로 전역에만 설치해 이 저장소의 `.agents
 기본 거부 allowlist를 사용합니다. 런타임 전체 합집합은 사용자 진입점 22개와
 `agent-team`·`mnemo` 어댑터 6개를 합친 28개입니다. 각 런타임은 호환되지 않는 어댑터
 3개 또는 4개를 제외해 Claude 25개, Codex/Antigravity/독립 Grok 24개를 활성화하며,
-실제 Grok 설치 표면은 Claude의 공유 25개를 읽습니다. allowlist 밖의 같은 79개 공개 소스는 스캔되지 않는 `.olympus/source-skills`에 복사하고
-`SKILLS-CATALOG.md`에 source-only와 정확한 경로로 기록합니다. source-only `orchestrator`는 MCP 실행용 비탐색 미러를 `.olympus/runtime-modules/orchestrator`에도 두며, 등록 경로와 의존성 캐시는 그곳에서 유지합니다. source-only 전체 활성화는
+실제 Grok 설치 표면은 Claude의 공유 25개를 읽습니다. 공개 source-only 모듈 79개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
+Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Claude와 Codex는 각 홈의 `.olympus/source-skills/`에 보관합니다. Grok은 Claude의 사본을 읽습니다. source-only `orchestrator`는 MCP 실행용 비탐색 미러를 `.olympus/runtime-modules/orchestrator`에도 두며, 등록 경로와 의존성 캐시는 그곳에서 유지합니다. source-only 전체 활성화는
 `--include-source-only-skills`, 기존 코딩 가이드 8개만 추가 활성화는 `--include-broad-coding-skills`를 사용합니다. source-only는 자연어 요청으로 카탈로그에서 읽을 수 있고, 일부 CLI가 미등록 slash를 모델 전달 전에 거부하므로 네이티브 `/스킬명` 메뉴가 필요할 때는 전체 opt-in을 사용합니다.
 이 저장소의 스킬 소스와 이름이 같은 설치 디렉터리는 설치기가 관리하므로 동기화 때 교체·제거될 수 있고, 이름이 다른 로컬 스킬은 보존됩니다. 설치 사본을 직접 수정하지 말고 저장소 원본을 수정하거나 별도 이름을 사용하세요.
 어느 CLI 런타임 표면에도 사용자 정의 에이전트를 배포하지 않습니다. 예전 옵션 `--include-source-only-agents`, `--include-project-agents`, `--include-passive-agents`, `--include-broad-coding-agents`는 기존 스크립트가 깨지지 않도록 받아들이지만 아무것도 설치하지 않습니다.
@@ -886,7 +890,7 @@ Codex 스킬은 기본적으로 전역에만 설치해 이 저장소의 `.agents
 | protect-files | PreToolUse | 민감 파일 보호 |
 | validate-api | PostToolUse | API 파일 검증 |
 | loop-stop | Stop | 크로노스 자동 반복 |
-| orchestrator-detector | UserPromptSubmit | PM/Worker 모드 감지 |
+| orchestrator-detector | UserPromptSubmit | 명시적인 Zeus·Agent Team·WorkPM 호출에만 스킬 경로 안내 |
 
 ---
 

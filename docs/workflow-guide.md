@@ -137,7 +137,15 @@ MCP 열의 서버는 통합 설치기가 기본으로 등록하지 않습니다.
 
 Hermes, Athena, Clio는 필요할 때 독립 호출하는 진입점이며 Zeus가 암묵적으로 실행하지 않습니다.
 
-AskUserQuestion 호출 없이 자동 응답 테이블로 모든 결정을 처리합니다.
+자동 응답 표로 처리할 수 있는 선택은 기록하고, 사용자만 아는 사실이나 필수 승인이 빠지면 해당 작업만 보류합니다. 재개 시 [선택한 계획의 섹션 목록·운영·QA·완료 기준](../skills/zeus/references/phase-transitions.md)을 원본과 대조합니다. 감리 후 수리로 무효가 된 증거는 [최종 보고 전](../skills/zeus/references/final-report-format.md)에 다시 확인합니다. 별도로 클리오를 실행하면 같은 계획과 검증 결과를 전달합니다.
+
+[자동 재개](../skills/auto-continue-loop/references/engines.md)는 한 실행에서 한 엔진만 사용합니다. 각 CLI는 자기 상태만 다루고 Codex는 알림과 루프의 스레드 ID가 일치할 때만 재개합니다. Grok과 훅을 사용할 수 없는 환경은 현재 턴에서 직접 진행합니다.
+
+Zeus는 원문에서 수량의 단위·변환 시점·환경별 실행 조건을 구분하는 반례를 정하고 같은 버전에서 실제 결과를 확인합니다. 재개한 실행에서도 성공을 보고하기 전에 `--pre-report`로 누락된 증거와 잘못된 QA 연결을 찾습니다. 해당 근거를 보완한 뒤 재검사합니다. 비대화식 호출에서는 종료 코드 0과 최종 보고서가 있어도 권한 취소나 독립 검사의 실패가 남을 수 있습니다. [보고 전 보완과 호출자 검사 절차](../skills/zeus/references/final-report-format.md#최종-상태와-호출자-확인)에 따라 실행 기록과 검증 대상 파일을 대조합니다.
+
+[Argos 감리](../skills/argos/SKILL.md#결과-보고-및-자동-수정)와 [Minos 자동 수리](../skills/minos/SKILL.md#step-6-healer-loop)는 같은 입력의 수정 전후 결과와 기존 정상 입력의 동작을 함께 확인합니다. 제품 편집 전 같은 조건을 다루는 기존 검사와 새 검사를 명세에 대조합니다. 처음에 통과한 검사도 포함합니다. 테스트가 틀리면 먼저 바로잡고 변경 전 구현에서 관련 검사를 함께 실행해 수리 대상을 판단합니다. 허용 범위가 모호한 입력은 관측한 동작을 보존하고, 명확한 위반은 같은 파일에서도 계속 수리합니다.
+
+두 스킬을 직접 지정할 때는 첫 검사 직후 각 `SKILL.md`를 직접 열고 적용한 조항을 결과에 남기도록 요청합니다. Zeus에서는 각 단계 진입 시 해당 정본을 읽습니다. 비대화식 호출에서 실제 읽기까지 검증하려면 [호출자 확인 절차](../skills/zeus/references/final-report-format.md#최종-상태와-호출자-확인)의 `--require-skill-reads`를 사용합니다.
 
 **예시**: 빠른 프로토타입, 해커톤, "일단 돌아가는 것" 확인
 
@@ -310,7 +318,7 @@ activity log에 남기며 완료 권한은 기존 통합 게이트에 있습니�
 
 ```
 /minos                           # 자동 감지
-/minos @qa-scenarios.md   # 젭마인 QA 문서 지정
+/minos @docs/plan/cart/qa-scenarios.md   # 선택한 계획의 QA 문서 지정
 /minos --api-only                # API 테스트만
 /minos --fix-test-only           # 구현 코드 수정 금지
 /minos --ci-audit                # CI 이력·시간·실패 감사, 분석·보고 전용
@@ -318,6 +326,11 @@ activity log에 남기며 완료 권한은 기존 통합 게이트에 있습니�
 ```
 
 ### 사용되는 리소스
+
+설계에서 구현을 거쳐 QA를 이어가면 선택한 계획의 원래 QA ID와 관련 AC를 유지합니다.
+[완료 기준 장부](../skills/zephermine/references/acceptance-checklist-guide.md)는 구현 리더가 관리합니다.
+[Minos](../skills/minos/SKILL.md)는 같은 조건의 실행 증거를 확인하고 변경·누락·실패 사례를 검사합니다.
+인계 시 계획 경로, 장부와 QA 결과, 미해결 ID와 다음 검사를 연결합니다.
 
 CI 감사 요청은 QA 7단계에 들어가기 전에 [CI 감사 모드](../skills/minos/references/ci-audit.md)로
 분기합니다. 기본 표본은 기본 브랜치의 최근 최대 30개 run이며 대상·기간·실행 수 지정이 우선합니다.
@@ -343,8 +356,14 @@ CI 감사 요청은 QA 7단계에 들어가기 전에 [CI 감사 모드](../skil
 ### 7단계
 
 ```
-시나리오 수집 → Playwright 코드 생성 → 서버 준비 → 실행 → 브라우저 탐색 QA → Healer 루프 (max 5회) → 보고
+시나리오 수집 → 하네스 선택·검사 작성 → 서버 준비 → 실행 → UI가 있으면 탐색 QA → Healer → 보고
 ```
+
+API 전용 검사는 기존 통합 테스트 하네스를 사용할 수 있습니다. Zeus에서 넘긴 서버는
+[실행 ID·소유자·대상 버전·실제 접속 주소](../skills/minos/references/server-setup.md)를 확인하고 재사용합니다.
+[로컬 QA용 Compose](../skills/zeus/references/docker-setup.md)는 실행별로 프로젝트를 구분하고
+루프백에 동적 포트나 빈 포트를 지정합니다. 포트가 겹쳐도 점유자를 유지합니다. 종료 시 각 단계가 직접 시작한
+자원만 식별자를 대조해 정리합니다.
 
 미노스의 Healer와 아르고스의 자동 수정 단계는 실제 실패를 처리할 때만
 [systematic-debugging](../skills/systematic-debugging/SKILL.md#harness-integration)을 source-only로
@@ -442,7 +461,7 @@ Docker 배포 환경 만들어줘
 | `코드 리뷰해줘` | CLI 네이티브 리뷰 + 필요 시 source-only `code-reviewer` 직접 로드 | 코드 리뷰 (품질/보안/성능) | 구현 후, QA 전 |
 | `세션 재개 기능 비정합성 점검해줘` | `/consistency-audit 세션 재개` | 기존 진입점의 결과 불일치·규칙 중복과 코드 위치. 대화에서 기능이 정해졌다면 `비정합성점검 해줘`로 호출 | 기존 기능 점검 시, 변경분 없이 실행 |
 | `주문 조회 MCP 붙여줘`, `API 점검해줘` | `/iris` | REST API·MCP 명세 작성(새로·코드에서 거꾸로) → 구현 → 명세 대조·실제 호출 점검. MCP는 도구별 정의와 Code Mode 중 선택 | 기존 프로그램에 API·MCP만 추가하거나 점검할 때 (제품 전체 설계는 `/zephermine`) |
-| `부품 지도 전체 정리해줘` | `/atlas` | 기존 프로젝트의 TermSnap 부품 지도를 한 번에 채움 — 묶음별 읽기 작업자(백그라운드), 근거 줄 대조, 지도 병합 | TermSnap 코드맵이 있는 기존 프로젝트를 처음 맡았을 때, 구조를 크게 바꾼 뒤 |
+| `부품 지도 전체 정리해줘` | `/atlas` | TermSnap 부품 지도 작성·보강. [Mnemo 인계에서 확인한 파일](../skills/mnemo/references/component-map.md#아틀라스와-확인-기록-공유)을 재사용하고 미확인·변경 파일을 배정 | 프로젝트에 `codemap/`이 있을 때 초기 작성, 구조 변경, 인계 누락 점검 |
 | `보안 감사해줘` | source-only `code-reviewer` 보안 감사 계약 직접 로드 | 시크릿·공급망·CI/CD·코드·STRIDE 감사 | 구현 후, 배포 전 |
 | `dead code 정리해줘` | `/hestia` | 코드 정리, dead code 탐지 | 구현 후, 리뷰 전 |
 | `레거시 폐기 계획 세워줘` | source-only `deprecation-and-migration` 직접 로드 | 레거시 폐기/마이그레이션 계획 | 구현 후, 리뷰 전 |
