@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.21.0] - 2026-12-14
+
+### Features
+
+- **Atlas and Mnemo** share file reviews in `codemap/atlas/ledger.json`. A handoff can record explicitly checked files with `validate_handoff.py --record-reviews`. Atlas reuses a review when the path, component assignment and content still match. Its default gap scan also finds pending files outside a previous component filter. (821b536)
+- **Zeus** checks the current run's phase evidence, artifacts and QA results before reporting success. Callers can use `skills/zeus/scripts/check-run.js` to validate the result independently. (104f825)
+
+### Bug fixes
+
+- **Conversation capture** preserves turn order during retries, checks complete records when duplicate markers exist and retries pending observations. Handoff checks distinguish observed edits from additional Git candidates. Codex follows the public entry point to identify the implementation in use. (821b536)
+- **CLI integration** preserves unrelated hook settings and user overrides. Claude limits workflow hints to explicit requests. Antigravity places the source catalog beside the modules its file reader can access. (ef7cb33)
+- **Workflow execution** keeps loop state with the owning session, surfaces worker failures and checks evidence again when a repair invalidates a previous result. Zephermine and Aphrodite load detailed procedures from their reference files. (104f825)
+
+### Documentation
+
+- Updated the English, Korean, Japanese and Simplified Chinese READMEs, the workflow guide and the CLI compatibility report. (cfcfcc1)
+
+### Verification
+
+- Windows checks passed for 563 repository Node tests, 29 orchestrator tests, one Codex installer check and 397 Python tests. Tests that depend on a project outside the OS temporary directory or on installed helpers were rerun with those prerequisites.
+- `install.bat --all` passed all 12 checks for managed rules, registrations and installed hook execution across Claude Code, Codex, Antigravity and Grok. The four Mnemo installer checks passed.
+- The release includes one ZIP for each of the 21 changed skills. For the integrated installation, use `install.bat` or `bash install.sh` from the repository.
+
 ## [7.20.3] - 2026-12-04
 
 ### Bug fixes
