@@ -6,6 +6,7 @@ param(
     [string[]]$Arguments
 )
 
+$ErrorActionPreference = "Stop"
 $maxIterations = 50
 $completionPromise = "null"
 $promptParts = @()
@@ -25,6 +26,8 @@ Chronos Loop — AI가 반복하며 작업을 완성합니다
 옵션:
   --max-iterations <횟수>         최대 반복 횟수 (기본: 50, 0=무제한)
   --completion-promise '<조건>'   완료 조건
+  --runtime <CLI>                claude, codex, antigravity 중 하나
+  --goal-mode                    현재 CLI에서 이 세션의 폴백 상태만 정리
   --help                         도움말
 
 예시:
@@ -71,17 +74,38 @@ Chronos Loop — AI가 반복하며 작업을 완성합니다
 
 $prompt = $promptParts -join " "
 
-# goal 모드 하드 가드: 네이티브 /goal이 Stop 게이트를 담당하므로, 폴백 상태 파일을
-# 만들지 않고 3곳(.claude/.codex/.chronos)의 기존 loop-state.md를 모두 제거한다.
-# → Stop 훅(loop-stop)이 발동할 대상이 사라져 이중 재투입 충돌이 코드 레벨에서 불가능.
-if ($goalMode) {
-    $guardTargets = @(".claude/loop-state.md", ".codex/loop-state.md", ".chronos/loop-state.md")
-    $removed = 0
-    foreach ($p in $guardTargets) {
-        if (Test-Path $p) { Remove-Item $p -Force; $removed++ }
+if (-not $runtime) {
+    if ($env:CODEX_THREAD_ID) {
+        $runtime = "codex"
+    } elseif ($env:ANTIGRAVITY_CONVERSATION_ID -and -not $env:CLAUDE_CODE_SESSION_ID) {
+        $runtime = "antigravity"
+    } else {
+        $runtime = "claude"
     }
+}
+switch ($runtime) {
+    "claude" { $stateDir = ".claude"; $sessionId = $env:CLAUDE_CODE_SESSION_ID }
+    "codex" { $stateDir = ".codex"; $sessionId = $env:CODEX_THREAD_ID }
+    "antigravity" { $stateDir = ".chronos"; $sessionId = $env:ANTIGRAVITY_CONVERSATION_ID }
+}
+$statePath = Join-Path $stateDir "loop-state.md"
+
+if ($goalMode) {
     Write-Host "Chronos goal 모드: 네이티브 /goal이 Stop 게이트를 담당합니다."
-    Write-Host "loop-state.md 정리: ${removed}개 제거 — Stop 훅 비활성(충돌 방지)."
+    if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { exit 0 }
+    # 프롬프트 본문의 session_id는 소유권 근거가 아니다. 불완전한 헤더도 보존한다.
+    $content = Get-Content -LiteralPath $statePath -Raw -Encoding utf8
+    $header = [regex]::Match([string]$content, '(?ms)\A---\r?\n(.*?)^---\r?$')
+    $owners = [regex]::Matches($header.Groups[1].Value, '(?m)^session_id:([^\r\n]*)')
+    if ($owners.Count -ne 1) {
+        Write-Error "소유권을 확인할 수 없어 $statePath 파일을 보존합니다."
+    }
+    $owner = $owners[0].Groups[1].Value.Trim()
+    if ($owner -and $owner -cne $sessionId) {
+        Write-Host "다른 세션의 루프를 보존합니다."
+        exit 0
+    }
+    Remove-Item -LiteralPath $statePath
     exit 0
 }
 
@@ -90,45 +114,15 @@ if (-not $prompt) {
     exit 1
 }
 
-$stateDir = if ($runtime -eq "antigravity") {
-    ".chronos"
-} elseif ($runtime -eq "codex" -or $env:CODEX_THREAD_ID) {
-    ".codex"
-} else {
-    ".claude"
+if ($runtime -eq "codex" -and [string]$sessionId -notmatch '\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z') {
+    Write-Error "유효한 CODEX_THREAD_ID가 없어 자동 재개를 설정하지 않습니다. 현재 세션에서 직접 진행하세요."
 }
-$statePath = Join-Path $stateDir "loop-state.md"
 
 New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
-
-# 기존 루프 감지 — 다른 세션의 루프가 활성 상태이면 경고
-if (Test-Path $statePath) {
-    $existingContent = Get-Content $statePath -Raw
-    $existingSession = if ($existingContent -match "session_id:\s*(.+)") { $Matches[1].Trim() } else { "" }
-    $currentSession = if ($runtime -eq "antigravity") {
-        $env:ANTIGRAVITY_CONVERSATION_ID
-    } elseif ($env:CLAUDE_CODE_SESSION_ID) {
-        $env:CLAUDE_CODE_SESSION_ID
-    } elseif ($env:CODEX_THREAD_ID) {
-        $env:CODEX_THREAD_ID
-    } else {
-        ""
-    }
-    if ($existingSession -and $currentSession -and $existingSession -ne $currentSession) {
-        Write-Host "⚠️ 다른 세션($($existingSession.Substring(0, [Math]::Min(8, $existingSession.Length)))...)의 루프가 활성 상태입니다."
-        Write-Host "   기존 루프를 덮어쓰고 새 루프를 시작합니다."
-    }
+if (Test-Path -LiteralPath $statePath) {
+    Write-Error "기존 루프와 반복 예산을 보존합니다. $statePath 파일을 확인하세요."
 }
 
-$sessionId = if ($runtime -eq "antigravity") {
-    $env:ANTIGRAVITY_CONVERSATION_ID
-} elseif ($env:CLAUDE_CODE_SESSION_ID) {
-    $env:CLAUDE_CODE_SESSION_ID
-} elseif ($env:CODEX_THREAD_ID) {
-    $env:CODEX_THREAD_ID
-} else {
-    ""
-}
 $cpYaml = if ($completionPromise -ne "null") { "`"$completionPromise`"" } else { "null" }
 $now = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
@@ -146,7 +140,15 @@ started_at: "$now"
 $prompt
 "@
 
-Set-Content -Path $statePath -Value $stateContent
+# 검사 직후 다른 setup이 먼저 생성한 경우에도 덮어쓰지 않는다.
+$absolutePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($statePath)
+$bytes = [System.Text.Encoding]::UTF8.GetBytes($stateContent + [Environment]::NewLine)
+$stream = [System.IO.File]::Open($absolutePath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+try {
+    $stream.Write($bytes, 0, $bytes.Length)
+} finally {
+    $stream.Dispose()
+}
 
 $maxLabel = if ($maxIterations -gt 0) { "${maxIterations}회" } else { "무제한" }
 $cpLabel = if ($completionPromise -ne "null") { $completionPromise } else { "없음" }

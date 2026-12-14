@@ -131,7 +131,15 @@ try {
                 try {
                     $output = agy -p $prompt --output-format text 2>&1
                     $exitCode = if ($null -eq $LASTEXITCODE) { 1 } else { $LASTEXITCODE }
-                    [pscustomobject]@{ Output = @($output); ExitCode = $exitCode }
+                    # 구분 정보는 Start-Job이 객체를 직렬화하기 전에 확인한다.
+                    $diagnostics = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+                    $response = @($output | Where-Object { $_ -is [string] -and $_.Trim() })
+                    [pscustomobject]@{
+                        Output = @($output)
+                        ExitCode = $exitCode
+                        Denied = [bool]($diagnostics -match 'auto-denied|permission_cancelled')
+                        Empty = $response.Count -eq 0
+                    }
                 } catch {
                     [pscustomobject]@{ Output = @($_.Exception.Message); ExitCode = 1 }
                 }
@@ -149,6 +157,8 @@ try {
             if ($providerExitCode -ne 0) {
                 throw "Antigravity exited with code $providerExitCode"
             }
+            if ($jobResult.Denied) { throw 'Antigravity permission denied' }
+            if ($jobResult.Empty) { throw 'Antigravity empty response' }
         }
     }
     Write-Log "Worker $WorkerId finished successfully" "Green"

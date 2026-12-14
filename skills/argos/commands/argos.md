@@ -16,8 +16,8 @@ description: 설계 산출물 대비 구현 검증 — 준공검사 감리 (아�
    - Phase 2: Runtime Verification (빌드, 단위 테스트, E2E)
    - Phase 3: API Spec Verification (api-spec.md vs 실제 라우트)
    - Phase 3A: MCP Spec Verification (mcp-spec.md vs 실제 등록 도구)
-   - Phase 4: QA Scenario Checklist (qa-scenarios.md 항목별 통과/실패)
-   - Phase 4A: 완료 기준 이행 감리 (checklist.md가 있을 때)
+   - Phase 4: QA 시나리오별 실행 증거와 미검증 범위 확인
+   - Phase 4A: SKILL.md의 적용 조건에 따라 정본 AC와 집계본·장부 대조
    - Phase 5: Flow Diagram Verification (flow-diagrams/ 노드 매칭)
    - Phase 6: Design Compliance (design-system.md 준수 + AI Slop + 0-10 채점)
    - Phase 7: Security Review (시크릿 + 의존성 + OWASP + STRIDE)

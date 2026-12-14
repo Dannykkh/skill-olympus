@@ -76,6 +76,8 @@ path_map = {
     "workspace_root": "workspace_root",
     "turn-id": "turn-id",
     "turn_id": "turn_id",
+    "thread-id": "thread-id",
+    "thread_id": "thread_id",
     "session-id": "session-id",
     "session_id": "session_id",
     "last-assistant-message": "last-assistant-message",
@@ -135,6 +137,8 @@ const pathMap = {
   "workspace_root": "workspace_root",
   "turn-id": "turn-id",
   "turn_id": "turn_id",
+  "thread-id": "thread-id",
+  "thread_id": "thread_id",
   "session-id": "session-id",
   "session_id": "session_id",
   "last-assistant-message": "last-assistant-message",
@@ -180,24 +184,6 @@ first_non_empty_json() {
             return 0
         fi
     done
-    return 1
-}
-
-resolve_state_file() {
-    local base_dir="$1"
-    local candidates=(
-        "$base_dir/.codex/loop-state.md"
-        "$base_dir/.claude/loop-state.md"
-        "$base_dir/.chronos/loop-state.md"
-    )
-
-    for candidate in "${candidates[@]}"; do
-        if [ -f "$candidate" ]; then
-            printf '%s' "$candidate"
-            return 0
-        fi
-    done
-
     return 1
 }
 
@@ -267,7 +253,8 @@ upsert_frontmatter_value() {
     awk -v key="$key" -v value="$raw_value" '
         BEGIN { seen = 0; boundary = 0 }
         {
-            if ($0 ~ ("^" key ":")) {
+            sub(/\r$/, "")
+            if (boundary == 1 && $0 ~ ("^" key ":")) {
                 print key ": " value
                 seen = 1
                 next
@@ -302,26 +289,13 @@ should_stop_loop() {
         return 1
     fi
 
-    # 느슨한 서술형 패턴은 진행 보고를 완료로 오인해 조기 종료시키므로 마커만 검사한다.
-    if printf '%s' "$output" | grep -qiE 'Chronos Complete'; then
-        return 0
+    if [ -z "$promise" ] || [ "$promise" = "null" ]; then
+        printf '%s\n' "$FIRST_REPORT_LINE" | grep -qiE '^[[:space:]#=*═_-]*Chronos[[:blank:]]+Complete[[:space:]#=*═_-]*$'
+        return
     fi
-
-    if [ -n "$promise" ] && [ "$promise" != "null" ]; then
-        # 내용이 일치하지 않는 promise는 종료로 인정하지 않는다 — 거짓/불일치 promise를
-        # 종료로 보상하면 검증 게이트가 무력화됨 (SKILL.md "거짓 promise 출력 금지"와 짝).
-        local promise_text=""
-        promise_text="$(printf '%s' "$output" | perl -0777 -ne 'if (/<promise>(.*?)<\/promise>/s) { my $x=$1; $x =~ s/^\s+|\s+$//g; print $x; }' 2>/dev/null || true)"
-        if [ -n "$promise_text" ]; then
-            # 정확 일치 또는 포함 매칭
-            if [ "$promise_text" = "$promise" ] || echo "$promise_text" | grep -qF "$promise" || echo "$promise" | grep -qF "$promise_text"; then
-                return 0
-            fi
-            debug_log "promise-mismatch: got '$promise_text' expected '$promise' — not a completion"
-        fi
-    fi
-
-    return 1
+    local promise_text
+    promise_text="$(printf '%s' "$output" | perl -0777 -ne 'if (m{^[ \t]*<promise>([^\r\n]*)</promise>[ \t]*(?:\r?\n\s*#tags:[^\r\n]*)?\s*\z}m) { my $v=$1; $v =~ s/^\s+|\s+$//g; print $v; }' 2>/dev/null || true)"
+    [ "$promise_text" = "$promise" ]
 }
 
 PAYLOAD="$(read_payload "${1:-}")"
@@ -340,18 +314,23 @@ if [ ! -d "$BASE_DIR" ]; then
 fi
 
 # Codex notify payload can point at a subdirectory. Loop state is stored at the
-# project root, so normalize before looking for .codex/.claude state files.
+# project root, so normalize before looking for the Codex state file.
 GIT_ROOT_NORMALIZED="$(git -C "$BASE_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
 if [ -n "$GIT_ROOT_NORMALIZED" ] && [ -d "$GIT_ROOT_NORMALIZED" ]; then
     BASE_DIR="$GIT_ROOT_NORMALIZED"
 fi
 
-STATE_FILE="$(resolve_state_file "$BASE_DIR" || true)"
-if [ -z "$STATE_FILE" ]; then
+STATE_FILE="$BASE_DIR/.codex/loop-state.md"
+if [ ! -f "$STATE_FILE" ]; then
     exit 0
 fi
 
-FRONTMATTER="$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$STATE_FILE")"
+FRONTMATTER="$(awk '
+    { sub(/\r$/, "") }
+    NR == 1 && $0 != "---" { exit }
+    NR > 1 && $0 == "---" { print header; exit }
+    NR > 1 { header = header $0 ORS }
+' "$STATE_FILE")"
 if [ -z "$FRONTMATTER" ]; then
     remove_state_file "invalid-state-frontmatter"
     exit 0
@@ -364,10 +343,11 @@ STATE_SESSION="$(fm_value "session_id")"
 LAST_TURN_ID="$(fm_value "last_turn_id")"
 
 TURN_ID="$(first_non_empty_json "turn-id" "turn_id" || true)"
-HOOK_SESSION="$(first_non_empty_json "session-id" "session_id" || true)"
+HOOK_SESSION="$(first_non_empty_json "thread-id" "thread_id" "session-id" "session_id" || true)"
 LAST_OUTPUT="$(first_non_empty_json "last-assistant-message" "last_assistant_message" || true)"
 
-if [ -n "$STATE_SESSION" ] && [ -n "$HOOK_SESSION" ] && [ "$STATE_SESSION" != "$HOOK_SESSION" ]; then
+if ! [[ "$HOOK_SESSION" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] || [ "$STATE_SESSION" != "$HOOK_SESSION" ]; then
+    debug_log "skip: missing or mismatched loop owner"
     exit 0
 fi
 
@@ -393,11 +373,6 @@ if ! [[ "$ITERATION" =~ ^[0-9]+$ ]] || ! [[ "$MAX_ITERATIONS" =~ ^[0-9]+$ ]]; th
     exit 0
 fi
 
-if [ "$MAX_ITERATIONS" -gt 0 ] && [ "$ITERATION" -ge "$MAX_ITERATIONS" ]; then
-    remove_state_file "loop-exhausted: max-iterations=$MAX_ITERATIONS (not success)"
-    exit 0
-fi
-
 # An explicit report heading stops parked work without claiming success.
 # Only the first nonblank line can be a terminal report heading.
 FIRST_REPORT_LINE=""
@@ -414,7 +389,12 @@ if should_stop_loop "$LAST_OUTPUT" "$COMPLETION_PROMISE"; then
     exit 0
 fi
 
-PROMPT_TEXT="$(awk '/^---$/{i++; next} i>=2' "$STATE_FILE")"
+if [ "$MAX_ITERATIONS" -gt 0 ] && [ "$ITERATION" -ge "$MAX_ITERATIONS" ]; then
+    remove_state_file "loop-exhausted: max-iterations=$MAX_ITERATIONS (not success)"
+    exit 0
+fi
+
+PROMPT_TEXT="$(awk '{ sub(/\r$/, "") } i < 2 && $0 == "---" { i++; next } i >= 2' "$STATE_FILE")"
 PROMPT_TEXT="${PROMPT_TEXT#"${PROMPT_TEXT%%[![:space:]]*}"}"
 PROMPT_TEXT="${PROMPT_TEXT%"${PROMPT_TEXT##*[![:space:]]}"}"
 if [ -z "$PROMPT_TEXT" ]; then
@@ -449,9 +429,9 @@ LOG_FILE="$DOCS_DIR/codex-resume.log"
     printf -- "- Park blocked issues in docs/chronos/chronos-log.md with a reason ('Parked: {issue} - {reason}') and move on; parked issues do not count as actionable work.\n"
     printf -- '- Do not ask the user to continue.\n'
     printf -- '- Keep changes inside the saved scope and avoid unrelated refactors.\n'
-    printf -- "- Report 'Chronos Complete' only when every requirement is proved and the verification gate passes. If no actionable work remains but unproved requirements are parked, start the report with 'Chronos Blocked' and include an Owner Decision Brief per parked issue; do not output a completion promise.\n"
+    printf -- "- Write 'Chronos Complete' alone on the first line only when every requirement is proved and the verification gate passes. If no actionable work remains but unproved requirements are parked, start the report with 'Chronos Blocked' and include an Owner Decision Brief per parked issue; do not output a completion promise.\n"
     if [ -n "$COMPLETION_PROMISE" ] && [ "$COMPLETION_PROMISE" != "null" ]; then
-        printf -- '- Only after every requirement is proved and the verification gate actually passes, output <promise>%s</promise>. Never output a promise that is not literally true.\n' "$COMPLETION_PROMISE"
+        printf -- '- Only after every requirement is proved and the verification gate actually passes, put this exact text on the final line before any tags: <promise>%s</promise>. Never output a promise that is not literally true.\n' "$COMPLETION_PROMISE"
     fi
     if [ "$MAX_ITERATIONS" -gt 0 ] && [ "$NEXT_ITERATION" -ge "$MAX_ITERATIONS" ]; then
         printf -- '- NOTE: this is the final allowed iteration (%s/%s). If the work is not done, stop changing things and report the current state honestly as EXHAUSTED (incomplete): leave a requirement-to-evidence table, and do NOT output <promise> or "Chronos Complete" unless the verification gate actually passed.\n' "$NEXT_ITERATION" "$MAX_ITERATIONS"
@@ -460,7 +440,7 @@ LOG_FILE="$DOCS_DIR/codex-resume.log"
 
 if [ "${CHRONOS_DRY_RUN:-0}" = "1" ]; then
     cp "$PROMPT_FILE" "$DOCS_DIR/codex-resume-preview.txt"
-    debug_log "dry-run: prepared resume prompt at $PROMPT_FILE"
+    debug_log "dry-run: resume $HOOK_SESSION - prepared prompt at $PROMPT_FILE"
     exit 0
 fi
 
@@ -480,7 +460,7 @@ printf -v base_q '%q' "$BASE_DIR"
 printf -v prompt_q '%q' "$PROMPT_FILE"
 printf -v log_q '%q' "$LOG_FILE"
 printf -v codex_q '%q' "$CODEX_BIN"
-resume_cmd="cd $base_q && $codex_q exec --skip-git-repo-check resume --last - < $prompt_q >> $log_q 2>&1; status=\$?; rm -f $prompt_q; exit \$status"
+resume_cmd="cd $base_q && $codex_q exec --skip-git-repo-check resume $HOOK_SESSION - < $prompt_q >> $log_q 2>&1; status=\$?; rm -f $prompt_q; exit \$status"
 nohup bash -lc "$resume_cmd" >/dev/null 2>&1 &
 
 debug_log "spawned: turn=${TURN_ID:-none} next=$NEXT_ITERATION state=$STATE_FILE"

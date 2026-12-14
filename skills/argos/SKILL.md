@@ -52,7 +52,7 @@ GS 입력이 없는 일반 실행은 기존 절차를 따른다. 필수 참조 �
 3. 없으면 현재 런타임의 전역 `SKILLS-CATALOG.md`를 읽습니다. Codex는
    `$CODEX_HOME/SKILLS-CATALOG.md`(미설정이면 `~/.codex/SKILLS-CATALOG.md`), Claude와
    Grok 호환 표면은 `~/.claude/SKILLS-CATALOG.md`, Antigravity는
-   `~/.gemini/antigravity-cli/SKILLS-CATALOG.md`입니다. 첫 번째 셀이 정확히 `<name>`인 행
+   `~/.gemini/antigravity-cli/skills/.olympus/SKILLS-CATALOG.md`입니다. 첫 번째 셀이 정확히 `<name>`인 행
    (`| <name> | ... | ... | <읽을 경로> |`) 하나를 찾아 `읽을 경로`의 절대 `SKILL.md`를
    그대로 사용합니다. 정확한 이름의 행이 0개이거나 2개 이상이면 해석 실패이며 다른 행이나
    레지스트리 경로를 추측하지 않습니다.
@@ -87,16 +87,16 @@ GS 입력이 없는 일반 실행은 기존 절차를 따른다. 필수 참조 �
 
 ```
 아르고스(Argos) — 100개의 눈으로 감리 시작
-순서: Detect → Phase 0 (CPS 추적) → Phase 1 (정적) → Phase 2 (런타임) → Phase 3 (API) → Phase 3A (MCP) → Phase 4 (QA) → Phase 5 (도면) → Phase 6 (디자인) → Phase 7 (보안) → Phase 8 (도메인사전) → 수리 → 최종 재점검 → Report
+순서: Detect → Phase 0 (CPS 추적) → Phase 1 (정적) → Phase 2 (런타임) → Phase 3 (API) → Phase 3A (MCP) → Phase 4 (QA) → Phase 4A (완료 기준) → Phase 5 (도면) → Phase 6 (디자인) → Phase 7 (보안) → Phase 8 (도메인사전) → 수리 → 최종 재점검 → Report
 ```
 
 ### 2. Resolve Planning Directory
 
 계획 산출물 디렉토리를 찾습니다:
 
-1. `$ARGUMENTS`로 전달된 경로
-2. `docs/plan/*/spec.md` 패턴으로 자동 탐색 (Glob) — **archive/ 경로 제외** (결과에서 `archive` 포함된 경로 필터링)
-3. 못 찾으면 → 현재 CLI의 질문 방식으로 경로 요청
+1. 명시한 경로 또는 현재 실행에서 인계받은 `planning_dir`를 사용합니다. 지정한 계획의 파일이 없어도 다른 계획을 대신 읽지 않습니다.
+2. 단독 실행에서 경로가 없을 때만 `docs/plan/*/spec.md`를 탐색합니다. `archive/` 경로는 제외합니다.
+3. 대상이 불명확하면 경로를 확인합니다. 무인 실행이면 미확정 범위를 `UNVERIFIED`로 반환합니다.
 
 ### 3. Scan Artifacts
 
@@ -112,7 +112,7 @@ GS 입력이 없는 일반 실행은 기존 절차를 따른다. 필수 참조 �
   api-spec.md          → Phase 3 (API 일치)
   mcp-spec.md          → Phase 3A (MCP 일치, `NOT APPLICABLE: no MCP`면 사유만 확인)
   qa-scenarios.md      → Phase 4 (QA 시나리오)
-  checklist.md (+ checklist-status.md) → Phase 4A (완료 기준 이행)
+  sections/의 AC, checklist.md 또는 checklist-status.md → Phase 4A (완료 기준 이행)
   flow-diagrams/index.md      → Phase 5 (도면 대조)
   docs/domain-dictionary.md   → Phase 8 (도메인사전 감리)
 ```
@@ -197,7 +197,7 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 1
 
 품질 검증 중 spec과 무관한 일반 코드 품질(버그·타입 안전성·중복)은 자체 스캔을 중복하지 않고 네이티브 결과를 재사용합니다:
 
-- **같은 세션에 code-reviewer 보고서가 이미 있으면** 그 발견을 그대로 병합 — 재실행 금지
+- 같은 대상 버전과 범위의 code-reviewer 보고서가 있으면 발견을 병합합니다. 변경·미확인 범위만 다시 검토합니다.
 - Claude: Skill 목록에 `code-review`가 있으면 호출 (⚠️ `ultra` 호출 금지 — 클라우드 과금, 사용자 트리거 전용)
 - Codex: `codex review --uncommitted` 또는 `--base <브랜치>`
 - 네이티브 부재, 또는 감리 대상이 diff가 아니라 전체 코드베이스인 경우 → 위 품질 검증 체크리스트를 읽기 전용 작업자나 메인 컨텍스트에서 실행
@@ -217,9 +217,8 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 1
 
 ### Phase 2: 런타임 검증
 
-See [verify-protocol.md](references/verify-protocol.md) — Phase 2
-
-빌드, 테스트, E2E를 실행하여 검증합니다.
+빌드, 테스트, E2E를 검증합니다. Phase 2·4·4A의 동일 검사에는 [검증 절차](references/verify-protocol.md)
+Phase 2의 **실행 증거 대조**를 적용합니다. 필수 재실행과 독립 최종 재점검은 유지합니다.
 
 > 네이티브 `/run`·`/verify`와의 관계: 둘은 단발 동작 확인용이고, 이 Phase는 감리 보고서에 들어갈
 > 구조화된 검증 결과(빌드/테스트/E2E 파싱)를 만들기 위한 자체 절차입니다 — 의도된 설계.
@@ -259,28 +258,21 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 3A
 
 ### Phase 4: QA 시나리오 검증
 
-`qa-scenarios.md`가 있는 경우만 실행.
-
-See [verify-protocol.md](references/verify-protocol.md) — Phase 4
-
-1. 각 테스트 케이스를 코드/테스트 결과 기반으로 판정
-2. `qa-scenarios.md`의 체크박스를 ✅/❌ 마킹
-3. 통과율 집계 (정상/에러/엣지 케이스별)
+선택한 계획의 QA 원본에 [검증 절차](references/verify-protocol.md) Phase 4를 적용합니다.
+원래 QA ID·관련 AC별로 실행 결과와 정적 확인을 구분합니다. 처음부터 대상이 없으면 생략하고,
+기록된 원본이 사라졌으면 해당 범위를 `NOT RUN`으로 남깁니다.
 
 ### Phase 4A: 완료 기준 이행 감리
 
-`checklist.md`가 있는 경우만 실행. 형식·상태·증거 규칙은 젭마인 `references/acceptance-checklist-guide.md`입니다.
+섹션 AC·집계본·장부 중 하나라도 있거나 기존 기록에 AC가 있으면 실행합니다.
+젭마인 `references/acceptance-checklist-guide.md`와 [검증 절차](references/verify-protocol.md) Phase 4A를 따릅니다.
 
-1. `checklist-status.md` 장부가 있으면 `proved` 행의 증거를 다시 실행·확인합니다(인용된 테스트·명령 재실행, 관찰 재현).
-   다시 실행해 실패하면 `contradicted`, 다시 실행할 수 없으면 `weak`로 기록합니다(가이드의 '다시 확인했을 때' 규칙).
-   `proved`가 아닌 행도 검증 열이나 장부의 증거로 지금 만족하는지 확인해 감리 판정을 적습니다. 검증 열 밖의 실행 증거도 인정합니다.
-2. 장부가 없으면 `checklist.md`의 검증 열을 기준으로 각 AC를 직접 확인하고 "이행 장부 없음"을 경고합니다.
-3. 감리는 구현 장부를 고치지 않습니다. 감리 판정은 보고서에만 적습니다.
-4. 집계: AC별 감리 판정(proved/weak/missing/contradicted), 장부 상태와 다른 행, 미이행 AC(감리 판정이 `proved`가 아닌 행).
-5. 원인을 나눕니다: 두 AC가 서로 모순되면(가이드의 '계약 모순') **설계 결함 — 계약 변경 필요**, 그 밖은 **구현 미이행**.
-6. AI 품질 AC는 젭마인 `references/tripwire-guide.md`의 `처리 경계와 평가 재현성`으로 평가 조건과 사례별 실행 증거를 대조합니다. UI/API 테스트만으로 품질을 증명하지 않습니다. 재현 불가·평가셋/채점 기준이 다른 비교는 `weak`, 고정 기준에서 실제 실패하면 `contradicted`입니다. 품질 AC 자체가 빠졌으면 설계 보완으로 보고하고 AI 품질 검증을 PASS로 표시하지 않습니다.
+1. 정본의 유효 AC를 `checklist.md`와 `checklist-status.md`에 일대일 대조합니다. 장부에 없는 AC도 직접 확인합니다.
+2. 감리 판정과 장부의 차이는 보고서에만 남깁니다. 두 AC가 서로 모순되면 **설계 결함 — 계약 변경 필요**로 분리합니다.
+3. AI 품질 AC는 젭마인 `references/tripwire-guide.md`의 `처리 경계와 평가 재현성`으로 평가 조건과 사례별 실행 증거를 대조합니다. UI/API 테스트만으로 품질을 증명하지 않습니다. 재현 불가·평가셋/채점 기준이 다른 비교는 `weak`, 고정 기준에서 실제 실패하면 `contradicted`입니다. 품질 AC 자체가 빠졌으면 설계 보완으로 보고하고 AI 품질 검증을 PASS로 표시하지 않습니다.
 
-**등급 영향:** `missing`·`contradicted`가 1개라도 있으면 FAIL, `weak`만 남으면 CONDITIONAL. FAIL 사유에 원인 구분을 적어 재시공(구현 미이행)과 계약 변경(설계 결함)을 섞지 않습니다.
+**등급 영향:** 감리 판정에 `missing`·`contradicted`가 1개라도 있으면 FAIL입니다.
+`weak` 또는 정본·ID 대조의 미해결 불일치가 남으면 최대 CONDITIONAL입니다.
 
 ### Phase 5: 프로세스 도면 검증
 
@@ -447,7 +439,8 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 2. 기존 파일 → <planning_dir>/archive/verify-report-{YYYY-MM-DD-HHMM}.md 로 이동
 ```
 
-메인 컨텍스트만 기존 보고서를 archive하고 Phase 0~7 결과를 합쳐
+읽기 전용 감리는 파일 이동·작성 없이 응답으로 보고하고 `--report-only`는 기존 보고서만 표시합니다.
+쓰기 가능한 감리에서 메인 컨텍스트만 기존 보고서를 archive하고 대상 Phase 결과를 합쳐
 `<planning_dir>/verify-report.md`를 작성합니다. 읽기 전용 작업자는 이 경로를 수정하지 않습니다.
 
 ### 보고서 구조
@@ -490,10 +483,10 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 {도구 대조 테이블 + 도구별 계약 위반 + tools/list 대조 또는 NOT RUN}
 
 ## Phase 4: QA 시나리오 검증
-{통과율 테이블 + 실패 항목}
+{선택한 QA 원본 경로 + 원래 ID·관련 AC별 결과와 실행 근거 + 통과/전체·실패·미실행 범위}
 
 ## Phase 4A: 완료 기준 이행 감리
-{AC별 감리 판정 + 장부와 다른 행 + 미이행 AC 목록}
+{유효 AC별 감리 판정과 근거 + 장부와 다른 행·누락 ID + 미이행 AC 목록}
 
 ## Phase 5: 프로세스 도면 검증
 {노드 매칭 테이블 + 누락 노드}
@@ -527,6 +520,17 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 
 ## 결과 보고 및 자동 수정
 
+제품을 편집하기 전에 변경할 조건을 공유하는 기존 검사와 새 검사를 찾습니다. 처음에 통과한
+단언도 다른 호출 경로까지 포함해 전제·입력·기대값을 원문과 대조합니다.
+테스트가 틀렸다면 먼저 바로잡고, 관련 기존 검사와 새 경계 검사를 변경 전 구현에서 함께 실행합니다.
+이때 확인한 계약 위반만 수리하고 같은 검사로 재검증합니다.
+
+자원 사용 위험은 보고하되 기존 입력을 거절하게 되는 새 상한·형식 제한은
+승인된 근거가 있어야 도입합니다. 근거가 없으면 영향과 선택지를
+분리해 기록하고, 그 제한을 전제로 만든 테스트 실패를 제품 결함으로 세지 않습니다.
+자료형이나 허용 범위에 여러 해석이 가능하면 해당 입력의 기존 응답과 상태 변화를 먼저 확인합니다.
+해석이 갈리는 동작은 그대로 두고 미확인으로 보고합니다. 같은 코드의 명확한 위반은 계속 수리합니다.
+
 검증 결과를 사용자에게 표시한 후:
 
 - **PASS**: 수리를 건너뛰고 아래 최종 재점검으로 진행합니다.
@@ -539,6 +543,9 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 ### 최종 재점검과 종료
 
 전체 감리는 1차 검사와 수리 후, 수리할 결함이 없었더라도 별도의 최종 재점검을 수행합니다.
+구현자 테스트가 모두 통과해도 원문에서 제한 대상·적용 환경을 독립적으로 복원해 반례를 실측합니다.
+수리로 입력 허용 범위가 바뀌면 이전에 통과한 유효 입력을 같은 조건으로 다시 실행합니다.
+승인 없이 정상 동작을 좁힌 경우 수리 성공으로 판정하지 않습니다.
 범위 지정 `--phase`는 선택한 범위만 재점검하며 전체 준공검사로 보고하지 않습니다.
 `--report-only`는 재점검을 실행하지 않고, 읽기 전용 요청은 허용된 기존 검사와 응답 보고만 합니다.
 재점검의 범위·실행·새 결함 처리·상한은 [verify-protocol.md](references/verify-protocol.md)의

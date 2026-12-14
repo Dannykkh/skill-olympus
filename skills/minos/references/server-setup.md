@@ -1,84 +1,44 @@
 # Server Setup — minos 서버 준비 상세
 
-## 서버 환경 감지 (Step 3-1)
+## 실행 대상 확인 (Step 3-1)
 
-```
-판단 순서:
-1. docker-compose.yml (또는 docker-compose.yaml, compose.yml) 존재?
-   → Docker 모드 (DB, 백엔드, 프론트 통합 실행)
-2. package.json의 "dev" 또는 "start" 스크립트 존재?
-   → Dev Server 모드
-3. manage.py 존재? (Django)
-   → python manage.py runserver
-4. 전부 없음 → 사용자에게 안내
-```
+선택한 API·워커 하네스가 자체 환경을 준비하거나 별도 앱 서버를 쓰지 않으면 그 절차만 수행합니다.
+그 외에는 다음 순서로 대상을 정합니다.
 
-## 포트 정리 (Step 3-2)
+1. Zeus에서 인계받은 `phases.docker.result` 또는 지정한 테스트 환경을 먼저 확인합니다. 실행 ID,
+   대상 버전·환경, `owner`, 서비스별 실제 `baseURL`, 컨테이너 ID 또는 PID·시작 시각을 대조합니다.
+   대상이 일치하고 헬스체크가 통과하면 재사용합니다. 다른 앱이 같은 포트에서 응답한 것은 근거가 되지 않습니다.
+2. 인계 대상이 불일치하면 다른 서버에 임의로 연결하지 않습니다. Zeus가 소유한 환경은 Zeus에 재준비를 요청하고
+   확인할 수 없는 검사는 `NOT RUN`으로 남깁니다. 독립 실행 가능한 검사는 계속합니다.
+3. 단독 실행에서 새 환경이 필요하면 프로젝트의 테스트용 Compose, 개발 서버 스크립트, Django 등 실제
+   실행 경로를 확인합니다. DB·큐는 앱에 필요할 때만 격리된 테스트 데이터로 준비합니다.
 
-**타겟 포트를 확인하고, 점유 중이면 해당 프로세스를 종료합니다.**
-새 포트로 열리면 baseURL이 꼬이므로 반드시 지정 포트로 실행해야 합니다.
+## 포트 선택 (Step 3-2)
 
-```
-타겟 포트 결정:
-1. playwright.config.ts의 baseURL에서 포트 추출
-2. .env 또는 .env.test의 PORT 값
-3. docker-compose.yml의 ports 매핑
-4. 기본값: 3000 (프론트), 8080 (백엔드)
-```
-
-**포트 점유 프로세스 종료 (Bash):**
-- **Windows**: `powershell -Command "Get-NetTCPConnection -LocalPort {PORT} -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"`
-- **Linux/Mac**: `lsof -ti:{PORT} | xargs kill -9 2>/dev/null`
+새 로컬 서버는 `127.0.0.1`에 바인딩하고 동적 할당 또는 빈 포트를 사용합니다.
+설정한 포트가 이미 사용 중이면 기존 프로세스·컨테이너를 그대로 두고 다른 포트를 사용합니다.
+고정 주소를 변경할 수 없으면 영향을 받는 검사만 차단 사유와 함께 보고합니다.
 
 ## 서버 실행 (Step 3-3)
 
-### Docker 모드 (우선)
+- Compose는 실행 전용 `compose_project`와 실제 테스트용 파일 경로 `compose_file`을 고정합니다.
+  고정 이름·공유 데이터·외부 포트가 기존 환경과 충돌하지 않는지 확인한 뒤
+  `docker compose -p "{compose_project}" -f "{compose_file}" up -d --build`로 시작합니다.
+  같은 프로젝트와 파일을 지정해 `port "{service}" "{container_port}"`로 실제 바인딩을 확인합니다.
+- 개발 서버는 기존 실행 명령에 테스트 호스트와 포트를 전달하고 실제 리스닝 주소를 확인합니다.
+- 실행 기록에 대상 버전·실행 ID와 실제 `baseURL`을 남깁니다. Minos가 직접 시작한 자원만
+  `owner=minos`로 표시합니다. 시작 직후 프로젝트·파일·서비스·컨테이너 ID 또는 PID·시작 시각을
+  기록하고 부분 기동 실패 시에도 Step 7에서 정리할 수 있게 합니다.
 
-```bash
-# 기존 컨테이너 정리 + 빌드 + 실행
-docker compose down --remove-orphans 2>/dev/null
-docker compose up -d --build
+## 헬스체크와 테스트 연결 (Step 3-4)
 
-# 헬스체크 대기 (최대 120초)
-# docker-compose.yml에 healthcheck가 있으면 그것을 사용
-# 없으면 baseURL에 HTTP 요청으로 확인
-```
+실제 `baseURL`에서 프로젝트의 헬스 경로와 기대 응답을 확인합니다. 신규 서버 준비 대기는
+2초 간격으로 Compose 최대 120초, 개발 서버 최대 60초입니다. 실패하면 해당 서버에 의존하는
+검사를 `NOT RUN`으로 기록하고, 기존에 실행 가능한 검사는 계속합니다.
 
-장점:
-- DB (PostgreSQL, MySQL 등)가 함께 올라옴
-- Redis, 큐 등 인프라 의존성 해결
-- 프로덕션과 동일한 환경에서 테스트
-
-### Dev Server 모드 (fallback)
-
-```bash
-# 백그라운드로 dev 서버 실행
-npm run dev &    # 또는 yarn dev, pnpm dev
-DEV_SERVER_PID=$!
-
-# 헬스체크 대기 (최대 60초, 2초 간격)
-for i in $(seq 1 30); do
-  curl -s -o /dev/null -w "%{http_code}" http://localhost:{PORT} | grep -q "200\|301\|302" && break
-  sleep 2
-done
-```
-
-## 헬스체크 (Step 3-4)
-
-```
-baseURL에 HTTP GET 요청:
-├── 200/301/302 → ✅ 서버 준비 완료
-├── 타임아웃 (120초 초과) → ❌ 실패 보고 후 테스트 중단
-└── 연결 거부 → 재시도 (2초 간격)
-```
-
-헬스체크 통과 시 표시:
-```
-🚀 서버 준비 완료
-  모드: {Docker / Dev Server}
-  URL: http://localhost:{PORT}
-  DB: {PostgreSQL 15 / MySQL 8 / 없음}
-```
+선택한 하네스에 검증된 실제 URL을 전달하고 테스트 요청이 해당 대상을 사용했는지 확인합니다.
+Playwright를 쓰는 경우에만 해당 실행의 `baseURL`과 자동 서버 시작 설정을 대조해 중복 기동을 방지합니다.
+Healer가 서버 코드를 변경하면 실행 주체가 바뀐 버전을 반영하고 다시 확인한 후 영향 검사를 진행합니다.
 
 ## 사전 조건 + CPU 감지 (Step 4 보조)
 
@@ -96,16 +56,11 @@ baseURL에 HTTP GET 요청:
   예상 RAM: ~{코어/2 * 200}MB (Worker당 ~200MB)
 ```
 
-## 서버 정리 (Step 6 후처리)
+## 서버 정리 (Step 7)
 
-테스트 완료 후 Step 3에서 실행한 서버를 정리합니다:
-
-```
-Docker 모드:
-  → docker compose down (컨테이너 중지 + 제거)
-  → 볼륨은 유지 (다음 테스트에서 재사용)
-
-Dev Server 모드:
-  → $DEV_SERVER_PID 프로세스 종료
-  → kill $DEV_SERVER_PID 2>/dev/null
-```
+QA와 필요한 재검증이 끝나거나 실패·중단되면 이번 실행의 `owner=minos` 자원만 정리합니다.
+실행 기록과 실제 프로젝트·파일·서비스·컨테이너 ID 또는 PID·시작 시각을 다시 대조합니다.
+일치한 자원만 중지하고 이번에 만든 임시 컨테이너와 다른 사용자가 없는 전용 네트워크만 제거합니다.
+기존 데이터는 보존합니다.
+Zeus가 전달한 환경, 기존 사용자 서버, 소유권이 불명확한 자원은 중지하지 않습니다.
+정리 결과와 남은 자원·사유를 Step 7 보고서에 남깁니다.

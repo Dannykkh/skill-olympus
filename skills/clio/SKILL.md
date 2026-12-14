@@ -3,7 +3,7 @@ name: clio
 description: >
   마무리투수(Closer) + 역사의 뮤즈. 파이프라인 최종 점검(GO/NO-GO 판정) +
   소스 기반 흐름도 추출 + 문서 산출물(PRD, 기술문서, 매뉴얼) 일괄 생성.
-  /clio, 클리오, 마무리, 최종 점검, 산출물 생성 요청에 실행한다. 레거시 호출명은 /closer와 클로저다.
+  /clio, 클리오, 프로젝트 마무리, 릴리스 최종 점검, 프로젝트 산출물 생성 요청에 실행한다. 레거시 호출명은 /closer와 클로저다.
 ---
 
 # Clio (클리오) — 마무리투수 + 역사의 뮤즈
@@ -53,7 +53,7 @@ GS 입력이 없는 일반 실행은 기존 절차를 따른다. 필수 참조 �
 3. 없으면 현재 런타임의 전역 `SKILLS-CATALOG.md`를 읽습니다. Codex는
    `$CODEX_HOME/SKILLS-CATALOG.md`(미설정이면 `~/.codex/SKILLS-CATALOG.md`), Claude와
    Grok 호환 표면은 `~/.claude/SKILLS-CATALOG.md`, Antigravity는
-   `~/.gemini/antigravity-cli/SKILLS-CATALOG.md`입니다. 첫 번째 셀이 정확히 `<name>`인 행
+   `~/.gemini/antigravity-cli/skills/.olympus/SKILLS-CATALOG.md`입니다. 첫 번째 셀이 정확히 `<name>`인 행
    (`| <name> | ... | ... | <읽을 경로> |`) 하나를 찾아 `읽을 경로`의 절대 `SKILL.md`를
    그대로 사용합니다. 정확한 이름의 행이 0개이거나 2개 이상이면 해석 실패이며 다른 행이나
    레지스트리 경로를 추측하지 않습니다.
@@ -84,7 +84,7 @@ native fallback을 사용합니다. fallback도 실행할 수 없는 작업은 `
   설계사        포세이돈        감리관     QA 실사      마무리투수 + 기록자
 ```
 
-**전제 조건:** 구현이 완료된 상태. argos/minos는 선행 권장이지만 필수는 아님.
+**전제 조건:** 구현 후 실행합니다. argos/minos 선행은 기본 권장이며 요청·명세·AC가 정한 필수 검증을 따릅니다.
 
 ---
 
@@ -107,11 +107,13 @@ Clio(클리오) — 마무리투수 등판
 2. 없으면 현재 디렉토리에서 자동 감지:
    - `package.json`, `pom.xml`, `pyproject.toml`, `*.csproj` 등 프로젝트 파일 탐색
    - `src/`, `app/`, `lib/` 등 소스 디렉토리 탐색
-3. 기존 산출물 수집 (archive/ 경로 제외):
-   - `docs/plan/*/spec.md` — 설계 산출물
-   - `docs/plan/*/verify-report.md` — argos 감리 보고서
-   - `docs/flow-diagrams/` — 기존 흐름도
-   - Playwright/Cypress 테스트 결과 — minos 결과
+3. 산출물을 옮기기 전에 현재 요청·인계가 지정한 계획과 실행을 확인합니다. Zeus에서 이어받으면
+   같은 실행의 `docs/zeus/zeus-state.json`에서 `artifacts.plan`의 부모를 `<planning_dir>`로 삼고
+   프로젝트 루트 기준으로 실제 섹션·감리·QA 경로를 확인합니다. 소스 경로와 계획 경로를 구분합니다.
+4. 단독 실행에서는 지정된 계획이 없을 때만 `docs/plan/*/spec.md` 등에서 현재 범위와 일치하는
+   계획을 찾습니다. archive/·다른 계획의 결과를 섞거나 최신순으로 고르지 않습니다. 후보가 충돌하거나
+   인계된 계획이 누락되면 경로와 미확인 범위를 Phase 1의 불일치로 보고합니다. 처음부터 계획이 없는
+   프로젝트는 코드와 현재 실행 증거로 점검합니다.
 
 상태 출력:
 
@@ -120,11 +122,12 @@ Clio(클리오) — 마무리투수 등판
   프로젝트: {project-name}
   기술 스택: {tech-stack}
   소스 경로: {src-path}
+  선택 계획: {planning_dir | 계획 없음 | 미확인 사유}
 
 📋 기존 산출물:
   설계(spec):        {있음/없음}
   감리(argos):       {PASS/CONDITIONAL/FAIL | 없음}
-  QA(minos):         {통과율 N% | 없음}
+  QA(minos):         {최종 등급 | 미실행 | 미확인}
   흐름도:            {N개 | 없음}
 ```
 
@@ -176,10 +179,16 @@ docs/
 
 | 항목 | 수집 방법 | 없으면 |
 |------|----------|--------|
-| argos 감리 보고서 | `docs/plan/*/verify-report.md` 파싱 | "미실행" 기록 |
-| minos QA 결과 | 실제 Playwright/탐색 QA 및 해당 API·워커 통합 테스트 결과 파싱; `mode: ci-audit`는 제외 | "미실행" 기록 |
-| 설계 spec | `docs/plan/*/spec.md` | "없음" 기록 |
-| 완료 기준 | `docs/plan/*/checklist.md` + `checklist-status.md` 장부 (형식: 젭마인 `references/acceptance-checklist-guide.md`). `checklist.md`가 없으면 `sections/section-*.md`에서 Acceptance Criteria 추출 | 건너뜀 |
+| argos 감리 보고서 | 인계된 경로 또는 `<planning_dir>/verify-report.md`에서 최종 등급과 미해결 범위 확인 | 미실행·미확인 구분 |
+| minos QA 결과 | 인계된 QA 원본 또는 `<planning_dir>/qa-scenarios.md`와 Step 7 결과 대조. `mode: ci-audit`는 제외 | 미실행·미확인 구분 |
+| 설계 spec | `<planning_dir>/spec.md` | spec 비교만 생략 |
+| 완료 기준 | 같은 계획의 `sections/section-*.md`, `checklist.md`, `checklist-status.md`를 1-3에서 대조 | 원래 AC가 없는 경우만 비해당 |
+
+감리·QA 결과가 현재 코드·환경·검사 범위와 일치하지 않으면 해당 검증을 미확인으로 둡니다.
+Minos 최종 등급과 자동 테스트·탐색 QA·해당 API·워커 검사 결과를 따로 기록합니다. 원래 QA ID와
+관련 AC별로 필수 또는 P0/P1 사례를 대조합니다. 자동 테스트 100%도 탐색 QA 실패나
+필수 미실행을 지우지 못합니다. 필수 또는 P0/P1 실패·누락은 PASS로 보고됐어도 ID와 사유를 남기고 NO-GO로 판정합니다.
+실제 실패와 `NOT RUN`·`UNVERIFIED`를 구분하고, 미실행인 Minos에 등급을 부여하지 않습니다.
 
 담당 기능의 멱등성·분산 처리·메시지 소비·데이터 일관성이 완료 기준이나 검증 범위에 포함되면
 내부 모듈 해석 계약으로 `code-reviewer`를 찾고 `MODULE_ROOT[code-reviewer]/references/reliability-contract.md`를
@@ -189,84 +198,72 @@ docs/
 
 ### 1-2. 코드 품질 최종 실행
 
-가능하면 general-write 역할에 아래 검증 명령을 실행시킵니다. 이 역할은 테스트·린트·타입 검사와
-도구가 생성하는 지정 임시 산출물만 소유하고, 소스나 Clio 문서를 수정하지 않습니다. 위임할 수
-없으면 메인 컨텍스트에서 명령을 순차 실행합니다.
+프로젝트의 manifest·검사 스크립트·CI 설정에서 범위에 해당하는 스택별 테스트·린트·타입 검사와
+선택적 커버리지 명령을 확인합니다. 현재 코드·환경·검사 범위가 같은 실행 증거는 한 번만 집계하고,
+근거가 없거나 변경·실패·의심이 남은 검사만 general-write 역할 또는 메인이 실행합니다.
 
-```bash
-# 테스트 실행
-npm test 2>&1 || pytest 2>&1 || go test ./... 2>&1 || dotnet test 2>&1
-
-# 린트
-npx eslint src/ 2>&1 || ruff check . 2>&1 || golangci-lint run 2>&1
-
-# 타입 체크
-npx tsc --noEmit 2>&1 || mypy . 2>&1
-
-# 테스트 커버리지 (가능하면)
-npx jest --coverage 2>&1 || pytest --cov=src 2>&1
-```
-
-프로젝트에 해당 도구가 없으면 건너뜁니다 (에러 무시).
+각 명령을 독립적으로 실행해 작업 경로·명령·종료 코드·실행 건수·로그를 기록합니다. 한 스택의
+성공으로 다른 스택의 실패를 덮거나 나머지 검사를 생략하지 않습니다. 적용되는 도구가 없으면
+`NOT RUN`과 사유를, 적용 대상이 아니면 그 근거를 남깁니다. 테스트 0개·전부 건너뜀은 통과가 아닙니다.
 
 ### 1-3. 누락 탐지
 
-spec이 있으면, **설계 대비 구현 누락**을 읽기 전용 탐색·검토 역할로 확인합니다. 이 역할은
-근거와 누락 목록만 반환하고 파일을 수정하지 않습니다. 위임이 없으면 메인이 순차 확인합니다:
+읽기 전용 탐색·검토 역할 또는 메인이 spec의 기능 목록을 실제 구현과 대조합니다. spec 유무와
+무관하게 AC가 있으면 `skills/zephermine/references/acceptance-checklist-guide.md` 중 **시작·재개·완료 전 대조**를
+적용합니다. Clio는 불일치와 근거를 구현 리더에게 보고하고 정본·집계본·장부를 수정하지 않습니다.
 
-1. spec.md에서 기능 목록 추출
-2. 소스 코드에서 해당 기능이 구현되었는지 Grep으로 확인
-3. 완료 기준: 장부가 있으면 `proved`가 아닌 AC를 누락으로 집계하고, 장부가 없으면 AC별 충족 여부를 직접 확인 ("이행 장부 없음" 경고)
-4. 누락된 기능/AC 목록 생성
+1. `sections/index.md`의 SECTION_MANIFEST에 해당하는 섹션 AC가 정본입니다. 집계본이 있어도
+   정본과 대조합니다. 구버전에서 manifest가 없으면 선택한 계획의 섹션을 직접 확인합니다.
+   섹션 없는 workpm은 승인된 제안서, 자유 모드는 실행 계획과 활동 로그의
+   `## Acceptance`를 사용합니다.
+2. 유효 AC와 장부 행을 ID별로 일대일 대조합니다. 승인된 삭제 이력은 집계에서 제외합니다.
+   빠진 행은 `missing`으로 보고하고, 중복 ID·출처 불명 행·정본 누락을 삭제로 간주하지 않습니다.
+3. `M/N proved`의 N은 유효 AC 수, M은 현재 증거가 유효한 `proved` 수입니다. 관련 변경 뒤
+   재검증 전이면 `weak`, 반증이 남으면 `contradicted`로 보고합니다. 한 AC의 필수 사례를 모두
+   대조하고, 빈 장부나 소스 검색만으로 이행을 인정하지 않습니다.
 
 ### 1-4. GO / NO-GO 판정
 
+위에서부터 처음 해당하는 판정을 적용합니다. **NO-GO가 우선**입니다.
+
 | 판정 | 조건 |
 |------|------|
-| **GO** | 테스트 1개 이상 존재 + 전체 통과 + 린트 에러 0 + 타입 에러 0 + 누락 기능 0 + (minos 실행 시) minos PASS |
-| **CONDITIONAL GO** | 테스트 통과 + Minor 린트 경고만 있음, 또는 argos/minos 미실행, 또는 minos CONDITIONAL, 또는 **테스트가 아예 없음** (0개 통과는 "전체 통과"가 아님 — GO 승격 금지) |
-| **NO-GO** | 테스트 실패, 또는 누락 기능 있음, 또는 완료 기준 AC 중 `missing`·`contradicted` 있음, 또는 argos FAIL, 또는 minos FAIL |
-
-> **공허한 통과 방지**: "테스트 전체 통과"는 테스트가 1개 이상 존재할 때만 성립합니다.
+| **NO-GO** | 테스트·린트·타입 검사 실패, 기능 누락, 유효 AC의 `weak`·`missing`·`contradicted`, 계획·정본·장부의 미해결 불일치, argos FAIL 또는 minos FAIL, 필수 또는 P0/P1 검사 실패·미실행·미확인 중 하나라도 있음 |
+| **CONDITIONAL GO** | 비필수 argos/minos 미실행·미확인, 감리 또는 QA 등급 CONDITIONAL, 테스트 0개, 경미한 경고 또는 적용 대상 린트·타입 검사의 비필수 공백이 남음 |
+| **GO** | 실제 테스트 1개 이상 전체 통과, 적용 검사와 필수 검증 통과, 누락 없음, 유효 AC 전부 proved, argos와 minos 최종 PASS |
 
 공개 사이트의 출시 점검을 요청했거나 명세·AC가 출시 조건을 요구하면
 [public-site-release.md](references/public-site-release.md)를 읽고 Phase 1에 결과를 합칩니다.
 아프로디테·구현·미노스·SEO·테미스·운영 점검의 대상과 근거를 확인하며, 필수 출시 조건의
-실패/미실행/미확인은 NO-GO입니다. 이는 위 일반 규칙의 "argos/minos 미실행 → CONDITIONAL"
-예외보다 우선합니다. 출시 점검이 요청되지 않은 실행에는 기존 판정을 유지합니다.
-> **우회 표기**: `--force` 또는 `--docs-only`로 게이트를 건너뛴 경우, 모든 산출물(FINAL-REPORT 포함) 상단에 "점검 게이트 미통과/미수행 상태로 생성됨"을 표기합니다.
+실패/미실행/미확인은 NO-GO입니다. 구현 점검과 출시 준비 판정을 구분하고 더 엄격한 판정을
+따릅니다. 출시 점검이 요청되지 않은 실행에는 기존 판정을 유지합니다.
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 마무리투수 판정: {GO / CONDITIONAL GO / NO-GO}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  테스트:       {PASS (N/N) | FAIL (N/M)}
-  린트:         {CLEAN | WARN N개 | ERROR N개}
-  타입 체크:    {PASS | FAIL N개}
+  테스트:       {PASS (N/N) | FAIL (N/M) | 0개 | NOT RUN}
+  린트:         {CLEAN | WARN N개 | ERROR N개 | NOT RUN | 비해당}
+  타입 체크:    {PASS | FAIL N개 | NOT RUN | 비해당}
   커버리지:     {N% | 미측정}
-  argos 감리:   {PASS | CONDITIONAL | FAIL | 미실행}
-  minos QA:     {N% 통과 | 미실행}
+  argos 감리:   {PASS | CONDITIONAL | FAIL | 미실행 | 미확인}
+  minos QA:     {최종 등급 | 미실행 | 미확인} · {자동·탐색별 결과, 미해결·미실행 ID}
   구현 누락:    {없음 | N개 항목}
-  완료 기준:    {M/N proved | 장부 없음 | 해당 없음}
+  완료 기준:    {M/N proved · 남은 ID와 상태 | 해당 없음 | 미확인 사유}
   원문 추적:    {반영 a / 부분 반영 b / 제외 c / 미결 d — 반영 아닌 ID | 원문 추적 없음 — 원문 지정됨 | 해당 없음}
 
   블로커: {없음 | 목록}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-**NO-GO 시:**
-- 블로커 목록을 사용자에게 보고
-- "블로커를 해결한 뒤 `/clio`를 다시 실행해주세요" 안내
-- Phase 2~4 진행하지 않음 (문서를 만들어봤자 코드가 바뀔 것)
+**Phase 1 출력**인 `docs/clio/latest/CHECKLIST.md`에 선택한 계획·근거 경로, 스택별 결과,
+누락 ID와 판정을 먼저 남깁니다. `--check-only`는 판정과 무관하게 여기서 종료합니다.
 
-**CONDITIONAL GO 시:**
-- 경고 목록을 보고하고 사용자에게 확인
-- 사용자가 승인하면 Phase 2로 진행
-
-**GO 시:**
-- Phase 2로 즉시 진행
-
-**Phase 1 출력:** `docs/clio/latest/CHECKLIST.md`
+- **NO-GO**면 블로커를 보고하고 중단합니다. 명시적 `--force`로 문서를 생성해도 NO-GO를 유지합니다.
+- **CONDITIONAL GO**면 경고를 보고하고 사용자가 해당 조건에서 문서 진행을 승인한 경우에만 Phase 2로 넘어갑니다. 승인해도 판정은 유지합니다.
+- **GO**면 Phase 2로 진행합니다.
+- `--docs-only`·`--flow-only`로 Phase 1을 건너뛰면 `NOT RUN`이며 판정을 만들지 않습니다.
+  점검을 건너뛰거나 NO-GO에서 강제 생성한 모든 산출물 상단에 "점검 게이트 미통과/미수행 상태로 생성됨"을 표기합니다.
 
 ---
 
@@ -295,7 +292,7 @@ general-write 역할이 수행하며, 메인이 초안과 근거를 검증한 �
    - 전체 시스템 개요 다이어그램: `system-overview.mmd`
 
 4. **기존 흐름도와 비교** (읽기 전용 탐색·검토 역할, 있는 경우)
-   - `docs/flow-diagrams/` 또는 `docs/plan/*/flow-diagrams/`에 기존 다이어그램이 있으면
+   - 선택한 `<planning_dir>/flow-diagrams/` 또는 현재 범위의 `docs/flow-diagrams/`에 기존 다이어그램이 있으면
    - `MODULE_SKILL[flow-verifier]`에서 직접 읽은 verify 모드로 기존 설계 ↔ 최종 코드 차이 표시
    - 차이가 있으면 리포트에 기록 (설계 변경 이력으로 활용)
    - 모듈 해석 실패 시 위 native fallback을 사용하고 모듈 적용으로 표기하지 않음
@@ -684,7 +681,7 @@ npm start
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ✅ Clio 기록 완료! 마무리투수가 판정하고, 역사의 뮤즈가 기록했습니다.
 
-🏟️ 판정: {GO / CONDITIONAL GO}
+🏟️ 판정: {GO / CONDITIONAL GO / NO-GO / NOT RUN}
 
 📁 산출물 위치: docs/clio/latest/
   CHECKLIST.md      — 최종 점검 결과 (Phase 1)
@@ -728,10 +725,10 @@ npm start
 
 ## 예외사항
 
-다음은 **문제가 아닙니다**:
+다음 상황에도 Phase 1-4의 우선순위를 유지합니다.
 
-1. **argos/minos 미실행** — CHECKLIST에 "미실행"으로 기록, CONDITIONAL GO로 판정. 단 공개 사이트의 필수 출시 검증이면 Phase 1-4의 출시 조건을 적용
-2. **기존 설계 산출물 없음** — 누락 탐지 건너뜀, 코드 기준으로 문서 생성
+1. **argos/minos 미실행** — CHECKLIST에 사유 기록. 필수 검증이면 NO-GO, 비필수면 최대 CONDITIONAL GO
+2. **기존 설계 산출물 없음** — 단독 실행은 코드 기준으로 점검하고, 인계된 AC가 있으면 별도로 대조
 3. **UI 없음** — Phase 3에서 API 레퍼런스 매뉴얼로 대체
 4. **기존 흐름도 없음** — Phase 2에서 새로 생성 (비교 단계만 건너뜀)
 5. **테스트 프레임워크 없음** — CHECKLIST에 "미설정"으로 기록, 경고. 단 판정은 **최대 CONDITIONAL GO** (테스트 0개로 GO 불가)

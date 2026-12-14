@@ -558,6 +558,19 @@ async function readPlan(filePath: string): Promise<{ found: boolean; path: strin
   return { found: true, path: resolvedPath, content };
 }
 
+function workerLogStatus(lines: string[]): string {
+  // A retry can append to a previous worker's log. Stop at this run's start marker.
+  let completed = false;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const message = lines[i].replace(/^\[[^\]]+\]/, '').trim();
+    if (/^(ERROR:|FATAL:|Spawn process error |Spawn launcher exited with code )/.test(message)) return 'error';
+    if (/^Worker .+ finished successfully$/.test(message)) completed = true;
+    if (message.startsWith('CLI_STARTED:')) return completed ? 'completed' : 'running';
+    if (/^Worker .+ spawn initiated\b|^Orchestrator Worker Starting/.test(message)) return completed ? 'completed' : 'spawned';
+  }
+  return completed ? 'completed' : 'unknown';
+}
+
 async function spawnWorkers(count: number, autoTerminate: boolean, providers?: AIProvider[]): Promise<{
   success: boolean;
   message: string;
@@ -605,6 +618,7 @@ async function spawnWorkers(count: number, autoTerminate: boolean, providers?: A
     const logFile = path.join(logDir, `${workerId}.log`);
 
     try {
+      fs.appendFileSync(logFile, `[${new Date().toISOString()}] Worker ${workerId} spawn initiated (provider: ${provider})\n`);
       if (isWindows) {
         // Windows: PowerShell로 새 터미널에서 스크립트 실행
         // *> 로 모든 출력(stdout+stderr)을 로그 파일에도 기록 (Tee-Object)
@@ -670,15 +684,12 @@ async function spawnWorkers(count: number, autoTerminate: boolean, providers?: A
           }
 
           if (!spawned) {
-            errors.push(`No terminal emulator found for worker ${workerId}`);
-            continue;
+            throw new Error(`No terminal emulator found for worker ${workerId}`);
           }
         }
       }
 
       spawnedWorkers.push({ id: workerId, status: 'spawned', provider });
-      // 로그 파일에 시작 기록
-      fs.appendFileSync(logFile, `[${new Date().toISOString()}] Worker ${workerId} spawn initiated (provider: ${provider})\n`);
 
       // 터미널 간 약간의 딜레이
       await new Promise(resolve => setTimeout(resolve, 500));
@@ -697,25 +708,23 @@ async function spawnWorkers(count: number, autoTerminate: boolean, providers?: A
       const wLog = path.join(logDir, `${w.id}.log`);
       if (fs.existsSync(wLog)) {
         const logContent = fs.readFileSync(wLog, 'utf-8');
-        if (logContent.includes('FATAL') || logContent.includes('ERROR')) {
-          w.status = 'error';
-          errors.push(`Worker ${w.id} failed to start. Check log: ${wLog}`);
-        } else if (logContent.includes('CLI_STARTED')) {
-          w.status = 'running';
+        w.status = workerLogStatus(logContent.split('\n'));
+        if (w.status === 'error') {
+          errors.push(`Worker ${w.id} failed. Check log: ${wLog}`);
         }
       }
     }
   }
 
-  const runningCount = spawnedWorkers.filter(w => w.status === 'running').length;
+  const startedCount = spawnedWorkers.filter(w => w.status === 'running' || w.status === 'completed').length;
   const errorCount = spawnedWorkers.filter(w => w.status === 'error').length;
 
   return {
     success: spawnedWorkers.length > 0 && errorCount < spawnedWorkers.length,
     message: errorCount > 0
-      ? `Spawned ${spawnedWorkers.length} worker(s), but ${errorCount} failed to start. Check logs: ${logDir}`
-      : runningCount > 0
-        ? `Successfully started ${runningCount}/${count} worker(s)`
+      ? `Spawned ${spawnedWorkers.length} worker(s), but ${errorCount} failed. Check logs: ${logDir}`
+      : startedCount > 0
+        ? `Successfully started ${startedCount}/${count} worker(s)`
         : `Spawned ${spawnedWorkers.length}/${count} worker(s) — waiting for CLI startup`,
     spawnedWorkers,
     errors: errors.length > 0 ? errors : undefined
@@ -966,11 +975,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           const content = fs.readFileSync(logPath, 'utf-8');
           const lines = content.split('\n').filter(l => l.trim());
 
-          let status = 'unknown';
-          if (lines.some(l => l.includes('CLI_STARTED'))) status = 'running';
-          else if (lines.some(l => l.includes('ERROR') || l.includes('FATAL'))) status = 'error';
-          else if (lines.some(l => l.includes('spawn initiated'))) status = 'spawned';
-          if (lines.some(l => l.includes('finished successfully'))) status = 'completed';
+          const status = workerLogStatus(lines);
 
           workerLogs.push({
             workerId: wid,

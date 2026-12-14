@@ -1,7 +1,7 @@
 ---
 name: zeus
 description: >
-  Zero-interaction full pipeline skill. 사용자가 한 줄 설명만 제공하면
+  Zero-interaction full pipeline skill. 사용자가 /zeus 또는 제우스로 제품·기능의 전자동 진행을 명시하면
   설계(zephermine) → 구현(agent-team) → 감리(argos) → Docker 구성 → 테스트(minos) 전체를 자동 완료.
   인터랙티브 질문 도구 절대 호출 금지. /zeus로 실행. 제우스.
 ---
@@ -9,6 +9,13 @@ description: >
 # Zeus (제우스) — Zero-Interaction Full Pipeline
 
 > "이런 프로그램 만들어줘" 한 줄이면 설계부터 구현, 테스트까지 전부 자동으로.
+
+**시작·재개 시 먼저 확인할 완료 조건**
+
+- Phase 6에서 성공을 보고하기 **전**, 재개한 실행도 [보고 준비 검사](#phase-6-final-report)를 실행한다. 빠진 ID와 잘못된 연결은 원래 근거를 확인해 보완하고, 바꾼 뒤 같은 검사를 다시 실행한다.
+- 원문에서 제한이 걸리는 대상과 적용 시점을 찾는다. 모호한 수량은 집합 크기와 원소 크기를 서로 반대로 바꾼 두 입력으로 구분한다. 변환 전 제한은 변환 후 정상처럼 보이는 반례를 포함한다.
+- 실행 환경별 제약은 실제 진입점마다 검증한다. 구현이 사용하는 환경 변수·실행 인자로 다른 환경의 경로를 선택해도 되는지 원문에서 확인한다. 외부 노출이 금지되면 격리한 상태에서 실제 수신 주소를 관찰한다. 포트 매핑과 기본 설정만으로 직접 실행의 제한을 증명할 수 없다.
+- 위 반례는 해당할 때 기존 AC·QA ID에 연결한다. 기대값은 구현과 독립적으로 원문에서 정하고 현재 버전의 입력·관찰값·실행 근거를 남긴다. 자체 테스트가 모두 통과했어도 반례 실패는 수리 후 재검증하고 필수 미확인은 SUCCESS를 막는다.
 
 ---
 
@@ -24,7 +31,7 @@ Phase 0: Description Parsing ─── 산업군, 기술스택, 기능 추출
 Phase 1: Planning (zephermine) ─ 합성 인터뷰 → 26단계 설계 자동 완료
     │
     ▼
-Phase 2: Implementation (agent-team) ─ 포세이돈 PM이 섹션 기반 병렬 구현
+Phase 2: Implementation ─ 포세이돈 병렬 구현 또는 workpm 순차 구현
     │
     ▼
 Phase 3: Verification (argos) ─ 설계 대비 준공검사
@@ -44,10 +51,10 @@ Phase 6: Final Report ─────────── docs/zeus/zeus-report.md
 ## CRITICAL RULES
 
 0. **메타 요청 구분** — 사용자가 Zeus 자체를 점검/수정/설명하라고 한 경우에는 제품 파이프라인을 시작하지 말고 이 SKILL.md와 관련 런타임만 점검한다. 제품/기능을 "제우스로 진행"하라는 요청일 때만 Phase 0~6을 실행한다.
-1. **NEVER call interactive question tools** — 모든 결정은 자동선택 규칙으로 처리 (`Recommended` 우선, 없으면 자동 응답 테이블)
-2. **절대 멈추지 않는다** — 에러 시 기록하고 계속 진행
-3. **Phase 완료 즉시 다음 Phase 시작** — "다음을 진행합니다" 같은 중간 보고 금지. Phase 0→1→2→3→4→5→6을 한 턴에 연속 실행
-4. **[ZEUS-AUTO] 태그 + 결정 장부(Decision Ledger)** — 질문을 사전에 하지 않는 대신 결재를 사후로 미룬다.
+1. **NEVER call interactive question tools** — 자동선택 가능한 결정만 `Recommended` 또는 자동 응답 테이블로 처리한다. 사용자만 아는 사실과 필수 승인이 없으면 의존 작업을 보류한다.
+2. **실행 가능한 작업을 계속한다** — 실패·차단 사유를 기록하고 독립 작업을 진행한다.
+3. **전환 조건 충족 시 다음 Phase 시작** — 각 단계의 입력과 증거를 대조한 뒤 별도 진행 확인 없이 이어간다.
+4. **[ZEUS-AUTO] 태그 + 결정 장부(Decision Ledger)** — 위임받은 선택은 사후 검토할 수 있도록 기록한다.
    자동 결정에는 태그와 분류를 표시:
    - `[ZEUS-AUTO:mechanical]` — 정답이 하나인 결정 (기본값 선택, 폴백 등). 기록만.
    - `[ZEUS-AUTO:taste]` — 합리적인 사람이 다르게 판단할 수 있는 결정 (디자인 톤, 기능 우선순위 등).
@@ -56,7 +63,7 @@ Phase 6: Final Report ─────────── docs/zeus/zeus-report.md
      가능하면 되돌리기 쉬운(reversible) 기본값을 우선 선택한다.
    - 예: `[ZEUS-AUTO:taste] 인증 JWT 선택 | 근거: SPA 표준, 무상태 확장 | 대안: 세션(서버 상태 필요) | 되돌리기: auth 모듈 교체, API 계약 변경 없음`
 5. **재개 지원** — 대상 프로젝트 루트의 `docs/zeus/zeus-state.json`을 먼저 확인하고 중단 지점부터 재개. 재개를 새 실행으로 처리해 산출물이나 예산을 초기화하지 않는다.
-6. **모든 Phase 강제 실행** — Phase 0~6 모두 최소 1회 실행 시도 필수. 물리적 불가이면 가능한 폴백을 실행하며, 상태 충돌·필수 전제 부재·예산 소진으로 실행할 수 없는 범위는 [비성공 종결 보고](references/final-report-format.md#phase-6-진입-조건-필수-체크)에 실제 사유를 남긴다.
+6. **모든 Phase 강제 실행** — 현재 실행에서 Phase 0~6 모두 최소 1회 실행 시도 필수. 재개할 때는 같은 실행의 유효한 증거로 확인한 단계는 반복하지 않는다. 물리적 불가이면 가능한 폴백을 실행하며, 상태 충돌·필수 전제 부재·예산 소진으로 실행할 수 없는 범위는 [비성공 종결 보고](references/final-report-format.md#phase-6-진입-조건-필수-체크)에 실제 사유를 남긴다.
 7. **완료 전 최종 응답 금지** — Phase 0~5 실행 증거가 없으면 "다음 구현 순서"를 사용자에게 넘기지 않는다. 실행 가능한 다음 작업은 즉시 수행한다. 더 진행할 수 없으면 비성공 종결 보고와 재개 조건을 남기며, 충돌하거나 읽을 수 없는 기존 상태는 덮어쓰지 않는다.
 8. **스코프 게이트 (pass/reduce/hold)** — zero-interaction에는 스코프 확장을 승인해줄 사용자가 없으므로, `plan.md`/`sections/` 확정 이후 계획에 없던 태스크·기능·신규 의존성을 추가하기 전에 자문 3개를 통과시킨다:
    - 사용자의 한 줄 목표에 직접 기여하는가? / 지금 필요하게 만든 관찰된 근거(실패한 테스트, 감리 지적, 명시 요청)가 있는가? / 기존 산출물 재사용이나 더 작은 변경으로 같은 결과가 나오는가?
@@ -77,7 +84,7 @@ Phase 6: Final Report ─────────── docs/zeus/zeus-report.md
    `~/.gemini/antigravity-cli/skills/{name}/SKILL.md` (명시 opt-in 설치 지원).
 3. 둘 다 없으면 현재 런타임 전역 카탈로그(Claude/Grok
    `~/.claude/SKILLS-CATALOG.md`, Codex `~/.codex/SKILLS-CATALOG.md`, Antigravity
-   `~/.gemini/antigravity-cli/SKILLS-CATALOG.md`)에서 모듈명과 정확히 일치하는 행을 찾습니다. 행이 정확히
+   `~/.gemini/antigravity-cli/skills/.olympus/SKILLS-CATALOG.md`)에서 모듈명과 정확히 일치하는 행을 찾습니다. 행이 정확히
    하나일 때만 `읽을 경로`의 절대 `SKILL.md`를 그대로 읽고, 누락·중복 행은 fail-closed입니다.
    기본 경로가 보통 `.olympus/source-skills` 아래여도 직접 조합하거나 추측하지 않습니다.
 4. `module_root`는 그 `SKILL.md`의 부모입니다. 모듈의 `references/`, `scripts/`,
@@ -108,8 +115,9 @@ Zeus는 `zephermine → agent-team/workpm → argos → docker-deploy → minos 
 
 CLI별 재개 방식:
 - Claude Code: `.claude/loop-state.md` + Claude stop lifecycle hook
-- Codex: `.codex/loop-state.md` + notify `save-turn -> continue-loop -> codex exec resume --last`
-- Antigravity: `.chronos/loop-state.md` + Stop 훅/worker 루프
+- Codex: `.codex/loop-state.md` + notify `save-turn -> continue-loop -> codex exec resume <thread-id>` (상태 소유 UUID와 알림의 스레드가 일치할 때만)
+- Antigravity: `.chronos/loop-state.md` + Stop 훅
+- Grok은 setup-loop를 호출하지 않고 현재 턴에서 직접 진행한다. 지원 CLI에서도 해당 훅을 쓸 수 없거나 세션 확인·초기화에 실패하면 같은 방식으로 진행하고 자동 재개를 보장하지 않는다.
 
 **부트스트랩 조건:**
 - 사용자 요청이 Zeus 자체 점검/문서 수정이 아니라 제품/기능 구현 파이프라인일 것
@@ -117,10 +125,12 @@ CLI별 재개 방식:
 - 이미 현재 CLI의 상태 파일(Claude: `.claude/loop-state.md`, Codex: `.codex/loop-state.md`, Antigravity: `.chronos/loop-state.md`)이 활성 상태면 새로 만들지 말고 기존 루프를 존중할 것. 다른 CLI의 오래된 상태 파일은 현재 CLI의 Zeus 부트스트랩을 막지 않는다.
 - 기존 로그와 부트스트랩 실행 결과로 새로 시작한 가드와 재사용한 엔진을 구분한다. 현재 실행의 `zeus-log.md`에 엔진·CLI·세션/실행 식별자·시작 시각·setup 결과를 기록하고 재개 시 이어받는다. 상태 충돌 확인은 부트스트랩보다 먼저 하며, 충돌이면 새 가드를 만들지 않는다. 소유 근거 없이 기존 루프를 Zeus 소유로 간주하지 않는다.
 
+프로젝트 루트에서 아래 `{runtime}`을 현재 CLI의 `claude`, `codex`, `antigravity` 중 하나로 바꾸고, 스크립트 경로는 위에서 찾은 실경로로 바꾼다. 하위 스킬에서 지속성 엔진을 추가로 시작하지 않는다.
+
 **Windows PowerShell:**
 ```powershell
 pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File skills/auto-continue-loop/scripts/setup-loop.ps1 `
-  --max-iterations 20 `
+  --runtime {runtime} --max-iterations 20 `
   --completion-promise "Zeus Phase 0-6 complete" `
   "Zeus pipeline: {사용자 원문}. Run zephermine through minos and final report. Execute missing Phase 0-6 from docs/zeus/zeus-state.json; do not stop at next steps."
 ```
@@ -128,12 +138,12 @@ pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File skills/auto-continue-loop/
 **Linux/macOS:**
 ```bash
 bash skills/auto-continue-loop/scripts/setup-loop.sh \
-  --max-iterations 20 \
+  --runtime {runtime} --max-iterations 20 \
   --completion-promise "Zeus Phase 0-6 complete" \
   "Zeus pipeline: {사용자 원문}. Run zephermine through minos and final report. Execute missing Phase 0-6 from docs/zeus/zeus-state.json; do not stop at next steps."
 ```
 
-Phase 6에서 최종 결과가 `SUCCESS`이고 모든 Phase 증거가 `proved`일 때만 완료 조건을 출력합니다. `PARTIAL`/`BLOCKED`/`FAILED` 보고서 생성은 완료 promise의 근거가 아닙니다:
+이번 실행이 시작한 가드에는 Phase 6 최종 결과가 `SUCCESS`이고 모든 Phase 증거가 `proved`일 때만 아래 문구를 마지막 독립 줄(태그가 있으면 그 앞)에 출력합니다. `PARTIAL`/`BLOCKED`/`FAILED` 보고서 생성은 완료 promise의 근거가 아닙니다:
 
 ```text
 <promise>Zeus Phase 0-6 complete</promise>
@@ -151,13 +161,8 @@ Phase 6에서 최종 결과가 `SUCCESS`이고 모든 Phase 증거가 `proved`�
 
 ### 실행 보장 게이트 (Phase 6 시작 전 필수)
 
-Phase 6 전에 아래 증거를 확인하고 실행 가능한 누락 Phase를 이어갑니다:
-
-- Phase 1: `plan.md` 존재
-- Phase 2: `docs/zeus/zeus-log.md`에 agent-team 실행 기록 (완료 기준 장부 `checklist-status.md`의 proved 비율과 남은 AC ID)
-- Phase 3: `docs/zeus/zeus-log.md`에 argos 실행 기록 (최소 정적 분석)
-- Phase 4: `docs/zeus/zeus-log.md`에 Docker/dev-server 시도 기록
-- Phase 5: QA 결과 파일 또는 `docs/zeus/zeus-log.md`에 minos 실행 기록
+Phase 6 전에는 [Phase별 필수 증거와 누락 처리](references/final-report-format.md#phase-6-진입-조건-필수-체크)를 적용한다.
+Phase 2는 실제 구현 경로(agent-team 계열 또는 workpm)의 장부를 인정하고 Phase 5는 해당 계획의 QA ID와 Minos Step 7 결과를 대조한다.
 
 누락 증거가 있어도 독립적으로 진행 가능한 작업과 원래 예산이 남아 있으면 해당 phase를 먼저 실행한다. 초기 상태 충돌이나 필수 전제 부재 등으로 더 진행할 수 없는 경우에는 [비성공 종결 보고 규칙](references/final-report-format.md#phase-6-진입-조건-필수-체크)을 따른다.
 컨텍스트가 부족하여 누락 phase 실행이 불가능하면: `zeus-state.json`의 `currentPhase`를 누락 phase로 설정하고 핸드오프.
@@ -177,7 +182,7 @@ Phase 6 전에 아래 증거를 확인하고 실행 가능한 누락 Phase를 �
 
 - Phase 6 리포트의 SUCCESS 판정은 **5개 Phase 증거가 모두 `proved`일 때만** 허용된다.
   하나라도 `weak`/`missing`/`contradicted`면 결과를 `PARTIAL` 또는 `BLOCKED`로 표기하고, 리포트에 미증명 항목을 명시한다.
-- **`--max-iterations`(20) 소진이나 컨텍스트 부족은 `exhausted`(미완)이며 success가 아니다.** 이 경우 거짓 완료 promise 대신 핸드오프를 남긴다.
+- **마지막 허용 회차에도 완료 조건을 충족하지 못한 `--max-iterations`(20) 소진이나 컨텍스트 부족은 `exhausted`(미완)이며 success가 아니다.** 이 경우 거짓 완료 promise 대신 핸드오프를 남긴다.
 - 채점 결과는 Phase 6 리포트의 **요구사항→증거 표**(Decision Ledger 옆)에 모아 표시한다.
 
 ### 컨텍스트 보전 규칙
@@ -227,7 +232,9 @@ Phase 6 전에 아래 증거를 확인하고 실행 가능한 누락 Phase를 �
 
 ## Phase 1: Planning (zephermine 26단계)
 
-zephermine SKILL.md를 읽고 26단계를 따르되, **모든 사용자 질문을 자동선택으로 대체**.
+zephermine의 `SKILL.md`와 단계별 참조를 읽고 보조 단계까지 순서대로 적용한다. 재개 시에는 같은 실행의
+`planning_dir`와 Step 3 재개 규칙으로 누락·무효 범위만 처리한다. **질문 도구와 본문 질문 모두 생략**한다.
+사용자만 아는 사실이나 필수 승인은 자동선택으로 대신하지 않는다. 해당 결정과 의존 작업만 보류하고 기록한다.
 
 **질문 자동선택 규칙 (Recommended First):**
 1. 질문 옵션에 `(Recommended)` 라벨이 있으면 해당 옵션을 자동 선택
@@ -235,22 +242,23 @@ zephermine SKILL.md를 읽고 26단계를 따르되, **모든 사용자 질문�
 3. `(Recommended)` 옵션이 없으면 아래 자동 응답 테이블의 단계별 기본값 사용
 4. 모든 자동 선택 결과는 `[ZEUS-AUTO]` 태그로 로그 기록
 
-**자동 응답 테이블 (Fallback)**: [references/auto-interview-generator.md](references/auto-interview-generator.md) 참조
+**자동 응답 테이블 (Fallback)**
 
-- zephermine: 코드 리서치(코드 있으면 YES), GitHub 유사 프로젝트(YES), 웹 리서치(ALL)
-- zephermine Step 6: **합성 트랜스크립트 생성** / Step 9: **셀프 리뷰** / Step 12~13: 수용+즉시 승인
-- zephermine Step 21~22: SKILLS-CATALOG.md 참조, 추가 설치 불필요 (글로벌 스킬)
+- zephermine Step 4~5A는 현재 명세·코드·위험에 따라 조사 범위를 정한다. Step 6~7에서 아래 합성 인터뷰를 저장하고 Step 9는 UI가 있을 때 페르소나와 여정맵을 작성한다.
+- Step 11 도메인 결정과 Step 12 전략 비교를 거친다. Step 13은 Zeus 기본값으로 젭마인 `references/external-review.md`의 셀프 리뷰 절차를 적용해 `reviews/runtime-self-review.md`에 남긴다. Step 14~15에서 피드백을 선별·통합하고 역산 점검한다.
+- Step 21 운영 시나리오 → Step 22 QA 시나리오 → Step 22A 완료 기준 집계 → Step 23 최종 대조를 수행한다. Step 25는 후보만 추천하고 설치하지 않는다.
 - argos: 최종 등급을 유지하고 후속 단계 진행 / agent-team: Wave Plan 즉시 실행, 실패 섹션은 원래 남은 예산 안에서 재개
 - agent-team·workpm 트립와이어(plan.md `### 트립와이어`의 `구현 중` 지표): 수정 임계점·중단 검토 조건에 닿아도 멈추지 않고 `[ZEUS-AUTO:taste]`로 지표·값·단계·되돌리는 법(plan.md 행동 표의 할 일)을 결정 장부에 기록한 뒤 계속한다 — 절차 정본: 젭마인 `references/tripwire-guide.md`의 `## 구현 중 판정`
 - minos: 전체 시나리오, docker-compose 우선, 없으면 dev server 자동 실행
 
-**Step 6 합성 인터뷰 생성**: Phase 0 파싱 결과 + 산업별 프리셋 조합으로 CPS Phase C/P/S + Gate 1/2/3 구조의 인터뷰 트랜스크립트를 자동 생성.
+**Step 6 합성 인터뷰 생성**: 사용자 원문과 확인된 조사 결과를 우선하고, 빈 부분만 Phase 0 파싱 결과와 산업별 프리셋으로 추론한다. CPS Phase C/P/S + Gate 1/2/3 구조로 작성한다.
 [생성 로직 → references/auto-interview-generator.md](references/auto-interview-generator.md)
 [산업별 프리셋 → references/autopilot-defaults.md](references/autopilot-defaults.md)
 
 **Phase 1 완료 조건:**
-- `plan.md` 존재
-- `sections/` 디렉토리에 1개 이상 섹션 파일 존재
+- [Phase 1 → Phase 2 전환 조건](references/phase-transitions.md)에 따라 현재 계획의 `SECTION_MANIFEST` 전체와 도면·운영·QA·AC를 대조한다.
+- [상태 파일의 산출물 경로 규칙](references/phase-transitions.md#산출물-경로)에 따라 계획과 QA 원본을 다음 단계에 전달
+- 단일 섹션도 구현 전에 위 대조를 마치고 `zeus-state.json`에 계획 경로와 `currentPhase: implementation`을 저장한다. 구현 후 작성한 계획으로 사전 검토를 증명하지 않는다.
 
 ---
 
@@ -259,7 +267,7 @@ zephermine SKILL.md를 읽고 26단계를 따르되, **모든 사용자 질문�
 구현 도구를 자동 선택합니다:
 
 ```
-Phase 1 완료 (plan.md + sections/ + flow-diagrams/)
+Phase 1 전환 조건 확인
     ▼
 독립 섹션 + 네이티브 위임 도구 + 병렬 이득이 있는가?
   ├── 예 → 포세이돈(agent-team / Codex: agent-team-codex) — 섹션 기반 병렬 구현
@@ -276,8 +284,8 @@ Phase 1 완료 (plan.md + sections/ + flow-diagrams/)
 읽기 전용 역할에는 파일 쓰기를 지시하지 않습니다. 메인 컨텍스트가 `zeus-log.md`, Wave ledger, 공유 활동 로그와 완료 판정을 단독 소유하고, 작업자는 고유 파일 범위 또는 반환값만 담당합니다.
 
 **경로 A — 포세이돈** (병렬 팀/서브에이전트 사용 가능):
-- Claude: `skills/agent-team/SKILL.md` / Codex: `skills/agent-team-codex/SKILL.md`
-- Step 0(산출물 검토) → Step 1(index 파싱) → Step 2(Wave Plan, [ZEUS-AUTO] 즉시 "실행") → Step 3~4(Task + Wave) → Step 5(Code Review) → Step 6(체크리스트) → Step 7(Activity Log) → Step 8(Final Report)
+- Claude·Antigravity·Grok은 `skills/agent-team/SKILL.md`, Codex는 `skills/agent-team-codex/SKILL.md`를 읽는다.
+- 현재 계획의 절대경로와 실행 ID를 전달한다. 선택한 어댑터의 Pre-Step부터 실행·장부를 대조하고 그 어댑터의 순서대로 섹션 검토, Wave 실행, 코드 리뷰, 통합 게이트와 결과 보고를 수행한다.
 
 **경로 B — workpm 순차 배정 또는 폴백** (병렬 이득 없음 또는 위임 불가·실패):
 - 활성 `workpm` 하네스의 5단계 계약 중 Phase 2부터 따릅니다. 위임이 가능하면 작업자가 구현·관련 테스트를 담당하고, 불가·실패 시 메인 컨텍스트에서 순차 실행합니다.
@@ -286,12 +294,11 @@ Phase 1 완료 (plan.md + sections/ + flow-diagrams/)
 
 **공통 규칙:**
 - 정상 배정에서는 Lead가 업무 분장·조정·검증과 통합을 맡고, 명시된 메인 순차 폴백에서만 실행자 역할도 소유
-- zeus-log.md에 선택된 경로(A/B) + 완료 기준 proved 비율(`checklist-status.md`) + 도면 매칭률 기록
+- zeus-log.md에 실제 구현 경로(A/B, 전환 시 둘 다)와 구현 활동 로그·`checklist-status.md` 경로, proved 비율과 남은 AC ID, 도면 매칭률 기록
 - 구현 중 섹션에 없는 작업이 필요해 보이면 스코프 게이트(CRITICAL RULES 8) 판정 후 진행 — 무단 스코프 확장 금지
 
 **실패 시 폴백 (Phase 2는 skip 금지):**
-- `plan.md` 미생성 → Phase 0 파싱 결과 기반 최소 plan 생성 후 즉시 실행
-- `sections/` 미생성 → 최소 1개 통합 섹션 생성 후 단일 구현 실행
+- 계획·섹션 누락은 [Phase 1 → Phase 2 복구 규칙](references/phase-transitions.md)을 따른다. 전제가 복구되지 않은 작업은 차단 사유를 보존하고 독립 작업을 계속한다.
 - 포세이돈 작업자가 모두 실패 → 같은 섹션을 workpm 메인 순차 경로로 자동 전환
 - 순차 경로도 실패 → 실패한 단일 섹션만 최소 구현 단위로 축소해 재검증
 
@@ -301,7 +308,8 @@ Phase 1 완료 (plan.md + sections/ + flow-diagrams/)
 
 시공 완료 후 설계 대비 준공검사.
 
-1. `<planning_dir>` 경로를 Phase 1에서 받아서 전달
+1. Phase 1의 `<planning_dir>`를 전달하고 위 경로 규칙으로 `argos/SKILL.md`를 직접 읽는다.
+   정본을 읽지 못하면 Phase 3을 `NOT RUN`으로 남기고 독립적으로 가능한 작업은 계속한다.
 2. argos Phase 0~8 실행 → `verify-report.md` 생성. 각 Phase의 적용 조건은 argos 정본을 따른다.
 3. argos의 최종 등급, 통과/미통과 수치, 미해결 이슈·AC ID, 미실행 범위와 수리 이력 경로를 zeus-log.md에 기록한다. 무중단 진행은 결과 승인과 다르며, 자식의 FAIL/CONDITIONAL을 PASS로 바꾸지 않는다 (→ references/final-report-format.md 판정 기준).
 
@@ -337,21 +345,14 @@ argos의 1차 감리는 결정론적이다 — 정적 분석·빌드·테스트 
 
 ## Phase 4: Docker Setup (docker-deploy)
 
-테스트 전에 Docker 환경 구성 및 컨테이너 실행.
+[로컬 QA 실행과 인계 절차](references/docker-setup.md)를 적용합니다. 공개 배포를 실행하지 않습니다.
 
-[상세 절차 및 포트 충돌 해결 스크립트 → references/docker-setup.md](references/docker-setup.md)
-
-**핵심 흐름:**
-1. 위 resolver로 `docker-deploy` 행의 정확한 `SKILL.md`를 읽고 `docker_deploy_root` 설정
-2. 모듈 계약의 프로젝트 분석과 필요한 `${docker_deploy_root}/references/*`를 읽음
-3. `docker --version` 확인 → 없으면 dev server fallback
-4. 로드한 모듈 계약이 선언한 Compose 산출물(현 계약: `docker-images/docker-compose.yml`)과
-   프로젝트의 기존 Compose 파일을 확인해 실제 `compose_file`을 고정. 루트 파일을 가정하지 않음
-5. `compose_file`이 없으면 Phase 0의 techStack·자동 기본값으로 모듈 계약을 직접 수행하고
-   생성된 파일의 실경로를 다시 확인
-6. `compose_file`에서 포트 추출 후 충돌 해결 (Windows: Get-NetTCPConnection, Linux: lsof)
-7. `docker compose -f "{compose_file}" up -d --build` + 헬스체크 대기 (최대 120초)
-8. 모듈 수행/Compose 실행 실패 시 dev server fallback + zeus-log.md에 `FAILED`, Phase 4 `weak` 기록
+1. 위 resolver로 `docker-deploy`의 정확한 `SKILL.md`와 필요한 `${docker_deploy_root}/references/*`를 읽습니다.
+2. 프로젝트와 Docker 환경을 확인합니다. 재개 시 같은 실행의 대상 버전과 헬스체크가 유효하면 재사용합니다.
+3. 신규 Compose는 실제 `compose_file`과 실행 전용 `compose_project`를 고정합니다. 포트가 충돌하면
+   기존 점유자를 보존하고 루프백의 빈 포트나 동적 매핑을 사용합니다.
+4. 실행 결과와 `owner`·실제 `baseURL`을 Minos에 전달합니다. QA·재검증 후 또는 실패·중단 시
+   Zeus가 직접 시작한 자원만 소유권을 다시 확인해 정리합니다.
 
 Zero-interaction 규칙 때문에 모듈의 질문 단계는 Phase 0 파싱 결과와 자동 응답 테이블로 채웁니다.
 등록된 `docker-deploy` 호출을 시도하지 않습니다. 모듈 로드 실패와 Docker 런타임 부재를 구분해
@@ -365,7 +366,8 @@ Zero-interaction 규칙 때문에 모듈의 질문 단계는 Phase 0 파싱 결�
 
 구현 완료 후 시나리오별 QA와 Healer를 수행합니다.
 
-1. `qa-scenarios.md` 존재 확인 (Phase 1에서 생성됨)
+1. [산출물 경로 규칙](references/phase-transitions.md#산출물-경로)으로 현재 실행의 `artifacts.qaScenarios`를 해석한다.
+   Minos Step 1에 해당 문서의 정확한 경로를 명시하고 원래 QA ID와 `관련 AC`를 결과까지 유지한다.
 2. 프로젝트 실제 파일 → 현재 CLI 활성 루트 → 카탈로그의 정확한 경로에서 `minos/SKILL.md`를 읽고
    Step 2의 하네스 선택 기준을 적용한다. 관련 API·워커 하네스만 사용하는 범위에는 Playwright를
    강제하지 않으며, 브라우저를 사용하는 검사에 필요한 브라우저가 미설치된 경우에만 `npx playwright install`로 준비한다.
@@ -376,11 +378,11 @@ Zero-interaction 규칙 때문에 모듈의 질문 단계는 Phase 0 파싱 결�
    - Step 6: 기존 Healer 이슈 ID·이력·할당 예산·사용 횟수를 이어서 수리. 새 실행의 기본값은 minos 정본을 따르고 더 작은 사용자 상한을 유지한다.
    - Step 7: 최종 등급과 미해결·미실행 범위 보고, minos가 시작한 서버만 정리
 4. `zeus-log.md`에 minos **최종 등급(PASS/CONDITIONAL/FAIL)**, 자동 테스트 통과/전체 수치, 탐색 QA 결과, 미해결 이슈·AC ID와 심각도, `exhausted`/`blocked`/`NOT RUN`/`UNVERIFIED` 범위, 결과·Healer 이력 경로를 함께 기록한다. 기존 결과 파일을 참조하며 별도 수리 장부를 만들지 않는다.
-5. 통과율 100%여도 탐색 QA 실패나 필수 미검증이 남으면 SUCCESS가 아니다. 최종 등급을 그대로 유지하고 Phase 증거는 [결과 판정 기준](references/final-report-format.md)에 따라 채점한다.
+5. Healer가 코드를 바꿨다면 [최종 증거 재대조](references/final-report-format.md#phase-6-진입-조건-필수-체크)를 적용한다. 통과율 100%여도 탐색 QA 실패나 필수 미검증이 남으면 SUCCESS가 아니다. 최종 등급을 그대로 유지하고 Phase 증거는 [결과 판정 기준](references/final-report-format.md)에 따라 채점한다.
 
 **폴백 조건 (Phase 5는 skip 금지):**
 - 서버 시작 불가 → 실행 가능한 API 경로가 있을 때 `--api-only` 모드로 minos 실행. 서버가 필요한 미실행 검사와 필수 UI는 `NOT RUN`으로 남기며 대체 검사 통과로 전체 성공을 주장하지 않는다.
-- QA 시나리오 미존재 → 프로젝트 구조에서 기본 시나리오 현장 생성 후 실행
+- 설계 시 QA 원본이 없었다고 확인한 경우에만 Minos Step 1로 현장 생성한다. 기존 원본 소실은 위 경로 규칙을 따른다.
 - 필요한 Playwright 브라우저 설치 실패 → 실패 원인·미실행 범위·재실행 명령을 minos Step 7에서 보고. 독립 실행 가능한 API·워커 검사는 계속하되 실행하지 못한 테스트의 통과율을 0%나 100%로 만들어내지 않는다.
 
 ---
@@ -389,7 +391,11 @@ Zero-interaction 규칙 때문에 모듈의 질문 단계는 Phase 0 파싱 결�
 
 [리포트 형식 및 결과 판정 기준 → references/final-report-format.md](references/final-report-format.md)
 
+SUCCESS 후보라면 Phase 1~5의 상태와 근거를 저장하고 `node "<module_root>/scripts/check-run.js" --pre-report "<project_root>"`를 실행한다. `READY_FOR_REPORT`는 보고 준비만 뜻한다. `UNVERIFIED`이면 [지적 사항별 보완 절차](references/final-report-format.md#최종-상태와-호출자-확인)에 따라 원래 ID와 실측 근거를 대조한다. 바뀐 파일을 저장한 뒤 재검사하고 최초 결과·수정 근거·마지막 판정을 기존 로그에 남긴다. 해결되지 않은 항목은 비성공 보고에 포함한다. Node를 쓸 수 없거나 구형 형식이면 위 진입 조건을 직접 대조하고 확인하지 못한 부분은 미검증으로 남긴다.
+
 `docs/zeus/zeus-report.md`에 저장. 진입은 위 실행 보장 게이트와 연결된 비성공 종결 보고 규칙을 따른다.
+
+보고서를 쓴 뒤 [최종 상태와 호출자 확인](references/final-report-format.md#최종-상태와-호출자-확인)에 따라 `outcome`, 감리·QA의 `result.grade`, 각 단계의 `status`와 `evidence`를 상태·로그와 일치시킨다. 비대화식 호출자는 프로세스 종료 후 [실행 검사기](scripts/check-run.js)로 권한 취소와 외부 검사 결과를 대조할 수 있다. 실행 중인 모델이 호출자의 종료 정보나 독립 검사 결과를 대신 만들지 않는다.
 
 중단 검토 조건에 닿은 트립와이어가 있으면 리포트 맨 위(판정 위)에 지표·값과 그 뒤에 지은 Wave를 먼저 적는다 — 멈추지 않고 진행했으므로 사용자가 가장 먼저 결재해야 할 항목이다. 리포트에는 Decision Ledger와 함께 **완료 계약 요구사항→증거 표**(Phase별 `proved`/`weak`/`missing`/`contradicted`)를 포함한다. 5개 Phase가 모두 `proved`가 아니면 SUCCESS로 표기하지 않는다(완료 계약 규칙).
 
@@ -397,7 +403,7 @@ Zero-interaction 규칙 때문에 모듈의 질문 단계는 Phase 0 파싱 결�
 
 ## Error Handling Policy
 
-**절대 멈추지 않는다 — 기록하고 계속한다.**
+**실패를 기록하고 실행 가능한 독립 작업을 계속한다.**
 
 | 등급 | 예시 | 대응 |
 |------|------|------|

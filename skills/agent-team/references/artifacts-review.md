@@ -46,10 +46,8 @@ SECTION_MANIFEST + 의존성 그래프 확인.
 
 형식·ID·상태·증거 규칙의 정본은 젭마인 `references/acceptance-checklist-guide.md`입니다. 여기서는 순서만 다룹니다.
 
-1. `<planning_dir>/checklist.md`를 읽습니다. 이 파일(정본은 섹션 AC)이 **최종 완료 기준**입니다.
-2. 없으면(구버전 산출물) 섹션 파일의 Acceptance Criteria에서 기계적으로 만들고 activity log에 남깁니다. 기준 문장은 고치지 않습니다.
-3. `<planning_dir>/checklist-status.md`가 있으면 이어서 쓰고(재개), 없으면 모든 행을 `missing`으로 만듭니다.
-4. 섹션별 AC ID 목록을 Step 3·4의 작업자 지시에 넣습니다.
+1. 가이드의 `시작·재개·완료 전 대조`에 따라 섹션 AC와 `checklist.md`, `checklist-status.md`를 맞춥니다.
+2. 대조한 유효 AC 중 담당 범위의 ID를 Step 3·4의 작업자 지시에 넣습니다.
 
 사용자에게는 표 전체가 아니라 요약만 출력합니다:
 

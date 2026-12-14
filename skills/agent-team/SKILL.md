@@ -15,6 +15,11 @@ description: >
 
 zephermine이 생성한 섹션(sections/)의 의존성 그래프를 분석하여 Wave 단위로 teammate에게 배정하고 병렬 실행합니다.
 
+**Zeus가 호출한 경우에만** 전달받은 계획과 실행 ID를 유지하고 하위 절차의 사용자 질문·확인 요청에는
+Zeus의 자동 결정 규칙을 적용합니다. 승인을 추정하거나 필수 섹션을 임의로 건너뛰지 않습니다.
+해결할 수 없는 작업은 `BLOCKED`, 실행하지 못한 검사는 `NOT RUN`으로 구분해 근거·재개 조건을
+activity log에 남기고 독립 작업을 계속합니다. 단독 호출은 기존 확인 절차를 따릅니다.
+
 ## 다이달로스 vs 포세이돈
 
 | 상황 | 사용할 도구 |
@@ -115,7 +120,7 @@ teammate가 "완료"라고 보고해도 Lead가 직접 체크리스트를 대조
    `~/.gemini/antigravity-cli/skills/{name}/SKILL.md` (명시 opt-in 설치 지원).
 3. 둘 다 없으면 현재 런타임 전역 카탈로그(Claude/Grok
    `~/.claude/SKILLS-CATALOG.md`, Codex `~/.codex/SKILLS-CATALOG.md`, Antigravity
-   `~/.gemini/antigravity-cli/SKILLS-CATALOG.md`)에서 정확한 모듈명 행을 찾습니다. 행이 하나일 때만
+   `~/.gemini/antigravity-cli/skills/.olympus/SKILLS-CATALOG.md`)에서 정확한 모듈명 행을 찾습니다. 행이 하나일 때만
    `읽을 경로`의 절대 `SKILL.md`를 읽고, 누락·중복 행은 fail-closed입니다. 기본 경로가
    `.olympus/source-skills` 아래여도 조합하거나 추측하지 않습니다.
 4. `module_root`는 읽은 `SKILL.md`의 부모입니다. `references/`, `scripts/`, `commands/`는
@@ -195,7 +200,7 @@ Phase 0 시작 시 제품명보다 현재 도구 레지스트리를 우선합니
 | 팀원이 잘못된 파일 수정 | 소유권 기준점 대비 변경 목록(verification-protocol.md 3단계)으로 확인 → revert 지시 |
 | 테스트 반복 실패 | 원인 재분류 → 근거 있는 실행 변경은 공통 비교 계약 적용. 기존 상한 소진 시 미완료 보고 |
 | 자재검사 2회 미통과 | 리뷰 지적과 실패 근거 보고. 작업자 교체로 재시도 상한을 초기화하지 않음 |
-| 팀원 무응답 (1분+) | shutdown → 재스폰 (최대 2회) |
+| 팀원 무응답 | 아래 Error Handling의 상태 변화 확인 절차 적용 |
 
 ### Codex 모드
 - Codex의 내장 `explorer`/`worker`/`default`를 사용합니다. 사용자 정의 `.toml` agent는 이 스킬의 필수 조건이 아닙니다.
@@ -250,7 +255,7 @@ teammate 생성 시 이 팀명을 사용하세요.
 #### 섹션 모드 (zephermine 산출물 있음)
 - `$ARGUMENTS`로 planning_dir가 제공되었거나
 - `docs/plan/*/sections/index.md`가 존재하면 (archive/ 경로 제외)
-- → **섹션 모드**로 진행 (Step 0~8 워크플로우)
+- → **섹션 모드**로 진행 (Pre-Step → Step 0~8)
 
 #### 자유 모드 (사용자 지시만 있음)
 - planning_dir이 없고, sections/index.md도 없으면
@@ -268,7 +273,7 @@ teammate 생성 시 이 팀명을 사용하세요.
 1. `sections/index.md` 존재 확인
 2. `SECTION_MANIFEST` 블록 파싱 확인
 3. 최소 1개 이상 `section-NN-*.md` 파일 존재 확인
-4. → **Step 1 (Parse Sections)**로 진행
+4. **Pre-Step**에서 실행 기록을 대조하고 **Step 0**에서 섹션 AC·장부를 확인한 뒤 **Step 1 (Parse Sections)**로 진행
 
 #### 자유 모드 Setup
 1. 사용자 지시에서 작업 목표 추출
@@ -305,7 +310,7 @@ See [artifacts-review.md](references/artifacts-review.md)
 2. `sections/index.md` — SECTION_MANIFEST + 의존성 그래프
 3. `flow-diagrams/` — 공정 도면 존재 여부 (없으면 사용자 경고)
 4. 보조 문서 (api-spec.md, db-schema.md 등) — teammate 전달 레퍼런스 등록
-5. 완료 기준 계약 — `checklist.md` 확인(없으면 섹션 AC에서 기계적으로 생성), `checklist-status.md` 장부 생성 또는 재개
+5. 완료 기준 계약 — 젭마인 `references/acceptance-checklist-guide.md`의 `시작·재개·완료 전 대조`에 따라 섹션 AC·`checklist.md`·`checklist-status.md` 확인
 6. 영향도 분석 (기존 코드가 있는 경우) — 교차 영향 파일 경고
 7. 트립와이어 — `plan.md` `### 트립와이어`의 `구간`이 `구현 중`인 지표와 `위험 가정:` 확인 섹션을 확인해 Step 5A 판정 대상으로 등록. 없으면 `Tripwire: NOT APPLICABLE — plan.md에 없음`을 activity log에 남김
 
@@ -363,7 +368,7 @@ See [teammate-context-template.md](references/teammate-context-template.md)
 Wave 단위로 agent spawn. `prompt`에 아래 공통 전달 계약 포함.
 
 #### Antigravity 모드 (서브에이전트 위임)
-Wave 단위로 기본/범용 서브에이전트를 호출하고 아래 공통 전달 계약을 위임 프롬프트로 전달.
+읽기 전용 탐색은 `research`, 구현은 쓰기 도구를 명시한 사용자 정의 서브에이전트에 아래 공통 전달 계약으로 위임합니다. 구현 위임이 불가능하면 메인이 순차 실행합니다.
 
 #### Grok 모드 (spawn_subagent)
 Wave 단위로 spawn. `prompt`에 아래 공통 전달 계약을 포함하고,
@@ -426,21 +431,21 @@ Wave 경계 확인 후, 다음 Wave를 시작하기 전에 Step 0에서 등록�
 
 See [verification-protocol.md](references/verification-protocol.md)
 
-> **`checklist-status.md`의 모든 행이 `proved`가 될 때까지 반복한다.**
+> 젭마인 `references/acceptance-checklist-guide.md`의 `시작·재개·완료 전 대조`를 적용한다.
 
 **검증 루프:**
 ```
-while (checklist-status.md에 proved가 아닌 행 존재):
+반복 (재개 시에도 먼저 확인):
   1. 파일 존재 검증 (Files to Create/Modify 전수 확인)        ← 사전 점검
   2. AC 대조 — 작업자 보고 증거를 확인해 장부 갱신 (코드 존재만이면 weak) ← 사전 점검
   3. 도면 노드 검증 (flow-diagrams 존재 시)                   ← 사전 점검
   4. 파일 소유권 검증 (0단계 기준점 대비 변경 ↔ 섹션 소유 ↔ 작업자 보고) ← 사전 점검
   4b. 경계면 정합성 교차 비교 (웹앱: API 응답 shape↔훅 타입·경로↔href·엔드포인트↔훅 1:1 / 비웹: 해당 경계 / 없으면 skip) ← 사전 점검, verification-protocol.md 4.5단계
-  5. 통합 게이트 (유일한 완료 권한): 병합 결과에 빌드/타입체크 + 전체 테스트 1회 — 1~4b는 사전 점검일 뿐, 이 게이트 통과로만 완료 (자동 PASS 금지). 상세 verification-protocol.md 5단계
+  5. 통합 게이트 확인 — 가이드의 재사용 조건을 만족하지 않으면 병합 결과에 빌드/타입체크 + 전체 테스트 1회 (verification-protocol.md 5단계)
 
-  6. 통합 게이트 뒤 proved 행의 증거를 한 번 더 확인 (그 사이 관련 코드가 바뀐 행은 weak로 내리고 재확인)
+  6. 게이트 뒤 정본·장부와 증거를 재대조한다. 통합 게이트 통과 및 유효 AC 전부 proved일 때만 완료하고 반복을 끝낸다.
 
-  미통과 → 해당 teammate에 재지시 → 대기 → 재검증 (최대 2회)
+  미통과 → Lead가 장부 불일치를 먼저 해소하고 수정이 필요한 작업만 재지시 → 대기 → 재검증 (최대 2회)
   2회 후에도 미통과 → 사용자에게 보고 + 수동 개입 요청 (통과로 보고하지 않음 — 소진=미완)
 ```
 
@@ -519,12 +524,12 @@ Step {N} complete: {summary}
 |------|------|
 | SECTION_MANIFEST 파싱 실패 | 사용자에게 index.md 형식 확인 요청 |
 | 순환 의존성 발견 | 경고 출력 + 관련 섹션 목록 표시 |
-| teammate 상태 변화 없음 | 런타임 상태와 담당 파일·테스트 증거 확인 → 작업 범위를 줄여 1회 재위임; permission mode는 변경하지 않음 |
+| teammate 상태 변화 없음 | 런타임 상태·담당 파일·실행 로그에서 진행이 확인되면 계속 대기. 정체가 확인되면 상태 요청 또는 중단 후 기존 작업이 멈춘 것을 확인하고 필요할 때만 남은 예산 안에서 범위를 줄여 1회 재위임. permission mode 유지 |
 | teammate/agent 실패 | 오류와 부분 변경을 확인 → 남은 동일 실패 예산 안에서 1회 재위임 또는 메인 순차 폴백. 소진 시 미완료 보고 |
 | 파일 충돌 감지 | 두 teammate/agent가 같은 파일 수정 → Lead가 merge 또는 사용자에게 보고 |
 | 컨텍스트 압축·한도 대응 | 실행 ID에 연결한 로그를 갱신하고 네이티브 재개. 실제 세션 교체가 필요할 때만 작업자를 안전하게 중단하고 로그 절대경로·다음 행동을 인계 |
 | Codex spawn 실패 | 현재 세션의 multi-agent 가용성·thread cap·sandbox를 확인 → 범위를 줄여 재시도; 승인 우회 금지 |
-| Codex wait 타임아웃 | 현재 interrupt 도구로 중단 → 부분 변경 확인 → 범위를 줄여 재spawn |
+| Codex wait 타임아웃 | 시간 경과만으로 중단하지 않고 위 상태 변화 확인 절차 적용 |
 | Antigravity 에이전트 미인식 | TUI `/agents`와 현재 도구 목록으로 확인 → `invoke_subagent`가 없으면 Wave 내 메인 컨텍스트 순차 실행; hard lock 등이 필수일 때만 source-only resolver를 거친 orchestrator MCP 분기 |
 | spawn_subagent 실패 (Grok) | `grok inspect --json`으로 네이티브 서브에이전트 레지스트리 확인 → 재spawn 1회 → 실패 시 사용자 보고 |
 | 재시도 후에도 실패 | 남은 동일 실패 예산이 있으면 메인 순차 실행, 소진했으면 추가 실행 없이 미완료 보고 |

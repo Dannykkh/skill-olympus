@@ -12,6 +12,11 @@ Codex의 `default/explorer/worker` 역할을 기준으로 실행하며 특정 �
 관련 테스트는 worker가 수행합니다. 작업이 하나면 한 worker에게 배정하고, 관련 후속 작업은
 같은 worker가 이어받습니다. 메인 직접 구현은 명시된 순차 폴백에서만 수행합니다.
 
+**Zeus가 호출한 경우에만** 인계받은 계획과 실행 ID로 Pre-Step부터 진행하고 하위 절차의 사용자
+질문·수동 확인 요청에는 Zeus의 자동 결정 규칙을 적용합니다. 승인을 추정하거나 필수 검사를
+임의로 건너뛰지 않습니다. 미해결 작업은 `BLOCKED`, 미실행 검사는 `NOT RUN`으로 activity log에
+근거·재개 조건과 함께 기록하고 독립 작업을 계속합니다. 단독 호출은 기존 확인 절차를 따릅니다.
+
 ## Prerequisites
 
 1. 현재 Codex에서 subagent 도구가 노출되는지 확인합니다. 현행 Codex는 `[agents].enabled` 기본값이 `true`입니다.
@@ -115,7 +120,7 @@ AC 증거는 기존 `checklist-status.md`에 두고, 실패별 소진한 재시�
    - 루트 `PRODUCT.md`·`DESIGN.md`, 최신 Experience Contract·Layout Blueprint → UI/프론트엔드
      worker에게 전체 원본 경로와 담당 페이지 전달. `Public Site Delivery`가 있으면 관련 AC/QA와
      카피·CTA 결과·검색/개인정보·출시 인계도 포함하며 별도 화면 사본이나 중첩 PM을 만들지 않음
-5. 완료 기준 계약 — `checklist.md` 확인(없으면 섹션 AC에서 기계적으로 생성), `checklist-status.md` 장부 생성 또는 재개. 형식·상태·증거 규칙은 젭마인 `references/acceptance-checklist-guide.md`
+5. 완료 기준 계약 — 젭마인 `references/acceptance-checklist-guide.md`의 `시작·재개·완료 전 대조`에 따라 섹션 AC·`checklist.md`·`checklist-status.md` 확인
 6. 트립와이어 — `plan.md` `### 트립와이어`의 `구간`이 `구현 중`인 지표와 `위험 가정:` 확인 섹션을 Step 4 Wave 경계 판정 대상으로 등록. 없으면 `Tripwire: NOT APPLICABLE — plan.md에 없음`을 activity log에 남김
 
 **자유 모드에서는 건너뜀.**
@@ -126,7 +131,7 @@ AC 증거는 기존 `checklist-status.md`에 두고, 실패별 소진한 재시�
 2. 태스크별 담당 파일 범위를 고정
 3. 의존성 있는 태스크는 후행 Wave로 배치. 관련 태스크는 같은 worker가 이어받되 태스크별 AC·소유권·Wave 검증은 유지하고, 동시성은 병렬 이득·가용 슬롯·기존 예산으로 결정
    - 의존성 대상이 없거나 계약이 미확정이면 해당 소비자와 후속 작업을 `BLOCKED: unresolved dependency`로 남깁니다. 의존성을 무시하지 않고, 영향 없는 독립 작업은 계속합니다.
-4. 자유 모드는 `구현 중` 트립와이어 1~2개(틀리면 작업 전체가 헛수고가 되는 가정이 있으면 그 확인을 Wave 1 태스크로 두고 결과를 지표로)를 정하고, 장부는 activity log의 `## Tripwires` 표로 둔다 (형식: 젭마인 `references/tripwire-guide.md`)
+4. 자유 모드는 젭마인 `references/acceptance-checklist-guide.md`에 따라 실행 계획의 태스크 AC와 activity log의 `## Acceptance`를 대조한다. `구현 중` 트립와이어 1~2개(틀리면 작업 전체가 헛수고가 되는 가정이 있으면 그 확인을 Wave 1 태스크로 두고 결과를 지표로)를 정하고, 장부는 activity log의 `## Tripwires` 표로 둔다 (형식: 젭마인 `references/tripwire-guide.md`)
 
 상세 규칙: `references/role-mapping.md`
 
@@ -186,7 +191,7 @@ Codex 프롬프트에서 자연어로 spawn 지시를 보냅니다.
    네이티브 옵션이 같은 범위를 표현하면 실행하고, 그렇지 않으면 모듈의 같은 범위 풀 경로를 사용합니다. 필요한
    보강 검토를 **explorer 에이전트**에게 위임합니다:
    - 각 worker가 생성한 파일의 품질, 보안, 타입 안전성 확인
-   - Acceptance Criteria 대조 (Step 0에서 추출한 마스터 체크리스트)
+   - Acceptance Criteria 대조 (Step 0의 마스터 체크리스트, 자유 모드는 Step 1의 태스크 AC)
    - flow-diagrams 노드 매핑 (있는 경우) — 담당 노드가 구현되었는지
 3. source module 미가용 시 위 resolver의 동일 범위 bounded fallback으로 위 세 항목을 검토하고
    `policy module: NOT RUN`, `review gate: DEGRADED`를 보고합니다.
@@ -199,13 +204,13 @@ Codex 프롬프트에서 자연어로 spawn 지시를 보냅니다.
 > 컴파일/통합되지 않는 코드도 통과시킬 수 있다. 빌드/타입체크는 선택이 아니다.
 
 1. 파일 충돌 여부 확인 — 변경 파일 = `git diff --name-only -z {worktree 기준점 SHA}` ∪ `git diff --cached --name-only -z {index 기준점 SHA}` ∪ (`git ls-files --others --exclude-standard -z` − 기준점의 기존 untracked). NUL 구분으로 경로를 해석하고 두 patch의 버전을 구분합니다. 원래 index 기준점은 stash 객체의 두 번째 부모로 복구할 수 있지만 근거가 없으면 `UNVERIFIED`; 기존 untracked 수정도 보존한 이전 내용과 비교할 수 없으면 `UNVERIFIED`입니다. 각 파일을 담당 worker 소유와 worker가 반환한 변경 파일에 대조해, 같은 Wave의 둘 이상이 소유하면 `CONFLICT`(다른 Wave가 순차로 고친 공유 파일은 `SHARED` — 각자 맡은 부분만 바꿨는지 diff 확인), Lead 기록(activity log·`checklist-status.md`·`implementation-notes.md`)은 제외하고, 소유자가 없으면 `UNOWNED`(두 patch 모두 조립 지점의 등록 줄 추가뿐인 경우 제외), 아무도 보고하지 않았으면 `UNREPORTED`로 표시합니다. 근거 없는 이번 작업 변경만 복구하고, 필요한 변경은 소유에 추가해 activity log에 기록합니다
-2. **사전 점검(PRE-CHECK, 완료 권한 아님):** 코드-존재 / Acceptance Criteria grep 대조 — 빠뜨린 작업 식별용일 뿐, 이것만으로 완료 선언 금지. AC는 proved/weak/missing/contradicted로 채점(028 완료 계약)해 Lead가 `checklist-status.md`에 증거와 함께 기록 — 코드는 있으나 동작 증거가 약하면 `weak`로 분리(존재=완료 둔갑 방지). 또한 **경계면 정합성 교차 비교**(웹앱: API 응답 shape↔훅 타입·경로↔href·엔드포인트↔훅 1:1 / 비웹: 해당 경계 / 없으면 skip) — 빌드 통과가 숨기는 런타임 mismatch를 게이트 전에 정적으로 거른다(양쪽 동시 읽기)
-3. **병합 결과에 대해 통합 게이트를 1회 실행 (이 게이트만이 완료 권한):**
+2. **사전 점검(PRE-CHECK, 완료 권한 아님):** 코드-존재 / Acceptance Criteria grep 대조 — 빠뜨린 작업 식별용일 뿐, 이것만으로 완료 선언 금지. AC는 proved/weak/missing/contradicted로 채점(028 완료 계약)해 Lead가 `checklist-status.md`(자유 모드는 activity log의 `## Acceptance`)에 증거와 함께 기록 — 코드는 있으나 동작 증거가 약하면 `weak`로 분리(존재=완료 둔갑 방지). 또한 **경계면 정합성 교차 비교**(웹앱: API 응답 shape↔훅 타입·경로↔href·엔드포인트↔훅 1:1 / 비웹: 해당 경계 / 없으면 skip) — 빌드 통과가 숨기는 런타임 mismatch를 게이트 전에 정적으로 거른다(양쪽 동시 읽기)
+3. **통합 게이트 확인** — 젭마인 `references/acceptance-checklist-guide.md`의 `시작·재개·완료 전 대조`에서 정한 재사용 조건을 만족하지 않으면 병합 결과에 대해 다음을 실행한다.
    1. 빌드 / 타입체크
    2. 전체 테스트 스위트 1회 실행 (병합된 결과 대상)
    3. (가능하면) 통합/E2E 1회 실행
 4. 게이트 결과에 따라:
-   - 전부 통과하고 `checklist-status.md`의 모든 행이 `proved`(게이트 뒤 재확인) → 완료 선언 가능. 아니면 "M/N proved, 남은 ID"로 보고. `checklist.md`에 `## 원문 추적`이 있으면 어느 경우든 반영 아닌 원문 행(부분 반영·제외·미결 ID)을 같은 보고에 적음. 없는데 `research-decision.md`에 원문이 지정돼 있으면 `원문 추적 없음 — 원문 지정됨`
+   - 게이트 뒤 정본·장부와 증거를 재대조한다. 통합 게이트 통과 및 유효 AC 전부 `proved`일 때만 완료 선언 가능. 아니면 "M/N proved, 남은 ID"로 보고. `checklist.md`에 `## 원문 추적`이 있으면 어느 경우든 반영 아닌 원문 행(부분 반영·제외·미결 ID)을 같은 보고에 적음. 없는데 `research-decision.md`에 원문이 지정돼 있으면 `원문 추적 없음 — 원문 지정됨`
    - 실패 → Step 4의 원인 판별과 기존 재시도 상한 안에서 수정 후 게이트 재실행
    - **빌드/테스트 도구가 없으면** 그 사실을 명시하고 사용자에게 수동 확인을 요청 (자동 PASS 금지)
 5. 남은 리스크/미해결 항목 정리

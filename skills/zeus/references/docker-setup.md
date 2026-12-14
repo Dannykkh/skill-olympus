@@ -16,79 +16,54 @@ Zeus 본문의 `Source-only internal module resolution (mandatory)` 우선순위
 `BLOCKED: docker-deploy source module unavailable`을 zeus-log.md에 남기고 dev server로
 폴백합니다. Phase 4는 `weak`이며 최종 SUCCESS 근거가 될 수 없습니다.
 
-## 실행 흐름
+## 로컬 QA 환경 선택
 
-```
-1. docker-deploy source module 계약 로드
-   ├── 전역 카탈로그의 정확한 읽을 경로 성공 → module_root 기반 references 로드
-   └── 실패 → BLOCKED 기록 + dev server fallback (Phase 4 weak)
+Phase 4는 현재 실행을 위한 **로컬 테스트** 범위입니다. `docker-deploy`의 프로젝트 분석과
+Dockerfile·Compose 계약을 적용하되 공개 배포, 기존 환경 재설치·초기화, 운영 DB 덤프·복원은 실행하지 않습니다.
+DB·큐는 명세와 실제 앱이 요구할 때만 격리된 테스트 데이터로 준비합니다.
+Playwright 설정은 브라우저를 사용하는 검사에만 적용합니다.
 
-2. Docker 설치 확인
-   ├── docker --version 성공 → 계속
-   └── 실패 → dev server fallback (Phase 5에서 dev server 사용)
+1. 모듈 로드 후 Docker 설치와 실제 실행 가능 여부를 구분합니다. 미설치는 아래 개발 서버 경로로 갑니다.
+2. 프로젝트의 기존 Compose와 모듈 산출물(`docker-images/docker-compose.yml`)을 확인합니다.
+   실행할 파일의 실경로를 `compose_file`로 고정합니다. 파일이 없거나 배포 전용이면 모듈의 해당
+   템플릿과 Phase 0 기술 스택을 바탕으로 테스트용 파일을 별도 생성하고 경로를 확인합니다.
+3. 새 환경은 기존 리소스와 겹치지 않는 실행별 `compose_project`를 사용합니다. 시작 전에 실제 적용될
+   설정에서 고정 컨테이너명·공유 볼륨·외부 서비스·포트 충돌을 확인합니다. 격리에 맞지 않으면
+   원본을 보존하고 테스트용 파일에서 분리합니다. 기존 프로젝트를 먼저 내리거나 점유자를 종료하지 않습니다.
+4. 호스트에서 접근할 테스트 대상만 `127.0.0.1`에 바인딩합니다. 호스트 포트는 동적 할당 또는 빈 포트를
+   사용합니다. 충돌 시 다른 빈 포트를 선택하고, 고정 포트가 필수이면 해당 검사를 차단 사유와 함께 남깁니다.
 
-3. 실제 Compose 파일 경로 결정
-   - 로드한 모듈이 선언한 산출물 경로 확인 (현 계약: docker-images/docker-compose.yml)
-   - 프로젝트의 기존 Compose 파일이 있으면 그 파일과 충돌 여부 확인
-   - 선택한 exact 경로를 compose_file로 기록 (루트 docker-compose.yml 가정 금지)
-   ├── compose_file 있음 → Step 4 건너뛰고 Step 5로
-   └── 없음 → 로드한 docker-deploy 모듈 계약 수행
+## 실행과 인계
 
-4. docker-deploy 모듈 계약 수행 (파일 생성)
-   - Phase 0 파싱 결과의 techStack 참조
-   - Dockerfile + docker-compose.yml 생성
-   - DB 컨테이너 포함 (PostgreSQL, MySQL 등)
-   - 포트 매핑: playwright.config.ts baseURL과 일치하도록 설정
-   - 필요한 template/reference는 docker_deploy_root 기준으로 해석
-   - 생성 후 산출물 실존을 확인하고 compose_file을 exact 경로로 갱신
+- 재개 시 기존 기록의 실행 ID, 대상 버전, 환경, 서버 식별자와 실제 응답을 먼저 대조합니다.
+  동일 대상이 정상이면 재기동 없이 재사용합니다. 사용자가 제공한 기존 테스트 서버는 확인된 범위에서만
+  사용하고 `owner=external`로 남깁니다. 기존 서버의 응답만으로 Compose 실행을 증명하지 않습니다.
+- 신규 Compose는 `docker compose -p "{compose_project}" -f "{compose_file}" up -d --build`로 기동합니다.
+  `docker compose -p "{compose_project}" -f "{compose_file}" port "{service}" "{container_port}"`로
+  실제 바인딩을 확인합니다. 개발 서버는 프로젝트 실행 명령에 격리된 주소·포트를 전달합니다.
+- 배포용 사전 빌드 이미지를 쓴다면 현재 구현이 포함됐는지 확인합니다. 서비스별 실제 `baseURL`에서
+  명세의 헬스 경로·기대 응답을 확인합니다(최대 120초, 2초 간격). 실패 시 같은 프로젝트와 파일로
+  로그를 확인하고, 원인과 남은 예산이 허용하면 1회 재시도합니다. 비밀값은 출력하지 않습니다.
+- `phases.docker.result`와 `zeus-log.md`에 실행 ID, 대상 버전, 시도별 모드·결과, `owner`,
+  `compose_file`·`compose_project`·서비스·컨테이너 ID 또는 개발 서버 PID·시작 시각, 실제 `baseURL`,
+  헬스체크와 정리 상태를 기록합니다. 시작 직후부터 소유 자원을 추적하고 부분 실패도 남깁니다.
+  Minos에 이 기록과 실제 URL을 전달합니다. 새로 시작한 자원만 `owner=zeus`입니다.
 
-5. 포트 충돌 해결
-   - compose_file에서 외부 포트 추출 (ports: "HOST:CONTAINER")
-   - 각 외부 포트에 대해 점유 프로세스 확인 + 종료
-   - Windows: Get-NetTCPConnection → Stop-Process
-   - Linux/Mac: lsof -ti:{PORT} | xargs kill -9
+## 정리
 
-6. 컨테이너 실행
-   - docker compose -f "${compose_file}" down --remove-orphans 2>/dev/null
-   - docker compose -f "${compose_file}" up -d --build
-   - 헬스체크 대기 (최대 120초, 2초 간격)
-   - 실패 시 docker compose -f "${compose_file}" logs로 원인 확인
+QA와 필요한 재검증이 끝나거나 실행이 실패·중단되면 Zeus가 이번 실행에서 시작한 자원만 정리합니다.
+실행 ID와 컨테이너 ID·프로젝트·파일 또는 PID·시작 시각을 다시 대조합니다.
+일치한 자원만 중지하고 이번에 만든 임시 컨테이너와 다른 사용자가 없는 전용 네트워크만 제거합니다.
+다른 프로젝트·프로세스와 기존 데이터는 보존합니다. 소유권 불명, 정리 실패 또는 명시된 유지 요청은
+이유와 남은 자원을 기록합니다. 인계 후에는 실제 상태를 다시 확인합니다.
 
-7. 실행 확인
-   ├── 헬스체크 통과 → Phase 5로 진행 (서버 이미 실행 중)
-   └── 실패 → 포트 재확인 → 1회 재시도 → 그래도 실패 시 로그 기록
-```
-
-## 포트 충돌 해결 스크립트
-
-```bash
-# docker-compose.yml에서 외부 포트 추출
-# 예: ports: ["3000:3000", "5432:5432"] → 3000, 5432
-
-# Windows
-powershell -Command "
-  @(3000, 5432, 8080) | ForEach-Object {
-    \$port = \$_
-    Get-NetTCPConnection -LocalPort \$port -ErrorAction SilentlyContinue |
-      ForEach-Object { Stop-Process -Id \$_.OwningProcess -Force }
-  }
-"
-
-# Linux/Mac
-for port in 3000 5432 8080; do
-  lsof -ti:$port | xargs kill -9 2>/dev/null
-done
-```
-
-## 폴백 조건 (Phase 4도 skip 금지 — 최소 서버 실행 시도 필수)
+## 폴백 조건
 
 | 상황 | 대응 |
 |------|------|
-| Docker 미설치 | dev server 즉시 전환 (npm run dev / python manage.py 등) + 로그에 "[ZEUS-AUTO] Docker 미설치, dev server fallback" 기록 |
-| docker-deploy source module 로드 실패 | `BLOCKED` + Phase 4 `weak` 기록 후 dev server fallback |
-| docker-deploy 모듈 계약 수행 실패 | `FAILED` + Phase 4 `weak` 기록 후 dev server fallback |
-| 포트 충돌 해결 불가 (권한 부족) | 다른 포트로 재시도 + 로그 기록 |
-| Compose 산출물 미생성/경로 불명 | `FAILED` + Phase 4 `weak`; 추측 경로 실행 금지, dev server fallback |
-| 컨테이너 실행 실패 | exact compose_file logs + Phase 4 `weak` 기록 후 dev server fallback |
+| Docker 미설치 | 개발 서버로 전환하고 실행 근거와 Docker 미설치를 기록 |
+| 모듈·필수 참조 로드 실패 | `BLOCKED`와 Phase 4 `weak`을 기록하고 개발 서버로 폴백 |
+| 모듈 수행 실패·Compose 경로 불명·기동 또는 헬스체크 실패 | `FAILED`와 Phase 4 `weak`을 기록하고 개발 서버로 폴백 |
 
-**어떤 경우든 서버 실행을 시도한 기록이 zeus-log.md에 남아야 함.**
+실패한 경로의 증거 등급은 개발 서버가 정상이어도 유지합니다. 서버 실행 시도와 실제 결과를
+`zeus-log.md`에 남기고, 실행할 수 없으면 사유와 의존 검사 `NOT RUN`을 기록합니다.

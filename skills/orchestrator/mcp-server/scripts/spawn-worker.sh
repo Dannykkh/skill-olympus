@@ -75,6 +75,21 @@ if [ ! -d "$PROJECT_ROOT" ]; then
 fi
 cd "$PROJECT_ROOT" || exit 1
 
+# Keep stderr separate from the answer without writing either to the worker log.
+run_antigravity() {
+    local diagnostics code=0
+    diagnostics=$(timeout "$ANTIGRAVITY_TIMEOUT_SECONDS" agy -p "$SYSTEM_PROMPT" --output-format text 2>&1 >&3) || code=$?
+    if [[ -n "$diagnostics" ]]; then printf '%s\n' "$diagnostics" >&2; fi
+    if (( code != 0 )); then
+        write_log "ERROR: Antigravity exited with code $code" >&2
+        return "$code"
+    fi
+    if [[ "$diagnostics" =~ auto-denied|permission_cancelled ]]; then
+        write_log "ERROR: Antigravity permission denied" >&2
+        return 1
+    fi
+}
+
 # AI Provider별 CLI 실행
 case "$AI_PROVIDER" in
     claude)
@@ -101,7 +116,12 @@ case "$AI_PROVIDER" in
         fi
         write_log "CLI_STARTED: Antigravity CLI at $(command -v agy)"
         ANTIGRAVITY_TIMEOUT_SECONDS="${ANTIGRAVITY_TIMEOUT_SECONDS:-600}"
-        timeout "$ANTIGRAVITY_TIMEOUT_SECONDS" agy -p "$SYSTEM_PROMPT" --output-format text
+        response=$(run_antigravity 3>&1)
+        if [[ ! "$response" =~ [^[:space:]] ]]; then
+            write_log "ERROR: Antigravity empty response" >&2
+            exit 1
+        fi
+        printf '%s\n' "$response"
         ;;
     *)
         write_log "ERROR: Unknown AI provider: $AI_PROVIDER (claude|codex|antigravity)"

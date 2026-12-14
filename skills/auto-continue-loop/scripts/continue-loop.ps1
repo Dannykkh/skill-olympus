@@ -18,6 +18,50 @@ function Write-DebugLog([string]$message) {
     } catch {}
 }
 
+$threadPattern = '\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z'
+
+# npm installs a POSIX shim next to codex.cmd. Keep one executable in PATH order.
+function Resolve-CodexApplication {
+    Get-Command codex -CommandType Application -ErrorAction SilentlyContinue |
+        Where-Object { $env:OS -ne "Windows_NT" -or $_.Extension -in ".exe", ".com", ".cmd", ".bat" } |
+        Select-Object -First 1
+}
+
+# The hidden worker receives only an owner UUID and a nonce, never a deletion path.
+function Get-ResumePromptPath([string]$root, [string]$nonce) {
+    return Join-Path $root "docs\chronos\codex-resume-$nonce.prompt.txt"
+}
+
+if ($args.Count -gt 0 -and $args[0] -ceq "--resume-worker") {
+    if ($args.Count -ne 3 -or $args[1] -notmatch $threadPattern -or $args[2] -notmatch '\A[0-9a-f]{32}\z') {
+        exit 1
+    }
+    $owner = $args[1]
+    $promptFile = Get-ResumePromptPath $PWD.Path $args[2]
+    $logFile = Join-Path $PWD.Path "docs\chronos\codex-resume.log"
+    $exitCode = 1
+    try {
+        $text = Get-Content -LiteralPath $promptFile -Raw -Encoding UTF8
+        $codexCommand = Resolve-CodexApplication
+        if (-not $codexCommand) { throw "Codex launcher unavailable" }
+        # Windows PowerShell also uses the console encoding for the native stdin preamble.
+        $OutputEncoding = [Text.UTF8Encoding]::new($false)
+        [Console]::InputEncoding = $OutputEncoding
+        [Console]::OutputEncoding = $OutputEncoding
+        # Windows PowerShell treats native stderr as errors, even for normal CLI progress.
+        $ErrorActionPreference = "Continue"
+        $text | & $codexCommand.Source exec --skip-git-repo-check resume $owner - 2>&1 |
+            ForEach-Object { [IO.File]::AppendAllText($logFile, "$_" + [Environment]::NewLine) }
+        $exitCode = $LASTEXITCODE
+    } catch {
+        Write-DebugLog "resume-failed: $($_.Exception.Message)"
+    } finally {
+        Remove-Item -LiteralPath $promptFile -Force -ErrorAction Stop
+    }
+    Write-DebugLog "resume-finished: exit=$exitCode"
+    exit $exitCode
+}
+
 function Parse-JsonSafe([string]$text) {
     if (-not $text) { return $null }
     try { return ($text | ConvertFrom-Json) } catch { return $null }
@@ -62,28 +106,12 @@ function Extract-Text($value) {
     return "$value"
 }
 
-function Resolve-StateFile([string]$baseDir) {
-    $candidates = @(
-        (Join-Path $baseDir ".codex\loop-state.md"),
-        (Join-Path $baseDir ".claude\loop-state.md"),
-        (Join-Path $baseDir ".chronos\loop-state.md")
-    )
-
-    foreach ($candidate in $candidates) {
-        if (Test-Path $candidate) {
-            return $candidate
-        }
-    }
-
-    return ""
-}
-
 function Get-FrontmatterMatch([string]$content) {
     return [regex]::Match($content, '(?s)^---\r?\n(.*?)\r?\n---')
 }
 
 function Get-FmValue([string]$frontmatter, [string]$key) {
-    $match = [regex]::Match($frontmatter, "(?m)^${key}:\s*(.+)$")
+    $match = [regex]::Match($frontmatter, "(?m)^${key}:[ \t]*(.*)$")
     if ($match.Success) {
         return $match.Groups[1].Value.Trim().Trim('"')
     }
@@ -91,16 +119,13 @@ function Get-FmValue([string]$frontmatter, [string]$key) {
 }
 
 function Upsert-FmValue([string]$content, [string]$key, [string]$rawValue) {
-    $pattern = "(?m)^${key}:\s*.*$"
-    if ($content -match $pattern) {
-        return ([regex]::Replace($content, $pattern, "${key}: ${rawValue}", 1))
+    $header = (Get-FrontmatterMatch $content).Groups[1]
+    $entry = [regex]::Match($header.Value, "(?m)^${key}:[^\r\n]*")
+    if ($entry.Success) {
+        $index = $header.Index + $entry.Index
+        return $content.Remove($index, $entry.Length).Insert($index, "${key}: $rawValue")
     }
-
-    $match = Get-FrontmatterMatch $content
-    if (-not $match.Success) { return $content }
-
-    $insertAt = $match.Index + $match.Length - 3
-    return $content.Insert($insertAt, "${key}: ${rawValue}`r`n")
+    return $content.Insert($header.Index, "${key}: $rawValue`n")
 }
 
 function Escape-DoubleQuoted([string]$value) {
@@ -117,35 +142,13 @@ function Remove-StateFile([string]$path, [string]$reason) {
     }
 }
 
-function Should-StopLoop([string]$lastOutput, [string]$completionPromise) {
-    if (-not $lastOutput) { return $false }
-
-    # 느슨한 서술형 패턴은 진행 보고를 완료로 오인해 조기 종료시킨다.
-    # 성공 계약은 'Chronos Complete' 마커와 <promise> 태그뿐 (Blocked는 별도 처리).
-    $donePatterns = @(
-        'Chronos Complete'
-    )
-
-    foreach ($pattern in $donePatterns) {
-        if ($lastOutput -match $pattern) {
-            return $true
-        }
+function Should-StopLoop([string]$outputText, [string]$heading, [string]$completionPromise) {
+    if (-not $completionPromise -or $completionPromise -eq "null") {
+        return $heading -match '^[ \t#=*═_-]*Chronos[ \t]+Complete[ \t\r#=*═_-]*$'
     }
-
-    if ($completionPromise -and $completionPromise -ne "null") {
-        # (?s)로 여러 줄 promise도 매칭. 내용이 일치하지 않는 promise는 종료로 인정하지 않는다 —
-        # 거짓/불일치 promise를 종료로 보상하면 검증 게이트가 무력화됨 (SKILL.md "거짓 promise 출력 금지"와 짝).
-        $promiseMatch = [regex]::Match($lastOutput, '(?s)<promise>(.*?)</promise>')
-        if ($promiseMatch.Success) {
-            $promiseValue = $promiseMatch.Groups[1].Value.Trim()
-            if ($promiseValue -eq $completionPromise -or $promiseValue -match [regex]::Escape($completionPromise) -or $completionPromise -match [regex]::Escape($promiseValue)) {
-                return $true
-            }
-            Write-DebugLog "promise-mismatch: got '$promiseValue' expected '$completionPromise' — not a completion"
-        }
-    }
-
-    return $false
+    # A child heading cannot finish the parent pipeline.
+    $result = [regex]::Match($outputText, '(?m)^[ \t]*<promise>([^\r\n]*)</promise>[ \t]*(?:\r?\n\s*#tags:[^\r\n]*)?\s*\z')
+    return $result.Success -and $result.Groups[1].Value.Trim() -ceq $completionPromise
 }
 
 # payload 소스 우선순위: argv(파일/문자열) → 파이프라인 $input → stdin(bounded)
@@ -154,8 +157,8 @@ function Should-StopLoop([string]$lastOutput, [string]$completionPromise) {
 $payload = $null
 if ($args.Count -gt 0) {
     $candidate = $args[-1]
-    if (Test-Path $candidate) {
-        $payload = (Get-Content $candidate -Raw)
+    if (Test-Path -LiteralPath $candidate) {
+        $payload = (Get-Content -LiteralPath $candidate -Raw)
     } else {
         $payload = $candidate
     }
@@ -207,29 +210,29 @@ $baseDir = Get-FirstString $hook @("cwd", "working-directory", "working_director
 if (-not $baseDir) {
     $baseDir = $PWD.Path
 }
-if (-not (Test-Path $baseDir)) {
+if (-not (Test-Path -LiteralPath $baseDir)) {
     Write-DebugLog "skip: baseDir not found $baseDir"
     exit 0
 }
 
 # Codex notify payload can point at a subdirectory. Loop state is stored at the
-# project root, so normalize before looking for .codex/.claude state files.
+# project root, so normalize before looking for the Codex state file.
 try {
     $gitRoot = & git -C $baseDir rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -eq 0 -and $gitRoot) {
         $normalizedRoot = $gitRoot.Replace('/', '\')
-        if (Test-Path $normalizedRoot) {
+        if (Test-Path -LiteralPath $normalizedRoot) {
             $baseDir = $normalizedRoot
         }
     }
 } catch {}
 
-$stateFile = Resolve-StateFile $baseDir
-if (-not $stateFile) {
+$stateFile = Join-Path $baseDir ".codex\loop-state.md"
+if (-not (Test-Path -LiteralPath $stateFile -PathType Leaf)) {
     exit 0
 }
 
-$content = Get-Content $stateFile -Raw
+$content = Get-Content -LiteralPath $stateFile -Raw -Encoding UTF8
 $frontmatterMatch = Get-FrontmatterMatch $content
 if (-not $frontmatterMatch.Success) {
     Remove-StateFile $stateFile "invalid-state-frontmatter"
@@ -244,14 +247,16 @@ $stateSession = Get-FmValue $frontmatter "session_id"
 $lastTurnId = Get-FmValue $frontmatter "last_turn_id"
 
 $turnId = Get-FirstString $hook @("turn-id", "turn_id")
-$hookSession = Get-FirstString $hook @("session-id", "session_id")
+$hookSession = Get-FirstString $hook @("thread-id", "thread_id", "session-id", "session_id")
 $assistantValue = Get-PropertyValue $hook "last-assistant-message"
 if ($null -eq $assistantValue) {
     $assistantValue = Get-PropertyValue $hook "last_assistant_message"
 }
 $lastOutput = (Extract-Text $assistantValue).Trim()
 
-if ($stateSession -and $hookSession -and $stateSession -ne $hookSession) {
+# Never select the latest session in a shared workspace.
+if ($hookSession -notmatch $threadPattern -or $stateSession -ne $hookSession) {
+    Write-DebugLog "skip: missing or mismatched loop owner"
     exit 0
 }
 
@@ -283,11 +288,6 @@ if ($iteration -notmatch '^\d+$' -or $maxIterations -notmatch '^\d+$') {
 $iter = [int]$iteration
 $maxIter = [int]$maxIterations
 
-if ($maxIter -gt 0 -and $iter -ge $maxIter) {
-    Remove-StateFile $stateFile "loop-exhausted: max-iterations=$maxIter (not success)"
-    exit 0
-}
-
 # An explicit report heading stops parked work without claiming success.
 # Only the first nonblank line can be a terminal report heading.
 $firstReportLine = $lastOutput -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -First 1
@@ -296,8 +296,13 @@ if ($firstReportLine -match '(?i)^[ \t#=*═_-]*Chronos[ \t]+Blocked(?:[ \t\r:=*
     exit 0
 }
 
-if (Should-StopLoop $lastOutput $completionPromise) {
+if (Should-StopLoop $lastOutput $firstReportLine $completionPromise) {
     Remove-StateFile $stateFile "loop-complete: assistant signalled completion"
+    exit 0
+}
+
+if ($maxIter -gt 0 -and $iter -ge $maxIter) {
+    Remove-StateFile $stateFile "loop-exhausted: max-iterations=$maxIter (not success)"
     exit 0
 }
 
@@ -312,7 +317,7 @@ $updatedContent = Upsert-FmValue $content "iteration" "$nextIter"
 if ($turnId) {
     $updatedContent = Upsert-FmValue $updatedContent "last_turn_id" ('"' + (Escape-DoubleQuoted $turnId) + '"')
 }
-Set-Content -Path $stateFile -Value $updatedContent -NoNewline
+[IO.File]::WriteAllText((Get-Item -LiteralPath $stateFile).FullName, $updatedContent, [Text.UTF8Encoding]::new($false))
 
 $docsDir = Join-Path $baseDir "docs\chronos"
 New-Item -ItemType Directory -Path $docsDir -Force | Out-Null
@@ -330,11 +335,11 @@ $resumePrompt = @(
     "- Park blocked issues in docs/chronos/chronos-log.md with a reason ('Parked: {issue} - {reason}') and move on; parked issues do not count as actionable work.",
     "- Do not ask the user to continue.",
     "- Keep changes inside the saved scope and avoid unrelated refactors.",
-    "- Report 'Chronos Complete' only when every requirement is proved and the verification gate passes. If no actionable work remains but unproved requirements are parked, start the report with 'Chronos Blocked' and include an Owner Decision Brief per parked issue; do not output a completion promise."
+    "- Write 'Chronos Complete' alone on the first line only when every requirement is proved and the verification gate passes. If no actionable work remains but unproved requirements are parked, start the report with 'Chronos Blocked' and include an Owner Decision Brief per parked issue; do not output a completion promise."
 )
 
 if ($completionPromise -and $completionPromise -ne "null") {
-    $resumePrompt += "- Only after every requirement is proved and the verification gate actually passes, output <promise>$completionPromise</promise>. Never output a promise that is not literally true."
+    $resumePrompt += "- Only after every requirement is proved and the verification gate actually passes, put this exact text on the final line before any tags: <promise>$completionPromise</promise>. Never output a promise that is not literally true."
 }
 
 if ($maxIter -gt 0 -and $nextIter -ge $maxIter) {
@@ -342,31 +347,30 @@ if ($maxIter -gt 0 -and $nextIter -ge $maxIter) {
 }
 
 $resumePromptText = ($resumePrompt -join "`n")
-$promptFile = Join-Path $docsDir ("codex-resume-{0}-{1}.prompt.txt" -f (Get-Date -Format "yyyyMMdd-HHmmss"), ([guid]::NewGuid().ToString("N").Substring(0, 8)))
-$logFile = Join-Path $docsDir "codex-resume.log"
-Set-Content -Path $promptFile -Value $resumePromptText -NoNewline
+$nonce = [guid]::NewGuid().ToString("N")
+$promptFile = Get-ResumePromptPath $baseDir $nonce
 
 if ($env:CHRONOS_DRY_RUN -eq "1") {
     $previewFile = Join-Path $docsDir "codex-resume-preview.txt"
-    Set-Content -Path $previewFile -Value $resumePromptText
-    Write-DebugLog "dry-run: prepared resume prompt at $promptFile"
+    Set-Content -LiteralPath $promptFile -Value $resumePromptText -NoNewline
+    Set-Content -LiteralPath $previewFile -Value $resumePromptText
+    Write-DebugLog "dry-run: resume $hookSession - prepared prompt at $promptFile"
     exit 0
 }
 
-$codexCommand = Get-Command codex -ErrorAction SilentlyContinue
+$codexCommand = Resolve-CodexApplication
 if (-not $codexCommand) {
     Write-DebugLog "skip: codex command not found"
     exit 0
 }
 
-$baseDirCmd = $baseDir.Replace('"', '""')
-$promptFileCmd = $promptFile.Replace('"', '""')
-$logFileCmd = $logFile.Replace('"', '""')
-$resumeCommand = 'cd /d "{0}" && codex exec --skip-git-repo-check resume --last - < "{1}" >> "{2}" 2>&1 && del /q "{1}"' -f $baseDirCmd, $promptFileCmd, $logFileCmd
-
+Set-Content -LiteralPath $promptFile -Value $resumePromptText -NoNewline
 try {
-    Start-Process -FilePath "cmd.exe" -ArgumentList "/d", "/c", $resumeCommand -WindowStyle Hidden | Out-Null
+    $workerArgs = @("-NoLogo", "-NoProfile", "-NonInteractive", "-File", ('"{0}"' -f $PSCommandPath),
+                    "--resume-worker", $hookSession, $nonce)
+    Start-Process -FilePath (Get-Process -Id $PID).Path -WorkingDirectory $baseDir -ArgumentList $workerArgs -WindowStyle Hidden
     Write-DebugLog "spawned: turn=$turnId next=$nextIter state=$stateFile"
 } catch {
+    Remove-Item -LiteralPath $promptFile -Force -ErrorAction SilentlyContinue
     Write-DebugLog "spawn-failed: $($_.Exception.Message)"
 }

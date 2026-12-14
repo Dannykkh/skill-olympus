@@ -98,7 +98,19 @@ test("zephermine carries the source table from intake through Step 15, sections,
   assert.match(section(skill, "### 23."), /\*\*원문 대조\*\* — `research-decision\.md` `## Requirement Sources`에 원문 경로가 있는데/);
   assert.match(section(skill, "### 4."), /`## Requirement Sources`/);
   assert.match(section(skill, "### 23."), /다른 결과로 대신하면 `부분 반영`으로 내리고/);
+  assert.match(section(skill, "### 23."), /원문에 없는 전제[^\n]+반례[^\n]+부분 반영[^\n]+검증 누락[^\n]+같은 AC와 시나리오/);
   assert.match(section(skill, "### 24."), /^Source requirements: /m);
+});
+
+test("source constraints survive planning, section handoff and the final QA cross-check", () => {
+  const skill = read("zephermine", "SKILL.md");
+  const guide = read("zephermine", "references", "acceptance-checklist-guide.md");
+  const rules = between(guide, "**조건별 반례**", "**누락은 제외가 아니다.");
+  assert.match(rules, /집합[^\n]*원소[^\n]*정규화 전후/);
+  assert.match(rules, /실행 환경[^\n]*기본값[^\n]*설정[^\n]*관찰/);
+  assert.match(section(skill, "### 15."), /조건별 반례[^\n]*acceptance-checklist-guide\.md[^\n]*plan\.md/);
+  assert.match(section(skill, "### 22."), /섹션 AC[^\n]*반례[^\n]*관련 AC/);
+  assert.match(section(skill, "### 23."), /원문[^\n]*plan\.md[^\n]*섹션 AC[^\n]*qa-scenarios\.md[^\n]*기대 결과/);
 });
 
 test("competitor research covers new workflows in internal apps and links flows to design decisions", () => {

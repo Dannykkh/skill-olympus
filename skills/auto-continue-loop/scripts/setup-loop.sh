@@ -22,6 +22,8 @@ Chronos Loop — AI가 반복하며 작업을 완성합니다
 옵션:
   --max-iterations <횟수>         최대 반복 횟수 (기본: 50, 0=무제한)
   --completion-promise '<조건>'   완료 조건 (여러 단어면 따옴표로 감싸세요)
+  --runtime <CLI>                claude, codex, antigravity 중 하나
+  --goal-mode                    현재 CLI에서 이 세션의 폴백 상태만 정리
   -h, --help                     도움말
 
 예시:
@@ -71,16 +73,41 @@ done
 
 PROMPT="${PROMPT_PARTS[*]}"
 
-# goal 모드 하드 가드: 네이티브 /goal이 Stop 게이트를 담당하므로, 폴백 상태 파일을
-# 만들지 않고 3곳(.claude/.codex/.chronos)의 기존 loop-state.md를 모두 제거한다.
-# → Stop 훅(loop-stop)이 발동할 대상이 사라져 이중 재투입 충돌이 코드 레벨에서 불가능.
+if [[ -z "$RUNTIME" ]]; then
+    if [[ -n "${CODEX_THREAD_ID:-}" ]]; then
+        RUNTIME=codex
+    elif [[ -n "${ANTIGRAVITY_CONVERSATION_ID:-}" && -z "${CLAUDE_CODE_SESSION_ID:-}" ]]; then
+        RUNTIME=antigravity
+    else
+        RUNTIME=claude
+    fi
+fi
+case "$RUNTIME" in
+    claude) STATE_DIR=".claude"; CURRENT_SESSION="${CLAUDE_CODE_SESSION_ID:-}" ;;
+    codex) STATE_DIR=".codex"; CURRENT_SESSION="${CODEX_THREAD_ID:-}" ;;
+    antigravity) STATE_DIR=".chronos"; CURRENT_SESSION="${ANTIGRAVITY_CONVERSATION_ID:-}" ;;
+esac
+STATE_FILE="$STATE_DIR/loop-state.md"
+
 if [ "$GOAL_MODE" = true ]; then
-    removed=0
-    for p in ".claude/loop-state.md" ".codex/loop-state.md" ".chronos/loop-state.md"; do
-        if [ -f "$p" ]; then rm -f "$p"; removed=$((removed + 1)); fi
-    done
     echo "Chronos goal 모드: 네이티브 /goal이 Stop 게이트를 담당합니다."
-    echo "loop-state.md 정리: ${removed}개 제거 — Stop 훅 비활성(충돌 방지)."
+    [[ -f "$STATE_FILE" ]] || exit 0
+    # 프롬프트 본문의 session_id는 소유권 근거가 아니다. 불완전한 헤더도 보존한다.
+    if ! owner=$(awk '
+        { sub(/\r$/, "") }
+        NR == 1 { sub(/^\357\273\277/, ""); if ($0 != "---") exit 1; next }
+        /^---$/ { closed = 1; exit }
+        /^session_id:/ { sub(/^session_id:[ \t]*/, ""); sub(/[ \t]*$/, ""); owner = $0; count++ }
+        END { if (!closed || count != 1) exit 1; print owner }
+    ' "$STATE_FILE"); then
+        echo "소유권을 확인할 수 없어 $STATE_FILE 파일을 보존합니다." >&2
+        exit 1
+    fi
+    if [[ -n "$owner" && "$owner" != "$CURRENT_SESSION" ]]; then
+        echo "다른 세션의 루프를 보존합니다."
+        exit 0
+    fi
+    rm -- "$STATE_FILE"
     exit 0
 fi
 
@@ -92,27 +119,15 @@ if [[ -z "$PROMPT" ]]; then
     exit 1
 fi
 
-if [ "$RUNTIME" = "antigravity" ]; then
-    STATE_DIR=".chronos"
-    CURRENT_SESSION="${ANTIGRAVITY_CONVERSATION_ID:-}"
-elif [ "$RUNTIME" = "codex" ] || [ -n "${CODEX_THREAD_ID:-}" ]; then
-    STATE_DIR=".codex"
-    CURRENT_SESSION="${CODEX_THREAD_ID:-}"
-else
-    STATE_DIR=".claude"
-    CURRENT_SESSION="${CLAUDE_CODE_SESSION_ID:-}"
+if [[ "$RUNTIME" == codex && ! "$CURRENT_SESSION" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+    echo "유효한 CODEX_THREAD_ID가 없어 자동 재개를 설정하지 않습니다. 현재 세션에서 직접 진행하세요." >&2
+    exit 1
 fi
-STATE_FILE="$STATE_DIR/loop-state.md"
 
 mkdir -p "$STATE_DIR"
-
-# 기존 루프 감지 — 다른 세션의 루프가 활성 상태이면 경고
-if [ -f "$STATE_FILE" ]; then
-    EXISTING_SESSION=$(grep "^session_id:" "$STATE_FILE" 2>/dev/null | sed 's/session_id: *//' || true)
-    if [ -n "$EXISTING_SESSION" ] && [ -n "$CURRENT_SESSION" ] && [ "$EXISTING_SESSION" != "$CURRENT_SESSION" ]; then
-        echo "⚠️ 다른 세션(${EXISTING_SESSION:0:8}...)의 루프가 활성 상태입니다." >&2
-        echo "   기존 루프를 덮어쓰고 새 루프를 시작합니다." >&2
-    fi
+if [[ -e "$STATE_FILE" || -L "$STATE_FILE" ]]; then
+    echo "기존 루프와 반복 예산을 보존합니다. $STATE_FILE 파일을 확인하세요." >&2
+    exit 1
 fi
 
 # completion_promise YAML 형식
@@ -122,6 +137,8 @@ else
     CP_YAML="null"
 fi
 
+# 검사 직후 다른 setup이 먼저 생성한 경우에도 덮어쓰지 않는다.
+set -o noclobber
 cat > "$STATE_FILE" <<EOF
 ---
 active: true
