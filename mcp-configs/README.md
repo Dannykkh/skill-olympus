@@ -1,6 +1,6 @@
 # MCP Configuration Management
 
-Pre-configured MCP server settings for Claude Code, Codex, and Antigravity.
+Pre-configured MCP server settings for Claude Code, Codex, Antigravity, and OpenCode.
 
 ## Available MCP Servers
 
@@ -12,7 +12,7 @@ Pre-configured MCP server settings for Claude Code, Codex, and Antigravity.
 
 ## Installation
 
-A plain install or reinstall preserves existing MCP registrations. Each registered stdio server starts a process per open CLI session. Pass `--register-mcp` to `install.bat` or `install.sh` to register Playwright and Orchestrator for the selected Claude, Codex, and Antigravity targets. This option can replace settings for those servers. The installers build the Orchestrator runtime either way. To register or remove one server, use the standalone commands below. Their `--all` option also installs `context7`.
+A plain install or reinstall preserves existing MCP registrations. Each registered stdio server starts a process per open CLI session. Pass `--register-mcp` to `install.bat` or `install.sh` to register Playwright and Orchestrator for the selected Claude, Codex, Antigravity, and OpenCode targets. This option can replace settings for those servers on Claude and Codex. The installers build the Orchestrator runtime either way. The standalone Claude, Codex and Antigravity commands also support single-server operations and include `context7` with `--all`.
 
 Check the project's dependency versions, existing code, and official documentation first. Context7 is an optional documentation lookup tool, not a prerequisite for implementation.
 
@@ -79,6 +79,22 @@ Before registering or removing a server, the adapter reads both
 read as a valid UTF-8 JSON object with the expected server map, the adapter
 reports the file path and exits before writing either file. Restore or repair
 the reported file and retry. A new config may omit `mcpServers`.
+
+### OpenCode
+
+Run `install.bat --llm opencode --register-mcp` or `bash install.sh --llm opencode --register-mcp` to build the shared Claude Orchestrator runtime and install the OpenCode plugin. After that, use the following commands to manage both servers together.
+
+```bash
+node install-mcp-opencode.js --register
+node install-mcp-opencode.js --check
+node install-mcp-opencode.js --uninstall
+```
+
+On startup, `plugins/olympus-mcp.js` under the OpenCode config directory supplies missing `playwright` and `orchestrator` entries through the [OpenCode config hook](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/plugin/index.ts#L226-L235). Existing global and project entries take precedence, including `{ "enabled": false }`. The adapter leaves JSON and JSONC files untouched. If the plugin file was edited or another file occupies that path, the adapter stops and preserves the file.
+
+`--check` verifies the plugin contents, the shared runtime path, and SQLite startup in memory. A Node upgrade can leave `better-sqlite3` compiled for a different Node ABI. Use the Node version that built the shared runtime or run `npm rebuild better-sqlite3` in `~/.claude/.olympus/runtime-modules/orchestrator/mcp-server` with the version used by both CLIs. A rebuild affects Claude Code too.
+
+Start a new OpenCode session to load the plugin. OpenCode 1.19.6 shows the live connections in `opencode mcp list`. On 1.1.11, this command omits plugins. Check the running server's [MCP status endpoint](https://github.com/anomalyco/opencode/blob/v1.1.11/packages/opencode/src/server/server.ts#L2142-L2161) instead. Orchestrator runs as the PM and retains its existing worker provider choices.
 
 ## Config File Format
 

@@ -16,12 +16,13 @@ workers already built into your CLI.
 ![Codex CLI](https://img.shields.io/badge/Codex_CLI-✓-412991?logo=openai&logoColor=white)
 ![Antigravity CLI](https://img.shields.io/badge/Antigravity_CLI-supported-4285F4?logo=google&logoColor=white)
 ![Grok Build](https://img.shields.io/badge/Grok_Build-supported-000000)
+![OpenCode](https://img.shields.io/badge/OpenCode-supported-383838)
 ![Devin CLI](https://img.shields.io/badge/Devin_CLI-Claude_skills%2BMnemo-6A5ACD)
 ![OpenClaw](https://img.shields.io/badge/OpenClaw-skills--only-5B4B8A)
 ![Hermes Agent](https://img.shields.io/badge/Hermes_Agent-skills--only-8A5A44)
 
 Skill Olympus is a production-oriented harness for solo builders using **Claude Code**, **Codex CLI**,
-**Antigravity CLI**, or **Grok Build**. Devin CLI can also use the Claude skill surface with its own
+**Antigravity CLI**, **Grok Build**, or **OpenCode**. Devin CLI can also use the Claude skill surface with its own
 Mnemo conversation hooks. Call one specialist for a focused job, or let Zeus drive the full delivery loop.
 
 ```bash
@@ -64,6 +65,7 @@ The integrated installer updates your **global CLI environment**, so its rules a
 | Codex | `${CODEX_HOME:-~/.codex}/AGENTS.md` — `CODEX-MNEMO` block | `config.toml` notify chain and managed skill settings |
 | Antigravity CLI | `~/.gemini/GEMINI.md` — `ANTIGRAVITY-MNEMO` block | `~/.gemini/config/hooks.json`; separate CLI/MCP settings |
 | Grok Build | `~/.grok/rules/grok-mnemo.md` plus Claude shared rules | `~/.grok/hooks/grok-mnemo.json`; Claude compatibility |
+| OpenCode | `~/.config/opencode/AGENTS.md` (`OPENCODE-MNEMO`) | `plugins/opencode-mnemo.js` |
 | Devin CLI | `%APPDATA%/devin/AGENTS.md` on Windows; `~/.config/devin/AGENTS.md` on macOS/Linux — `DEVIN-MNEMO` block | Native hooks in `config.json`; reads Claude skills from `~/.claude/skills/` |
 
 **This release changes the default guidance:**
@@ -73,7 +75,7 @@ The integrated installer updates your **global CLI environment**, so its rules a
 - Climb the ladder YAGNI → codebase reuse → standard library → native features → existing dependencies → minimal new code, and mark a deliberate shortcut with `// minimal: <cap> - <upgrade trigger>` so `/hestia` can harvest it into a simplification-debt ledger.
 - Keep skill-catalog routing, documentation updates, memory limits, handoffs, and test evidence, with the appropriate native workflow and recovery limits for each CLI.
 
-**Reinstalling replaces the managed rule block, including edits inside it.** Text outside the Claude/Codex/Antigravity markers stays; the Grok rule file is replaced as a whole. The integrated installer now backs up those files and Codex configuration/notification wrappers under `~/.olympus/install-backups/` before changes. Standalone adapter installers do not run this backup step.
+**Reinstalling replaces the managed rule block, including edits inside it.** Text outside the Claude/Codex/Antigravity/OpenCode markers stays; the Grok rule file is replaced as a whole. The integrated installer now backs up those files and Codex configuration/notification wrappers under `~/.olympus/install-backups/` before changes. Standalone adapter installers do not run this backup step.
 
 Installation ends with automatic rule, registration, and installed-hook checks. Results are saved as `verification.json`; skipped execution checks are marked `NOT RUN`. To preview recovery, run `node scripts/install-state.js restore "<manifest.json>"`; add `--apply` to restore. Recovery restores whole files, including all backed-up Codex configuration, and stops if anything was edited after installation. See the [backup scope and verification limits](docs/global-agent-rules.md).
 
@@ -83,7 +85,7 @@ Codex user-created `/fork` conversations are saved separately from subagent work
 
 All Mnemo adapters and handoff/recovery tools share one [project-root contract](skills/mnemo/references/project-storage.md). Git roots and portable `.mnemo-root` markers keep subdirectory sessions together; unmarked `cwd` values cannot create a new storage root. Inherited Git settings and storage links cannot redirect writes outside the project. Non-Git workspaces need an explicit workspace declaration or an initial root marker.
 
-Conversation capture on Claude Code, Codex, Antigravity, Grok and Devin uses the shared [record storage contract](skills/mnemo/references/record-storage.md). It preserves short answers and literal text, queues failed writes in `conversations/.mnemo-pending/`, and retries them on the next saving event. Claude transcript UUIDs are registered after the answer is confirmed in Markdown. Node.js is required for all five adapters; Devin assistant capture also requires Python 3. Pending records are recovery data and should stay with the project.
+Conversation capture on Claude Code, Codex, Antigravity, Grok, OpenCode and Devin uses the shared [record storage contract](skills/mnemo/references/record-storage.md). It preserves short answers and literal text, queues failed writes in `conversations/.mnemo-pending/`, and retries them on the next saving event. Claude transcript UUIDs are registered after the answer is confirmed in Markdown. Node.js is required for all five adapters; Devin assistant capture also requires Python 3. Pending records are recovery data and should stay with the project.
 
 The existing Codex installer also writes `notify` and sets `tui.notifications=false`, `tui.animations=true`, `tui.whimsy=false` in `config.toml`. Existing save-turn chains are retained; some desktop/IDE-only notification chains are replaced. See the [exact settings and removal behavior](docs/global-agent-rules.md) before changing or removing a custom notification setup.
 
@@ -126,7 +128,7 @@ For a fixed Korean preference, write “Use honorifics when replying in Korean�
 Requires Git and Node.js LTS. The target AI CLI can be installed before or after Olympus; rerun the
 installer later to finish CLI-dependent registration.
 
-### Install the four integrated runtimes
+### Install the five integrated runtimes
 
 ```bash
 # Clone
@@ -140,10 +142,14 @@ cd skill-olympus
 chmod +x install.sh && ./install.sh
 ```
 
-Running without arguments is the default full installation for Claude, Codex, Antigravity, and Grok.
+Running without arguments is the default full installation for Claude, Codex, Antigravity, Grok, and OpenCode.
 `--all` is an optional explicit spelling of the same selection. The installer prepares each selected
 CLI's files even when that CLI executable is not on `PATH`; only commands that need the executable
 are skipped. Install the missing CLI and rerun the same installer to finish those commands.
+
+For [OpenCode 1.x](docs/opencode.md) alone, run `install.bat --llm opencode` or
+`bash install.sh --llm opencode`. OpenCode reads the Claude skills and uses its own
+Mnemo plugin for completed turns. The optional Ollama profile keeps model selection local to a shell.
 
 When Devin CLI is detected, the installer also adds [Devin-Mnemo](skills/devin-mnemo/SKILL.md):
 Devin reads the shared Claude skills, while native `UserPromptSubmit`, `Stop`, and `SessionEnd` hooks
@@ -155,7 +161,7 @@ Devin turn has been verified. macOS and Linux runtime capture still needs verifi
 The installer does not register MCP servers by default. A registered stdio MCP server is started
 by the CLI at every session start, so each one costs a process per open session. Pass
 `--register-mcp` (`install.bat --register-mcp`, `./install.sh --register-mcp`) to register
-`playwright` and the Orchestrator MCP for Claude, Codex, and Antigravity. The Orchestrator runtime
+`playwright` and the Orchestrator MCP for Claude, Codex, Antigravity, and OpenCode. The Orchestrator runtime
 is built either way, so it can be registered later. A normal reinstall leaves existing
 registrations as they are.
 To register one server, run `node install-mcp.js <name>` (Claude),
@@ -188,9 +194,9 @@ The resulting settings screen refreshes the account's model list when opened or 
 or API key changes, and offers manual refresh.
 
 Run `install.bat` or `bash install.sh` after updating the checkout. The default install puts this
-skill in each CLI's **source-only catalog**; Grok shares Claude's copy. Request it in natural language,
+skill in each CLI's **source-only catalog**; Grok and OpenCode share Claude's copy. Request it in natural language,
 since `/llm-provider-setup` is not registered by default. Installed copies have been checked against
-the source; live provider calls and model-driven execution in all four CLIs remain unverified.
+the source; live provider calls and model-driven execution in all five CLIs remain unverified.
 
 ### OpenClaw and Hermes Agent: skills-only install
 
@@ -427,6 +433,10 @@ and her remembering crosses every session, every CLI, every dawn.
 ---
 
 ## Recent changes
+
+**[v7.22.0](CHANGELOG.md#7220---2026-12-16)** adds **OpenCode** to the default installation. To add only OpenCode, run `install.bat --llm opencode` on Windows or `bash install.sh --llm opencode` on macOS and Linux. OpenCode shares Claude's skills. Its dedicated Mnemo plugin saves completed top-level exchanges to `conversations/YYYY-MM-DD-opencode.md`.
+
+The [Ollama guide](docs/opencode.md) covers local models and light mode. On Windows, `scripts/opencode-local.ps1` opens a separate profile and leaves your existing global plugin settings intact. Add `-Light` to disable delegation and automatic compaction. MCP registration remains opt-in through `--register-mcp`.
 
 **[v7.21.0](CHANGELOG.md#7210---2026-12-14)** lets Atlas pick up where a Mnemo handoff left off. In a TermSnap project with a current component map and file assignments, a validated handoff can record the files you reviewed. Run `/atlas` to find gaps. Atlas reuses a review only while the file path, component and contents still match. A moved or edited file returns to the review list. Without `codemap/`, Atlas stops and leaves the project untouched.
 
@@ -760,7 +770,7 @@ All five CLIs use the common recall and Doctor helpers:
 
 Update with `install.bat` on Windows or `bash install.sh` on macOS/Linux. See the [recall contract](skills/mnemo/references/recall.md), [upgrade contract](skills/mnemo/docs/memory-hygiene.md), and [2026-10-05 verification](docs/plan/2026-10-05-mnemo-context-recall-audit/doctor-upgrade-results.md): 243 Python tests and 25 Node tests passed, with installed-package checks and a Devin producer integration test using a session-database fixture. Final LLM answer accuracy was not measured, and a new live Devin model turn was not run in that validation.
 
-For the four integrated CLIs, hooks keep saving turns with Node.js without Python; write the handoff by hand from `skills/mnemo/references/handoff-template.md`. Devin assistant capture requires Python 3. Details: [`skills/mnemo/SKILL.md`](skills/mnemo/SKILL.md) · [`skills/mnemo/docs/memory-hygiene.md`](skills/mnemo/docs/memory-hygiene.md).
+For the five integrated CLIs, hooks keep saving turns with Node.js without Python; write the handoff by hand from `skills/mnemo/references/handoff-template.md`. Devin assistant capture requires Python 3. Details: [`skills/mnemo/SKILL.md`](skills/mnemo/SKILL.md) · [`skills/mnemo/docs/memory-hygiene.md`](skills/mnemo/docs/memory-hygiene.md).
 
 </details>
 
@@ -769,24 +779,23 @@ For the four integrated CLIs, hooks keep saving turns with Node.js without Pytho
 ## Cross-CLI Support
 
 One source library and the same user-facing workflows, with runtime-native defaults for each CLI.
-The four columns below are the native Olympus support tier: they have an installer target plus
-runtime-specific policy or adapters, not merely a readable `SKILL.md`.
+The five runtimes below have installer targets and dedicated adapters.
 
-| Feature | Claude Code | Codex CLI | Antigravity CLI | Grok Build |
-|---------|------------|-----------|------------|------------|
-| Skills | 25 active in `~/.claude/skills/` | 24 active in `~/.codex/skills/` | 24 active in `~/.gemini/antigravity-cli/skills/` | same 25 from Claude compatibility layer |
-| Custom agents | none by default (`~/.claude/agents/` only on opt-in) | none by default; Codex requires `.toml` | none by default (`~/.gemini/config/agents/` only on opt-in) | none from Olympus by default |
-| Memory (Mnemo) | save-response hook | save-turn hook | native `Stop` hook | grok-mnemo hook |
-| Gotchas/Learned | save-tool-use hook | save-turn hook | turn-level `Stop` hook | grok-mnemo hook |
-| Orchestration | native workers; optional MCP | native workers; optional MCP | native workers; optional MCP | native workers; MCP PM host only |
-| Install | no-argument installer prepares assets; CLI commands run when `claude` exists | same installer prepares assets; MCP commands run when `codex` exists | same installer writes skills, hooks, and `mcp_config.json`; `agy` is needed only to run Antigravity | shared Claude assets; grok-mnemo runs when Grok home exists |
+| Feature | Claude Code | Codex CLI | Antigravity CLI | Grok Build | OpenCode |
+|---------|------------|-----------|------------|------------| --- |
+| Skills | 25 active in `~/.claude/skills/` | 24 active in `~/.codex/skills/` | 24 active in `~/.gemini/antigravity-cli/skills/` | same 25 from Claude compatibility layer | 25 shared via Claude |
+| Custom agents | none by default (`~/.claude/agents/` only on opt-in) | none by default; Codex requires `.toml` | none by default (`~/.gemini/config/agents/` only on opt-in) | none from Olympus by default | none |
+| Memory (Mnemo) | save-response hook | save-turn hook | native `Stop` hook | grok-mnemo hook | opencode-mnemo plugin |
+| Gotchas/Learned | save-tool-use hook | save-turn hook | turn-level `Stop` hook | grok-mnemo hook | completed turns |
+| Orchestration | native workers; optional MCP | native workers; optional MCP | native workers; optional MCP | native workers; MCP PM host only | native task, optional MCP |
+| Install | no-argument installer prepares assets; CLI commands run when `claude` exists | same installer prepares assets; MCP commands run when `codex` exists | same installer writes skills, hooks, and `mcp_config.json`; `agy` is needed only to run Antigravity | shared Claude assets; grok-mnemo runs when Grok home exists | shared skills and dedicated plugins |
 
 ### Devin CLI: Claude skills with native Mnemo hooks
 
 Devin reads the Claude Code skill directory, including `/mnemo`. The detected-CLI install adds only
-Devin-specific conversation capture and a small rule block; it does not add a fifth full Olympus
+Devin-specific conversation capture and a small rule block; it does not add another full Olympus
 sync target or claim MCP, agent, or workflow parity. Native hooks save user prompts and assistant
-replies under the same project `conversations/` store used by the four integrated CLIs. Python 3
+replies under the same project `conversations/` store used by the five integrated CLIs. Python 3
 reads assistant text from Devin's local session database. This capture was verified with Devin CLI
 3000.11.3 on Windows; macOS and Linux runtime capture is not yet verified. See the
 [adapter and verification steps](skills/devin-mnemo/SKILL.md).
@@ -799,15 +808,14 @@ permissions, subagent delegation, or completion loop behave the same way.
 
 | Host | What is portable now | What is still missing for Olympus parity |
 |------|----------------------|-------------------------------------------|
-| [OpenCode](https://opencode.ai/docs/skills) | Reads standard skills from `~/.claude/skills` and `.agents/skills` | Dedicated install policy, aliases, hooks/Mnemo, MCP, and native-worker verification |
 | [Cursor](https://prod.cursor.com/docs/skills) | Reads local Claude and Codex skill directories as compatibility sources | Dedicated install policy, aliases, hooks/Mnemo, MCP, and overlap audit against Cursor built-ins |
 | [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) | Supports standard project and personal Agent Skills | The current global Claude install is not a Copilot personal root; installer, aliases, hooks/Mnemo, and orchestration adapters are absent |
 | [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) | Implements Agent Skills and can be configured to read Claude/Codex roots | No default install target or runtime adapter; explicit invocation uses Pi's `/skill:<name>` form |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*` installs 22 active skills and the source catalog under `~/.hermes` | Olympus aliases, plugins/hooks/Mnemo, MCP, and orchestration mapping are absent |
 | [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*` installs 22 active skills and the source catalog under `~/.openclaw` | Plugin packaging, Olympus aliases, hooks/Mnemo, MCP, and native-subagent verification are absent |
 
-The accurate short claim is therefore: **integrated on Claude Code, Codex CLI, Antigravity CLI, and
-Grok Build; Claude skill compatibility and native Mnemo conversation capture on Devin CLI; skills-only
+The accurate short claim is therefore: **integrated on Claude Code, Codex CLI, Antigravity CLI, Grok Build, and
+OpenCode; Claude skill compatibility and native Mnemo conversation capture on Devin CLI; skills-only
 installation on OpenClaw and Hermes Agent; portable skill bodies for other Agent Skills hosts.** [Paperthin](https://github.com/LilMGenius/paperthin)'s broader
 "on any agent" wording describes a lightweight skill-format surface; it would overstate Olympus's
 hooked, stateful harness today.
@@ -819,9 +827,9 @@ Codex skills install globally only by default, avoiding duplicate discovery from
 isolated project-mirror test. All runtimes use a fail-closed skill allowlist. Its cross-runtime union
 contains 28 skills: 22 user entry points and 6 `agent-team`/`mnemo` adapters. Each runtime excludes
 3 or 4 incompatible adapters, leaving Claude with 25 active skills and Codex/Antigravity/standalone Grok
-with 24; the installed Grok surface reads Claude's shared 25. The catalog lists the exact path to each of the 79
+with 24; Grok and OpenCode read Claude's shared 25. The catalog lists the exact path to each of the 79
 source-only modules. Antigravity keeps them under `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`.
-Claude and Codex use `.olympus/source-skills/` under their respective homes and Grok reads the Claude copy. The source-only `orchestrator` also has a non-discoverable executable mirror under
+Claude and Codex use `.olympus/source-skills/` under their respective homes and Grok and OpenCode read the Claude copy. The source-only `orchestrator` also has a non-discoverable executable mirror under
 `.olympus/runtime-modules/orchestrator`; MCP registration points there and dependency caches survive source refreshes. Activate every compatible source-only skill with `--include-source-only-skills`,
 or only the legacy eight coding guides with `--include-broad-coding-skills`. Source-only skills can be
 requested in natural language through the catalog; use the full opt-in when a native `/skill-name`
@@ -833,10 +841,10 @@ No custom agents ship to any runtime surface. The retired `--include-source-only
 
 Agent-using skills keep their orchestration logic and map semantic roles to each CLI's built-ins:
 
-| Semantic role | Claude | Codex | Antigravity | Grok |
-|---------------|--------|-------|--------|------|
-| Read-only exploration | `Explore` | `explorer` | `research` | `explore` |
-| File changes and commands | `general-purpose` / named teammate | `worker` | Main or an explicitly defined write-capable agent | `general-purpose` |
+| Semantic role | Claude | Codex | Antigravity | Grok | OpenCode |
+|---------------|--------|-------|--------|------| --- |
+| Read-only exploration | `Explore` | `explorer` | `research` | `explore` | `explore` |
+| File changes and commands | `general-purpose` / named teammate | `worker` | Main or an explicitly defined write-capable agent | `general-purpose` | `general` |
 
 The main context owns shared state and completion decisions. Workers get a unique file or return-only task; when delegation is unavailable or brings no parallel benefit, the same workflow runs sequentially in the main context.
 
@@ -981,7 +989,7 @@ It does not run automatically during ordinary development.
 ### Install and invoke
 
 ```powershell
-# Windows: synchronize Claude, Codex, Antigravity, and Grok
+# Windows: synchronize Claude, Codex, Antigravity, Grok, and OpenCode
 install.bat --all
 ```
 

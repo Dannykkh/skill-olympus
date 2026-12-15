@@ -35,12 +35,12 @@ git pull
 ./install.sh --all
 ```
 
-이 명령은 현재의 가벼운 기본값을 적용합니다. Claude/Grok 공유 표면에는 21개,
-Codex와 Antigravity에는 각각 20개의 Olympus 스킬이 활성화되고, 나머지 공개 source-only 77개는 필요할 때
+이 명령은 현재의 가벼운 기본값을 적용합니다. Claude/Grok/OpenCode 공유 폴더에는 25개,
+Codex와 Antigravity에는 각각 24개의 Olympus 스킬이 활성화되고, 나머지 공개 source-only 79개는 필요할 때
 읽을 수 있는 source-only 라이브러리로 남습니다.
 
-OpenClaw과 Hermes Agent는 기본 네 CLI 설치에 포함되지 않습니다. 호스트별 skills-only 설치기는
-런타임 어댑터 여섯 개를 제외하고 활성 18개와 source-only 77개를 설치합니다.
+OpenClaw과 Hermes Agent는 기본 다섯 CLI 설치에 포함되지 않습니다. 호스트별 skills-only 설치기는
+런타임 어댑터 여섯 개를 제외하고 활성 22개와 source-only 79개를 설치합니다.
 
 ```powershell
 .\install-openclaw.bat
@@ -52,7 +52,7 @@ OpenClaw과 Hermes Agent는 기본 네 CLI 설치에 포함되지 않습니다. 
 | 목적 | 추가 옵션 |
 |---|---|
 | 가벼운 기본 구성 | 옵션 없음 |
-| source-only 77개까지 모두 활성 등록 | `--include-source-only-skills` |
+| source-only 79개까지 모두 활성 등록 | `--include-source-only-skills` |
 | 기존 범용 코딩 가이드 8개만 추가 활성 | `--include-broad-coding-skills` |
 
 예를 들어 Windows에서 모든 호환 스킬을 다시 활성화하려면 다음과 같이 실행합니다.

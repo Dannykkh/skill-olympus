@@ -16,12 +16,13 @@
 ![Codex CLI](https://img.shields.io/badge/Codex_CLI-supported-412991?logo=openai&logoColor=white)
 ![Antigravity CLI](https://img.shields.io/badge/Antigravity_CLI-supported-4285F4?logo=google&logoColor=white)
 ![Grok Build](https://img.shields.io/badge/Grok_Build-supported-000000)
+![OpenCode](https://img.shields.io/badge/OpenCode-supported-383838)
 ![Devin CLI](https://img.shields.io/badge/Devin_CLI-Claude_skills%2BMnemo-6A5ACD)
 ![OpenClaw](https://img.shields.io/badge/OpenClaw-skills--only-5B4B8A)
 ![Hermes Agent](https://img.shields.io/badge/Hermes_Agent-skills--only-8A5A44)
 
 Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI** 或
-**Grok Build** 的独立开发者。Devin CLI 也能读取 Claude 技能，并用专用 Mnemo hooks
+**Grok Build** 或 **OpenCode** 的独立开发者。Devin CLI 也能读取 Claude 技能，并用专用 Mnemo hooks
 保存对话。你可以按需调用专门能力，也可以让 Zeus 推进完整的交付流程。
 
 ```text
@@ -64,6 +65,7 @@ Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI**
 | Codex | `${CODEX_HOME:-~/.codex}/AGENTS.md` 中的 `CODEX-MNEMO` 区块 |
 | Antigravity CLI | `~/.gemini/GEMINI.md` 中的 `ANTIGRAVITY-MNEMO` 区块 |
 | Grok Build | `~/.grok/rules/grok-mnemo.md` 和 Claude 共享规则 |
+| OpenCode | `~/.config/opencode/AGENTS.md` (`OPENCODE-MNEMO`) |
 | Devin CLI | Windows 下 `%APPDATA%/devin/AGENTS.md`，macOS/Linux 下 `~/.config/devin/AGENTS.md` 的 `DEVIN-MNEMO` 区块；hooks 注册在 `config.json` |
 
 v6.1.2 统一了按提问语言回复、优先查看 `codemap/index.md`、按记忆→对话链接与标签→正文→限定范围的原始会话查找历史工作的规则。只读请求不写文件；技能目录、文档、交接和验证流程按各 CLI 的原生机制处理。
@@ -104,7 +106,7 @@ tui.whimsy = false
 需要 Git 和 Node.js LTS。目标 AI CLI 可以在 Olympus 之前或之后安装；如果稍后才安装 CLI，
 再次运行同一个安装器即可完成依赖该 CLI 的注册步骤。
 
-### 安装四个集成运行时
+### 安装五个集成运行时
 
 ```bash
 git clone https://github.com/Dannykkh/skill-olympus.git
@@ -117,9 +119,11 @@ cd skill-olympus
 chmod +x install.sh && ./install.sh
 ```
 
-不带参数运行就是默认完整安装，目标为 Claude、Codex、Antigravity 和 Grok。即使 CLI
+不带参数运行就是默认完整安装，目标为 Claude、Codex、Antigravity、Grok 和 OpenCode。即使 CLI
 可执行文件不在 `PATH` 中，安装器也会准备相关文件；只有必须调用 CLI 的步骤
 会被跳过。
+
+只安装 OpenCode 时，运行 `install.bat --llm opencode` 或 `bash install.sh --llm opencode`。
 
 检测到 Devin CLI 时，安装器还会安装 [Devin-Mnemo](skills/devin-mnemo/SKILL.md)。Devin
 读取 Claude 技能（包括 `/mnemo`），原生 `UserPromptSubmit`、`Stop`、`SessionEnd` hooks
@@ -130,8 +134,8 @@ macOS 和 Linux 的运行时保存尚未验证。
 
 安装器默认不注册 MCP 服务器。已注册的 stdio MCP 服务器会在 CLI 每次启动会话时一同启动，
 因此每个服务器都会按打开的会话数量产生进程。传入 `--register-mcp`
-（`install.bat --register-mcp`、`./install.sh --register-mcp`）后，才会为 Claude、Codex 和
-Antigravity 注册 `playwright` 与 Orchestrator MCP。无论是否传入该选项，都会构建
+（`install.bat --register-mcp`、`./install.sh --register-mcp`）后，才会为 Claude、Codex、Antigravity 和
+OpenCode 注册 `playwright` 与 Orchestrator MCP。无论是否传入该选项，都会构建
 Orchestrator 运行时，因此之后仍可注册。正常重新安装不会改动已有的注册。
 只注册单个服务器时，可分别运行 `node install-mcp.js <名称>`（Claude）、
 `node install-mcp-codex.js <名称>`（Codex）或
@@ -162,13 +166,13 @@ Orchestrator 运行时，因此之后仍可注册。正常重新安装不会改�
 
 更新仓库后运行 `install.bat` 或 `bash install.sh`。默认安装会将该技能放入各 CLI 的
 **source-only 目录与索引**，Grok 共享 Claude 的副本。`/llm-provider-setup` 默认不会注册为
-slash 命令，请用自然语言指定。已确认安装文件与源文件一致；真实提供商 API 调用和四个 CLI
+slash 命令，请用自然语言指定。已确认安装文件与源文件一致；真实提供商 API 调用和五个 CLI
 各自的模型执行流程尚未验证。
 
 ### OpenClaw 和 Hermes Agent：skills-only 安装
 
 专用安装器会安装 22 个通用用户入口和 79 个 source-only 模块，不会安装插件、hooks、
-Mnemo、MCP、自定义智能体，也不会安装四个集成 CLI 的专用适配器。
+Mnemo、MCP、自定义智能体，也不会安装五个集成 CLI 的专用适配器。
 
 ```powershell
 # Windows
@@ -297,6 +301,7 @@ Claude Code、Codex、Antigravity 和 Grok 的适配器均包含共用的检索�
 | Codex CLI | 集成 | skills、基于 notify 的 Mnemo、MCP、原生子智能体 |
 | Antigravity CLI | 集成 | skills、原生 hooks、Mnemo、MCP、原生工作流 |
 | Grok Build | 集成 | 与 Claude 共享的 skill 表面、hooks、Mnemo、原生工作者 |
+| [OpenCode](docs/opencode.md) | 集成 | 共享 Claude 技能、专用 Mnemo 插件、可选 MCP 和原生 task |
 | Devin CLI | Claude 技能兼容 + Mnemo | 共享 Claude 技能，Devin 原生 hooks 保存对话；MCP 和智能体集成尚未验证 |
 | OpenClaw | skills-only | 可移植技能和 source-only 目录 |
 | Hermes Agent | skills-only | 可移植技能和 source-only 目录 |
@@ -341,6 +346,12 @@ node --test scripts/tests/*.test.js
 **最后更新：** 2026-11-22
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## v7.22.0 — 默认安装包含 OpenCode
+
+如果只想添加 OpenCode，请在 Windows 上运行 `install.bat --llm opencode`，在 macOS 或 Linux 上运行 `bash install.sh --llm opencode`。OpenCode 与 Claude 共享技能。专用 Mnemo 插件会把主会话中已完成的问答保存到 `conversations/YYYY-MM-DD-opencode.md`。
+
+在 Windows 上，`scripts/opencode-local.ps1` 可以使用[独立的 Ollama 配置](docs/opencode.md)，保留现有全局插件设置。加上 `-Light` 可关闭子任务委派和自动摘要。需要注册 MCP 时，请指定 `--register-mcp`。
 
 ## v7.21.0 — Atlas 与 Mnemo 交接流程共享文件检查记录
 

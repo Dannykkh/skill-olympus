@@ -39,7 +39,7 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, e
 |Security Review|skills/code-reviewer/SKILL.md,skills/code-reviewer/references/security-audit.md|
 |Web Preview + 디자인 토큰|DESIGN.md 우선; 명시 요청 시 skills/design-system-starter/SKILL.md|
 |Stitch UI|skills/stitch/SKILL.md|
-|Agent Teams (4-CLI 네이티브 병렬 실행)|skills/agent-team/SKILL.md|
+|Agent Teams (5-CLI 네이티브 병렬 실행)|skills/agent-team/SKILL.md|
 |Codex Multi-Agent Team|skills/agent-team-codex/SKILL.md|
 
 ### Recommended Workflows
@@ -102,11 +102,13 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, e
 - 기본 활성 사용자 호출명은 CLI 간에 동일하게 유지합니다. Claude에서 `/themis`, `workpm`, `agent-team`으로 호출되면 Codex에서도 같은 이름으로 접근 가능해야 합니다. source-only 스킬의 slash 호출은 `--include-source-only-skills`로 활성화한 뒤에만 같은 보장을 적용합니다.
 - 내부 구현은 CLI별 실행 모델 차이를 반영해 달라질 수 있지만, 사용자 인터페이스와 핵심 결과는 맞춰야 합니다.
 - 단순 파일 복사만으로 parity를 판단하지 말고, 전역 설치본에서 실제로 동작하는지까지 검증합니다.
+- [OpenCode](docs/opencode.md)는 Claude 스킬·카탈로그를 공유하고 전용 Mnemo·명령 플러그인을 설치합니다. 탐색은 `explore`, 구현은 `general`에 맡깁니다. MCP 연결은 `--register-mcp`로 선택합니다.
+
 - OpenClaw과 Hermes Agent는 별도 명시가 없는 한 **skills-only 지원 표면**입니다. 각각
   `~/.openclaw/skills`, `~/.hermes/skills`에 공통 진입점과 source-only 카탈로그만 설치하며,
-  기존 네 CLI용 어댑터·훅·Mnemo·MCP·사용자 정의 에이전트 parity를 주장하지 않습니다.
+  기존 다섯 CLI용 어댑터·훅·Mnemo·MCP·사용자 정의 에이전트 parity를 주장하지 않습니다.
 - Codex 스킬은 기본적으로 `~/.codex/skills/`에만 설치합니다. 이 저장소의 `.agents/skills` 미러는 격리 테스트용 `--include-project-skills` 옵션에서만 생성합니다.
-- 공개 추적 스킬 소스 107개는 기본 allowlist 합집합 28개(공통 진입점 22개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나눕니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Claude 104개(활성 25 + source-only 79), Codex와 Antigravity 각각 103개(활성 24 + source-only 79), OpenClaw과 Hermes Agent 각각 101개(활성 22 + source-only 79)입니다. 이 숫자는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. Grok 논리 정책도 103개지만 실제 설치 표면은 Claude 공유 디렉터리를 읽어 활성 25개를 봅니다. 내부 전용 `deploymonitor`는 로컬에만 있어 공개 배포 수에 포함하지 않습니다. 새 스킬은 allowlist 승인 전까지 자동 활성화하지 않습니다. 전체 복원은 `--include-source-only-skills`, 구 코딩 가이드 8개만 복원은 `--include-broad-coding-skills`를 사용합니다.
+- 공개 추적 스킬 소스 107개는 기본 allowlist 합집합 28개(공통 진입점 22개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나눕니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Claude 104개(활성 25 + source-only 79), Codex와 Antigravity 각각 103개(활성 24 + source-only 79), OpenClaw과 Hermes Agent 각각 101개(활성 22 + source-only 79)입니다. 이 숫자는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. OpenCode와 Grok의 논리 정책은 각각 103개이며 두 CLI 모두 Claude 공유 디렉터리의 활성 25개를 봅니다. 내부 전용 `deploymonitor`는 로컬에만 있어 공개 배포 수에 포함하지 않습니다. 새 스킬은 allowlist 승인 전까지 자동 활성화하지 않습니다. 전체 복원은 `--include-source-only-skills`, 구 코딩 가이드 8개만 복원은 `--include-broad-coding-skills`를 사용합니다.
 - 스킬 문서의 `skills/{name}/...` 경로는 현재 프로젝트에 실제 파일이 없으면 현재 CLI의 활성 스킬 루트, 이어서 `SKILLS-CATALOG.md`의 source-only `읽을 경로`를 기준으로 절대경로를 해석합니다. 활성 하네스가 source-only 모듈에 의존할 때는 `/name` 호출 대신 정확한 원본을 직접 읽고, 참조·스크립트는 해석된 모듈 루트를 기준으로 실행합니다.
 - 사용자 정의 에이전트는 배포하지 않습니다. 일반 분업은 각 CLI의 네이티브 서브에이전트, 절차는 스킬이 맡고, 스킬 안 규칙 본문은 `references/`에 둡니다. 설치기는 예전에 복사된 Olympus 에이전트와 생성된 `AGENTS-CATALOG.md`를 정리하고(`scripts/prune-stale-assets.js`), 옛 `--include-source-only-agents`·`--include-project-agents` 옵션은 받아들이되 아무것도 설치하지 않습니다.
 - 우선 고정 호출명: `/zephermine`(젭마인), `/zeus`(제우스), `/aphrodite`(아프로디테), `workpm`/`/daedalus`(다이달로스), `/chronos`(크로노스), `/minos`(미노스), `/agent-team`(`/poseidon`, 포세이돈), `/argos`(아르고스), `/clio`(클리오), `/themis`(테미스), `/hermes`(헤르메스), `/athena`(아테나), `/mnemo`(므네모), `/video-maker`(비디오메이커, 영상 요청 진입점)
@@ -142,7 +144,7 @@ the installation of a skill or hook. The gate below always applies.
 ### Cross-CLI Authoring and Sync Gate
 
 `skills/{skill-name}/` is the single canonical source. Do not maintain separate Claude, Codex,
-Antigravity, and Grok copies in the repository.
+Antigravity, Grok, and OpenCode copies in the repository.
 
 Before calling a skill cross-CLI compatible:
 
@@ -173,7 +175,7 @@ Before calling a skill cross-CLI compatible:
    that every runtime-specific workflow executes successfully.
 
 Running `install.bat` or `bash install.sh` without arguments synchronizes the canonical library for Claude,
-Codex, Antigravity, and Grok. Grok consumes the Claude compatibility surface; it has no separate skill copy.
+Codex, Antigravity, Grok, and OpenCode. Grok and OpenCode share Claude skills.
 
 <!-- CODEMAP_RULES_START -->
 

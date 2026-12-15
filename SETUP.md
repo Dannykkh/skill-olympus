@@ -8,11 +8,13 @@
 
 통합 설치는 전역 규칙과 자동 대화 저장 훅도 설치합니다. 실행 전에 [전역 규칙 변경·개인 수정·저장 중지·제거 안내](docs/global-agent-rules.md)를 확인하세요. 재설치하면 관리 블록 안의 수정은 교체되고, 마커 밖 개인 규칙은 보존됩니다. Grok의 전용 관리 규칙 파일은 전체 교체됩니다.
 
-설치기는 프로젝트 기술 스택을 자동 감지하지 않습니다. 대상 CLI만 선택하고, 핵심 번들은 모두 설치합니다. 인수가 없거나 `--all`을 지정하면 TermSnap 기본 대상인 Claude, Codex, Antigravity, Grok용 자산을 함께 준비합니다. OpenClaw과 Hermes Agent는 명시 선택 또는 호스트별 설치기로 스킬만 설치합니다. 선택한 통합 CLI 실행 파일이 없어도 홈 디렉터리의 스킬·카탈로그·source-only 라이브러리·훅·설정은 준비합니다. CLI를 나중에 설치했다면 같은 설치기를 다시 실행해 실행 상태를 확인합니다.
+설치기는 프로젝트 기술 스택을 자동 감지하지 않습니다. 대상 CLI만 선택하고, 핵심 번들은 모두 설치합니다. 인수가 없거나 `--all`을 지정하면 기본 대상인 Claude, Codex, Antigravity, Grok, OpenCode용 자산을 함께 준비합니다. OpenClaw과 Hermes Agent는 명시 선택 또는 호스트별 설치기로 스킬만 설치합니다. 선택한 통합 CLI 실행 파일이 없어도 홈 디렉터리의 스킬·카탈로그·source-only 라이브러리·훅·설정은 준비합니다. CLI를 나중에 설치했다면 같은 설치기를 다시 실행해 실행 상태를 확인합니다.
 
-Devin CLI가 감지되면 Claude 스킬을 공유하는 상태에서 [Devin-Mnemo](skills/devin-mnemo/SKILL.md)의 전용 대화 저장 훅도 설치합니다. 이 어댑터만 별도로 설치·점검하려면 `node skills/devin-mnemo/install.js`와 `node skills/devin-mnemo/install.js --check`를 사용하세요. 응답 저장에는 Python 3가 필요하며, Windows 실제 Devin 턴만 검증했습니다. Devin은 `--llm devin` 선택 대상이나 네 통합 CLI와 같은 전체 동기화 대상이 아닙니다.
+[OpenCode 설치 및 Ollama 실행](docs/opencode.md)은 `--llm opencode`로 단독 선택할 수 있습니다. Claude 공유 스킬과 별도로 `~/.config/opencode/plugins/opencode-mnemo.js`가 대화를 저장합니다. `node scripts/install-opencode.js --check`로 설치 파일을 확인합니다.
 
-설치기는 기본으로 MCP 서버를 등록하지 않습니다. 등록된 stdio MCP 서버는 CLI가 세션을 시작할 때마다 함께 띄우므로, 서버 하나가 열린 세션 수만큼 프로세스를 만듭니다. `install.bat --register-mcp`(`./install.sh --register-mcp`)를 실행하면 Claude·Codex·Antigravity에 `playwright`와 Orchestrator MCP를 등록합니다. 하나만 등록하려면 [MCP 설정 안내](mcp-configs/README.md)의 `install-mcp*.js` 명령을 씁니다. Context7 MCP도 같은 방법으로 필요할 때 등록합니다. 문서 확인은 프로젝트 의존성 버전과 공식 문서를 우선합니다. 일반 재설치는 이미 등록된 항목을 그대로 두며, 등록을 없애려면 `node install-mcp.js --uninstall <이름>`을 실행합니다.
+Devin CLI가 감지되면 Claude 스킬을 공유하는 상태에서 [Devin-Mnemo](skills/devin-mnemo/SKILL.md)의 전용 대화 저장 훅도 설치합니다. 이 어댑터만 별도로 설치·점검하려면 `node skills/devin-mnemo/install.js`와 `node skills/devin-mnemo/install.js --check`를 사용하세요. 응답 저장에는 Python 3가 필요하며, Windows 실제 Devin 턴만 검증했습니다. Devin은 `--llm devin` 선택 대상이나 다섯 통합 CLI와 같은 전체 동기화 대상이 아닙니다.
+
+설치기는 기본으로 MCP 서버를 등록하지 않습니다. 등록된 stdio MCP 서버는 CLI가 세션을 시작할 때마다 함께 띄우므로, 서버 하나가 열린 세션 수만큼 프로세스를 만듭니다. `install.bat --register-mcp`(`./install.sh --register-mcp`)를 실행하면 Claude·Codex·Antigravity·OpenCode에 `playwright`와 Orchestrator MCP를 등록합니다. 하나만 등록하려면 [MCP 설정 안내](mcp-configs/README.md)의 `install-mcp*.js` 명령을 씁니다. Context7 MCP도 같은 방법으로 필요할 때 등록합니다. 문서 확인은 프로젝트 의존성 버전과 공식 문서를 우선합니다. 일반 재설치는 이미 등록된 항목을 그대로 두며, 등록을 없애려면 `node install-mcp.js --uninstall <이름>`을 실행합니다.
 
 ```bash
 # 모든 CLI
@@ -492,7 +494,7 @@ Olympus 항목은 `_pruned-stale-olympus/<timestamp>/`로 이동합니다. 자�
 ### Windows
 
 ```batch
-REM 일반 설치 또는 업데이트: 네 CLI 전체, 가벼운 기본 구성
+REM 일반 설치 또는 업데이트: 다섯 CLI 전체, 가벼운 기본 구성
 install.bat
 
 REM source-only 스킬까지 모두 활성 등록
@@ -506,7 +508,7 @@ install.bat --all
 ### Linux/Mac
 
 ```bash
-# 일반 설치 또는 업데이트: 네 CLI 전체, 가벼운 기본 구성
+# 일반 설치 또는 업데이트: 다섯 CLI 전체, 가벼운 기본 구성
 chmod +x install.sh
 ./install.sh
 
@@ -821,7 +823,7 @@ claude plugin install pg-aiguide
 - [ ] **데이터베이스**: pg-aiguide 설치됨 (`claude plugin install pg-aiguide`)
 - [ ] **선택 오케스트레이션**: 외부 32-agent 구성이 필요한 경우에만 oh-my-claudecode 설치 (`/plugin install oh-my-claudecode`)
 - [ ] MCP 서버 설정됨 (`/oh-my-claudecode:mcp-setup` 또는 수동)
-- [ ] `install.bat` 또는 `./install.sh`을 실행하여 네 CLI 글로벌 자산이 준비되고, **Olympus 관리** 사용자 정의 에이전트는 기본 0개로 유지됨
+- [ ] `install.bat` 또는 `./install.sh`을 실행하여 다섯 CLI 글로벌 자산이 준비되고, **Olympus 관리** 사용자 정의 에이전트는 기본 0개로 유지됨
 - [ ] 설치되지 않은 CLI가 있다면 자산은 준비되고 CLI 전용 MCP 등록만 `skipped`로 표시됐는지 확인; CLI 설치 후 같은 설치기 재실행
 - [ ] 같은 이름의 수정본이 있었다면 `<CLI_HOME>/_olympus-preserved/` 확인; 복구 시 디렉터리명과 frontmatter `name`을 함께 변경
 - [ ] settings.json에 훅 설정 자동 등록 확인됨

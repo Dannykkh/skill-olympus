@@ -10,10 +10,11 @@
 | Codex | `<CODEX_HOME>/AGENTS.md`의 CODEX-MNEMO 관리 블록 | [agents-md-rules.md](../skills/codex-mnemo/templates/agents-md-rules.md) |
 | Antigravity CLI | `~/.gemini/GEMINI.md`의 ANTIGRAVITY-MNEMO 관리 블록 | [gemini-md-rules.md](../skills/antigravity-mnemo/templates/gemini-md-rules.md) |
 | Grok Build | `~/.grok/rules/grok-mnemo.md` 및 Claude 공통 규칙 | [grok-rules.md](../skills/grok-mnemo/templates/grok-rules.md) |
+| [OpenCode](opencode.md) | `~/.config/opencode/AGENTS.md`의 OPENCODE-MNEMO 블록 | [opencode-rules.md](../skills/mnemo/templates/opencode-rules.md) |
 
 `CODEX_HOME` 미설정 시 `~/.codex`를 쓴다. `install.bat` 또는 `bash install.sh`는 각 Mnemo 설치기와 스킬 동기화를 호출한다. 재설치하면 관리 블록을 교체하고 블록 밖 개인 규칙은 유지한다. Grok 전용 규칙 파일은 설치기가 소유하며 전체 교체한다. 프로젝트 규칙 파일은 별도 범위다.
 
-관리 블록 안의 사용자 수정도 교체 대상이다. 통합 설치기는 변경 전에 대상 규칙 파일과 Codex `config.toml`·Mnemo 알림 wrapper를 `~/.olympus/install-backups/`에 백업한다. 개별 Mnemo 설치기를 직접 실행하면 이 통합 백업 절차는 적용되지 않는다. 스킬 충돌본의 `_olympus-preserved` 보존 정책은 별도다.
+관리 블록 안의 사용자 수정도 교체 대상이다. 통합 설치기는 변경 전에 대상 규칙 파일, OpenCode 관리 플러그인·지원 파일과 Codex `config.toml`·Mnemo 알림 wrapper를 `~/.olympus/install-backups/`에 백업한다. 개별 Mnemo 설치기를 직접 실행하면 이 통합 백업 절차는 적용되지 않는다. 스킬 충돌본의 `_olympus-preserved` 보존 정책은 별도다.
 
 ## 설치 백업과 명시적 복원
 
@@ -127,6 +128,7 @@ node skills/mnemo/install.js --uninstall
 node skills/codex-mnemo/install.js --uninstall
 node skills/antigravity-mnemo/install.js --uninstall
 node skills/grok-mnemo/install.js --uninstall
+node scripts/install-opencode.js --uninstall
 ```
 
 - **Olympus 전체 제거:** Windows는 `install.bat --uninstall`, macOS/Linux는 `bash install.sh --uninstall`을 사용한다. CLI별 선택·스킬 보존본·수동 복원 범위는 [마이그레이션 가이드](skill-registry-migration.md)를 따른다.
@@ -146,6 +148,7 @@ node skills/mnemo/install.js --check
 node skills/codex-mnemo/install.js --check
 node skills/antigravity-mnemo/install.js --check
 node skills/grok-mnemo/install.js --check
+node scripts/install-opencode.js --check
 grok inspect
 ```
 
@@ -155,11 +158,11 @@ Claude는 새 세션의 `/context`·`/memory`, Antigravity는 `/context`·`/hook
 
 ## 원본 복구의 차이
 
-네 CLI 모두 기억 → 대화 링크·태그 → 본문 → 범위를 좁힌 원본 확인 순서를 따른다. 상세 절차는 각 Mnemo 스킬을 읽는다.
+다섯 CLI 모두 기억 → 대화 링크·태그 → 본문 → 범위를 좁힌 원본 확인 순서를 따른다. 상세 절차는 각 Mnemo 스킬을 읽는다.
 
 - Claude: `reconcile_conversations.py`가 각 턴의 최종 답과 사람 입력을 복구한다(`CLAUDE_CONFIG_DIR`과 `~/.claude`의 원본을 모두 본다). 프로젝트와 날짜를 지정한다. `--dry-run`은 쓰기 예정 요약이다.
 - Codex: `reconcile_codex_conversations.py`의 현재 파서와 인수를 사용한다. `--dry-run`은 대화 텍스트 추출 명령이 아니다.
 - Antigravity: `latestTurn(payload)`는 마지막 사용자·모델 쌍 추출용이다. 이전 턴 전체를 복구하는 CLI는 없다.
-- Grok: 현재 Mnemo에 일괄 복구 CLI가 없다. 다른 CLI용 reconcile을 대신 실행하지 않는다.
+- Grok과 OpenCode: 현재 Mnemo에 일괄 복구 CLI가 없다. 다른 CLI용 reconcile을 대신 실행하지 않는다.
 
 읽기 전용 요청에서는 복구 파일을 쓰거나 저장 훅을 재실행하지 않는다. 필요한 원본 텍스트만 파싱하고, 가능한 추출 경로가 없으면 확인 범위와 한계를 보고한다.

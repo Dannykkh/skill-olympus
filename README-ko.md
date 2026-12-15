@@ -16,11 +16,12 @@
 ![Codex CLI](https://img.shields.io/badge/Codex_CLI-✓-412991?logo=openai&logoColor=white)
 ![Antigravity CLI](https://img.shields.io/badge/Antigravity_CLI-supported-4285F4?logo=google&logoColor=white)
 ![Grok Build](https://img.shields.io/badge/Grok_Build-supported-000000)
+![OpenCode](https://img.shields.io/badge/OpenCode-supported-383838)
 ![Devin CLI](https://img.shields.io/badge/Devin_CLI-Claude_skills%2BMnemo-6A5ACD)
 ![OpenClaw](https://img.shields.io/badge/OpenClaw-skills--only-5B4B8A)
 ![Hermes Agent](https://img.shields.io/badge/Hermes_Agent-skills--only-8A5A44)
 
-Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Build**를 쓰는 개인
+Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Build**, **OpenCode**를 쓰는 개인
 개발자를 위한 프로덕션 지향 하네스입니다. Devin CLI도 Claude 스킬을 읽고 자체 Mnemo 훅으로
 대화를 저장할 수 있습니다. 필요한 전문가를 부르거나 제우스에게 전체 전달 루프를 맡길 수 있습니다.
 
@@ -64,6 +65,7 @@ Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Bui
 | Codex | `${CODEX_HOME:-~/.codex}/AGENTS.md`의 `CODEX-MNEMO` 블록 | `config.toml`의 notify 연결과 관리 스킬 설정 |
 | Antigravity CLI | `~/.gemini/GEMINI.md`의 `ANTIGRAVITY-MNEMO` 블록 | `~/.gemini/config/hooks.json`; CLI·MCP 설정은 별도 |
 | Grok Build | `~/.grok/rules/grok-mnemo.md`와 Claude 공통 규칙 | `~/.grok/hooks/grok-mnemo.json`; Claude 호환 설정 |
+| OpenCode | `~/.config/opencode/AGENTS.md` (`OPENCODE-MNEMO`) | `plugins/opencode-mnemo.js` |
 | Devin CLI | Windows `%APPDATA%/devin/AGENTS.md`, macOS/Linux `~/.config/devin/AGENTS.md`의 `DEVIN-MNEMO` 블록 | `config.json`의 네이티브 훅; Claude 스킬 `~/.claude/skills/` 공유 |
 
 **이번 버전에서는 기본 지침이 다음과 같이 바뀝니다.**
@@ -73,7 +75,7 @@ Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Bui
 - 구현은 YAGNI → 코드베이스 재사용 → 표준 라이브러리 → 네이티브 기능 → 기존 의존성 → 최소 신규 코드 순서로 올라가고, 의도적으로 단순화한 지름길에는 `// minimal: <상한> — <업그레이드 시점>` 주석을 남겨 `/hestia`가 부채 장부로 수확합니다.
 - 스킬 카탈로그·문서 갱신·기억 크기 제한·핸드오프·실제 검증 기준을 유지하며, CLI별 네이티브 절차와 복구 도구의 한계를 구분합니다.
 
-**재설치하면 관리 블록 안의 내용은 직접 수정한 부분까지 교체됩니다.** Claude·Codex·Antigravity는 마커 밖의 개인 규칙을 보존하고, Grok의 관리 규칙 파일은 전체 교체합니다. 통합 설치기는 변경 전에 해당 규칙 파일과 Codex 설정·알림 wrapper를 `~/.olympus/install-backups/`에 자동 백업합니다. 개별 어댑터 설치기에는 이 백업 단계가 적용되지 않습니다.
+**재설치하면 관리 블록 안의 내용은 직접 수정한 부분까지 교체됩니다.** Claude·Codex·Antigravity·OpenCode는 마커 밖의 개인 규칙을 보존하고, Grok의 관리 규칙 파일은 전체 교체합니다. 통합 설치기는 변경 전에 해당 규칙 파일과 Codex 설정·알림 wrapper를 `~/.olympus/install-backups/`에 자동 백업합니다. 개별 어댑터 설치기에는 이 백업 단계가 적용되지 않습니다.
 
 설치 마지막에 규칙·등록 상태·설치된 훅 동작을 검사하고 `verification.json`을 남깁니다. 실행하지 못한 항목은 `NOT RUN`으로 표시합니다. 복원 대상은 `node scripts/install-state.js restore "<manifest.json>"`으로 먼저 확인하고, `--apply`를 붙여 적용합니다. Codex 설정 전체를 포함한 파일 단위 복원이며 설치 후 수정이 있으면 중단합니다. [백업 범위와 검증 한계](docs/global-agent-rules.md)를 확인하세요.
 
@@ -81,7 +83,7 @@ Mnemo 훅은 프로젝트의 `conversations/`에 대화 사본을 저장합니�
 
 Codex에서 사용자가 `/fork`한 대화는 서브에이전트 작업과 구분해 저장합니다. 읽기 전용 [`trace_subagents.py`](skills/codex-mnemo/scripts/trace_subagents.py)는 PM 세션 ID로 워커를 찾고 메시지·도구 호출·결과·보고를 원본 행 번호와 함께 조회합니다. 상속한 부모 기록은 제외하고 private 내용을 가립니다. 사용법은 [Codex-Mnemo](skills/codex-mnemo/SKILL.md)에서 확인합니다.
 
-Claude Code·Codex·Antigravity·Grok·Devin의 대화 저장은 공통 [레코드 저장 계약](skills/mnemo/references/record-storage.md)을 따릅니다. 짧은 답변과 원문을 보존하고, 쓰기 실패 내용은 `conversations/.mnemo-pending/`에 남겨 다음 저장 이벤트에서 재시도합니다. Claude 응답 UUID는 Markdown 본문을 확인한 뒤 등록합니다. 다섯 어댑터 모두 Node.js가 필요하며 Devin 응답 저장에는 Python 3도 필요합니다. 대기 파일은 프로젝트와 함께 보존할 복구 데이터입니다.
+Claude Code·Codex·Antigravity·Grok·OpenCode·Devin의 대화 저장은 공통 [레코드 저장 계약](skills/mnemo/references/record-storage.md)을 따릅니다. 짧은 답변과 원문을 보존하고, 쓰기 실패 내용은 `conversations/.mnemo-pending/`에 남겨 다음 저장 이벤트에서 재시도합니다. Claude 응답 UUID는 Markdown 본문을 확인한 뒤 등록합니다. 다섯 어댑터 모두 Node.js가 필요하며 Devin 응답 저장에는 Python 3도 필요합니다. 대기 파일은 프로젝트와 함께 보존할 복구 데이터입니다.
 
 기존 Codex 설치기는 `config.toml`의 `notify`를 구성하고 `tui.notifications=false`, `tui.animations=true`, `tui.whimsy=false`도 설정합니다. save-turn이 이미 연결된 체인은 유지하지만 일부 데스크톱·IDE 알림 전용 체인은 교체합니다. 알림을 직접 구성했다면 [설정 변경·제거 시 동작](docs/global-agent-rules.md)을 확인하세요.
 
@@ -124,7 +126,7 @@ tui.whimsy = false
 Git과 Node.js LTS가 필요합니다. 대상 AI CLI는 Olympus 전후 어느 때 설치해도 됩니다.
 CLI를 나중에 설치했다면 설치기를 다시 실행해 CLI 의존 등록을 마치면 됩니다.
 
-### 통합 런타임 네 개 설치
+### 통합 런타임 다섯 개 설치
 
 ```bash
 # 클론
@@ -138,11 +140,15 @@ cd skill-olympus
 chmod +x install.sh && ./install.sh
 ```
 
-인수 없이 실행하는 것이 기본 전체 설치입니다. 이 기본값은 Claude, Codex, Antigravity, Grok
+인수 없이 실행하는 것이 기본 전체 설치입니다. 이 기본값은 Claude, Codex, Antigravity, Grok, OpenCode
 전체를 대상으로 합니다. `--all`은
 같은 동작을 명시적으로 적는 선택 옵션입니다. 선택된 CLI 실행 파일이 `PATH`에 없어도
 해당 홈의 스킬·카탈로그·source-only 라이브러리·훅·설정 파일은 준비하고,
 실행 파일이 필요한 명령만 건너뜁니다. 나중에 CLI를 설치한 뒤 같은 설치기를 다시 실행하면 됩니다.
+
+[OpenCode 1.x](docs/opencode.md)만 설치하려면 `install.bat --llm opencode` 또는
+`bash install.sh --llm opencode`를 실행하세요. Claude 스킬을 공유하고 전용 Mnemo 플러그인이
+완료된 대화를 저장합니다. Ollama 모델은 현재 셸에서만 선택할 수 있습니다.
 
 Devin CLI가 감지되면 [Devin-Mnemo](skills/devin-mnemo/SKILL.md)도 설치합니다. Devin은
 Claude 스킬을 읽고, 자체 `UserPromptSubmit`·`Stop`·`SessionEnd` 훅으로 대화를
@@ -154,7 +160,7 @@ macOS·Linux 런타임 저장은 아직 검증하지 않았습니다.
 설치기는 기본으로 MCP 서버를 등록하지 않습니다. 등록된 stdio MCP 서버는 CLI가 세션을
 시작할 때마다 함께 띄우므로, 서버 하나가 열린 세션 수만큼 프로세스를 만듭니다.
 `--register-mcp`(`install.bat --register-mcp`, `./install.sh --register-mcp`)를 주면
-Claude·Codex·Antigravity에 `playwright`와 Orchestrator MCP를 등록합니다. Orchestrator
+Claude·Codex·Antigravity·OpenCode에 `playwright`와 Orchestrator MCP를 등록합니다. Orchestrator
 런타임 빌드는 옵션과 무관하게 해 두므로 나중에 등록할 수 있습니다. 일반 재설치는 이미
 등록된 항목을 그대로 둡니다.
 하나만 등록하려면 Claude는 `node install-mcp.js <이름>`, Codex는
@@ -187,14 +193,14 @@ Gemini·xAI를 기본 대상으로 삼습니다. 기존 프로젝트 구조에�
 목록을 재조회하고, 수동 새로고침도 제공합니다.
 
 저장소를 업데이트한 뒤 `install.bat` 또는 `bash install.sh`를 실행하세요. 기본 설치는 각 CLI의
-**source-only 카탈로그**에 등록하며 Grok은 Claude 사본을 공유합니다. `/llm-provider-setup`은
+**source-only 카탈로그**에 등록하며 Grok과 OpenCode는 Claude 사본을 공유합니다. `/llm-provider-setup`은
 기본 슬래시 명령이 아니므로 자연어로 요청합니다. 설치본과 정본의 파일 일치는 확인했으며,
-실제 프로바이더 호출과 네 CLI 모두에서의 모델 기반 실행은 아직 검증하지 않았습니다.
+실제 프로바이더 호출과 다섯 CLI 모두에서의 모델 기반 실행은 아직 검증하지 않았습니다.
 
 ### OpenClaw·Hermes Agent skills-only 설치
 
 아래 진입점은 사용자용 공통 스킬 22개와 source-only 모듈 79개를 설치합니다. 플러그인,
-훅, Mnemo, MCP, 사용자 정의 에이전트, 기존 네 CLI용 런타임 어댑터는 설치하지 않습니다.
+훅, Mnemo, MCP, 사용자 정의 에이전트, 기존 다섯 CLI용 런타임 어댑터는 설치하지 않습니다.
 
 ```powershell
 # Windows: 호스트별 설치
@@ -426,6 +432,10 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 ---
 
 ## 최근 변경
+
+**[v7.22.0](CHANGELOG.md#7220---2026-12-16)**부터 전체 설치에 **OpenCode**가 포함됩니다. OpenCode만 추가하려면 Windows에서 `install.bat --llm opencode`, macOS와 Linux에서 `bash install.sh --llm opencode`를 실행하세요. Claude의 스킬 폴더를 공유하고, 전용 Mnemo 플러그인이 완료된 메인 세션의 문답을 `conversations/YYYY-MM-DD-opencode.md`에 저장합니다.
+
+Ollama를 쓴다면 [로컬 모델 실행 안내](docs/opencode.md)에서 모델 선택과 경량 모드를 확인하세요. Windows의 `scripts/opencode-local.ps1`은 기존 전역 플러그인 설정을 유지하면서 별도 프로필을 엽니다. `-Light`를 붙이면 하위 작업자 위임과 자동 요약을 끕니다. MCP는 `--register-mcp`로 선택합니다.
 
 **[v7.21.0](CHANGELOG.md#7210---2026-12-14)**부터 아틀라스가 Mnemo 핸드오프의 파일별 검토 기록을 이어받습니다. TermSnap 부품 지도와 최신 파일 배정표가 있는 프로젝트에서 인계 문서를 검증할 때 직접 확인한 파일을 기록할 수 있습니다. 이후 `/atlas`를 실행하면 경로·소속 부품·내용이 모두 같은 파일은 건너뛰고, 이동하거나 수정한 파일과 아직 확인하지 않은 파일을 찾습니다. `codemap/`이 없으면 아틀라스는 폴더를 만들지 않고 종료합니다.
 
@@ -724,7 +734,7 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 
 이 체계를 지탱하는 규칙: 기억은 **프로젝트 로컬**이고, 항목 간 링크는 **번호**(`[[041-…]]`, `g:072`)로, 태그는 검색용입니다. **닥터의 기본 진단은 파일을 쓰지 않습니다.** 보정·정비·구조 승격·방문 기록에는 명시적 플래그가 필요하며, 정비·구조 승격은 원문을 백업합니다. 확인된 단일 참조는 기계적으로 보정하고, 수명주기 결정과 재검토 조건은 에이전트와 사용자가 판단합니다.
 
-**이것을 하나로 묶는 실.** 기억 항목은 주장이고 대화는 증거인데, 둘을 잇는 링크가 없었습니다. 그래서 항목 ID를 키로 삼습니다. 대화의 태그 줄이 `arch:NNN`(learned·gotcha는 `learned:NNN`·`gotcha:NNN`)을, 항목이 `files:`를 들고, 파생 색인이 그것을 뒤집어 **파일에서 결정으로** 되짚게 합니다. 훅이 편집 직후 그 색인을 전달하며, Claude·Grok·Antigravity 세 런타임이 각각 다른 수단(`additionalContext`, 같은 스키마, 두 단 `injectSteps`)으로 같은 경험을 만듭니다. Codex용 Olympus는 턴이 끝나면 `notify`를 통해 기록합니다. 편집 시점의 결정 조회는 규칙과 스캐폴드가 안내합니다. 네 CLI가 같은 프로젝트 저장소에 대화를 쓰므로, 먼저 보장할 것은 그 포착입니다.
+**이것을 하나로 묶는 실.** 기억 항목은 주장이고 대화는 증거인데, 둘을 잇는 링크가 없었습니다. 그래서 항목 ID를 키로 삼습니다. 대화의 태그 줄이 `arch:NNN`(learned·gotcha는 `learned:NNN`·`gotcha:NNN`)을, 항목이 `files:`를 들고, 파생 색인이 그것을 뒤집어 **파일에서 결정으로** 되짚게 합니다. 훅이 편집 직후 그 색인을 전달하며, Claude·Grok·Antigravity 세 런타임이 각각 다른 수단(`additionalContext`, 같은 스키마, 두 단 `injectSteps`)으로 같은 경험을 만듭니다. Codex용 Olympus는 턴이 끝나면 `notify`를 통해 기록합니다. 편집 시점의 결정 조회는 규칙과 스캐폴드가 안내합니다. 다섯 CLI가 같은 프로젝트 저장소에 대화를 쓰므로, 먼저 보장할 것은 그 포착입니다.
 
 **일반 대화의 맥락과 기존 기억 정비.** 므네모는 선호·약속·이유·변경된 조건도 기억합니다. 임베딩이나 벡터 DB 없이 태그·제목·본문을 검색하며, 코드맵은 개발 작업에서 선택적으로 활용합니다. 공통 읽기 전용 도구 [`recall.py`](skills/mnemo/scripts/recall.py)는 질문과 응답을 함께 반환하고 대체 결정·의존 관계·근거 링크를 출력 예산 안에서 따라갑니다. 현재 에이전트가 검색어·동의어를 제공하고 지금도 적용할 수 있는 근거인지 판단합니다.
 
@@ -753,7 +763,7 @@ python -B -X utf8 skills/mnemo/scripts/mnemo_doctor.py --project-root . --upgrad
 
 Windows는 `install.bat`, macOS/Linux는 `bash install.sh`로 갱신합니다. [회상 계약](skills/mnemo/references/recall.md) · [정비 계약](skills/mnemo/docs/memory-hygiene.md) · [2026-10-05 검증](docs/plan/2026-10-05-mnemo-context-recall-audit/doctor-upgrade-results.md)에 범위와 근거를 기록했습니다. Python 243개·Node 25개 검사와 실제 설치본 확인, 세션 DB fixture를 사용한 Devin 저장 훅 통합 검사를 통과했습니다. 최종 LLM 답변 정확도는 미측정이며, 해당 2026-10-05 검증에서는 Devin 모델의 새 실제 대화 턴을 실행하지 않았습니다.
 
-네 통합 CLI의 훅은 Node.js가 있으면 Python 없이도 매 턴 저장하며, 핸드오프는 `skills/mnemo/references/handoff-template.md`를 보고 직접 씁니다. Devin의 응답 저장에는 Python 3가 필요합니다. 상세: [`skills/mnemo/SKILL.md`](skills/mnemo/SKILL.md) · [`skills/mnemo/docs/memory-hygiene.md`](skills/mnemo/docs/memory-hygiene.md).
+다섯 통합 CLI의 훅은 Node.js가 있으면 Python 없이도 매 턴 저장하며, 핸드오프는 `skills/mnemo/references/handoff-template.md`를 보고 직접 씁니다. Devin의 응답 저장에는 Python 3가 필요합니다. 상세: [`skills/mnemo/SKILL.md`](skills/mnemo/SKILL.md) · [`skills/mnemo/docs/memory-hygiene.md`](skills/mnemo/docs/memory-hygiene.md).
 
 </details>
 
@@ -762,23 +772,22 @@ Windows는 `install.bat`, macOS/Linux는 `bash install.sh`로 갱신합니다. [
 ## 크로스 CLI 지원
 
 하나의 원본 라이브러리와 같은 사용자 워크플로우를 유지하되, 기본 설치는 각 CLI 네이티브 능력에 맞춥니다.
-아래 네 열은 단순히 `SKILL.md`를 읽는다는 뜻이 아니라 설치 대상과 런타임별 정책·어댑터를
-갖춘 Olympus 네이티브 지원 등급입니다.
+아래 다섯 CLI는 설치 대상이며 각 런타임에 맞는 어댑터를 갖춥니다.
 
-| 기능 | Claude Code | Codex CLI | Antigravity CLI | Grok Build |
-|------|------------|-----------|------------|------------|
-| 스킬 | `~/.claude/skills/`에 25개 | `~/.codex/skills/`에 24개 | `~/.gemini/antigravity-cli/skills/`에 24개 | Claude 호환 계층의 같은 25개 |
-| 사용자 정의 에이전트 | 기본 없음(source opt-in 시 `~/.claude/agents/`) | 기본 없음; 활성 정의는 `.toml`만 | 기본 없음(source opt-in 시 `~/.gemini/config/agents/`) | Olympus 기본 등록 없음 |
-| 메모리 (므네모) | save-response 훅 | save-turn 훅 | native `Stop` 훅 | grok-mnemo 훅 |
-| 오답노트/학습 | save-tool-use 훅 | save-turn 훅 | turn 단위 `Stop` 훅 | grok-mnemo 훅 |
-| 오케스트레이션 | 네이티브 작업자; 선택 MCP | 네이티브 작업자; 선택 MCP | 네이티브 작업자; 선택 MCP | 네이티브 작업자; MCP PM host만 |
-| 설치 | 인수 없는 설치기가 자산 준비, `claude`가 있을 때 CLI 명령 실행 | 같은 설치기가 자산 준비, `codex`가 있을 때 MCP 명령 실행 | 같은 설치기가 스킬·훅·`mcp_config.json`을 직접 구성; Antigravity 실행에만 `agy` 필요 | Claude 공유 자산, Grok 홈 존재 시 grok-mnemo 실행 |
+| 기능 | Claude Code | Codex CLI | Antigravity CLI | Grok Build | OpenCode |
+|------|------------|-----------|------------|------------| --- |
+| 스킬 | `~/.claude/skills/`에 25개 | `~/.codex/skills/`에 24개 | `~/.gemini/antigravity-cli/skills/`에 24개 | Claude 호환 계층의 같은 25개 | Claude 공유 25개 |
+| 사용자 정의 에이전트 | 기본 없음(source opt-in 시 `~/.claude/agents/`) | 기본 없음; 활성 정의는 `.toml`만 | 기본 없음(source opt-in 시 `~/.gemini/config/agents/`) | Olympus 기본 등록 없음 | 기본 없음 |
+| 메모리 (므네모) | save-response 훅 | save-turn 훅 | native `Stop` 훅 | grok-mnemo 훅 | opencode-mnemo 플러그인 |
+| 오답노트/학습 | save-tool-use 훅 | save-turn 훅 | turn 단위 `Stop` 훅 | grok-mnemo 훅 | 완료 턴 관찰 |
+| 오케스트레이션 | 네이티브 작업자; 선택 MCP | 네이티브 작업자; 선택 MCP | 네이티브 작업자; 선택 MCP | 네이티브 작업자; MCP PM host만 | 네이티브 task와 선택 MCP |
+| 설치 | 인수 없는 설치기가 자산 준비, `claude`가 있을 때 CLI 명령 실행 | 같은 설치기가 자산 준비, `codex`가 있을 때 MCP 명령 실행 | 같은 설치기가 스킬·훅·`mcp_config.json`을 직접 구성; Antigravity 실행에만 `agy` 필요 | Claude 공유 자산, Grok 홈 존재 시 grok-mnemo 실행 | 공유 스킬과 전용 플러그인 |
 
 ### Devin CLI: Claude 스킬과 자체 Mnemo 훅
 
 Devin은 Claude Code 스킬 디렉터리의 `/mnemo`를 읽습니다. 설치기는 Devin이 감지될 때
-전용 대화 저장 훅과 짧은 규칙 블록을 추가합니다. 별도의 다섯 번째 전체 동기화 대상이나
-MCP·에이전트·워크플로우 동등 지원으로 간주하지 않습니다. 훅은 사용자 입력과 응답을 네 통합 CLI와
+전용 대화 저장 훅과 짧은 규칙 블록을 추가합니다. 별도의 전체 동기화 대상이나
+MCP·에이전트·워크플로우 동등 지원으로 간주하지 않습니다. 훅은 사용자 입력과 응답을 다섯 통합 CLI와
 같은 프로젝트 `conversations/`에 저장하고, Python 3로 Devin 로컬 세션 DB에서 응답을 읽습니다.
 Devin CLI 3000.11.3의 Windows 실제 턴으로 확인했으며 macOS·Linux 런타임 저장은 미검증입니다.
 [설치·검증 절차](skills/devin-mnemo/SKILL.md)를 참고하세요.
@@ -791,14 +800,13 @@ Devin CLI 3000.11.3의 Windows 실제 턴으로 확인했으며 macOS·Linux 런
 
 | 호스트 | 지금 이식 가능한 범위 | Olympus 동등 지원에 빠진 것 |
 |--------|----------------------|-----------------------------|
-| [OpenCode](https://opencode.ai/docs/skills) | `~/.claude/skills`와 `.agents/skills`의 표준 스킬을 읽음 | 전용 설치 정책, 별칭, 훅/Mnemo, MCP, 네이티브 작업자 검증 |
 | [Cursor](https://prod.cursor.com/docs/skills) | 로컬 Claude·Codex 스킬 디렉터리를 호환 소스로 읽음 | 전용 설치 정책, 별칭, 훅/Mnemo, MCP, Cursor 내장 기능과의 중복 감사 |
 | [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) | 표준 프로젝트·개인 Agent Skills 지원 | 현재 전역 Claude 설치 경로는 Copilot 개인 경로가 아님; 설치기·별칭·훅/Mnemo·오케스트레이션 어댑터 없음 |
 | [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) | Agent Skills 구현, Claude·Codex 경로를 설정으로 추가 가능 | 기본 설치 대상·런타임 어댑터 없음; 명시 호출 형식은 Pi의 `/skill:<name>` |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*`가 `~/.hermes`에 활성 스킬 22개와 source 카탈로그 설치 | Olympus 별칭·플러그인/훅/Mnemo·MCP·오케스트레이션 매핑 없음 |
 | [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*`가 `~/.openclaw`에 활성 스킬 22개와 source 카탈로그 설치 | 플러그인 패키징·Olympus 별칭·훅/Mnemo·MCP·네이티브 서브에이전트 검증 없음 |
 
-따라서 정확한 짧은 문구는 **Claude Code, Codex CLI, Antigravity CLI, Grok Build에서 통합 지원;
+따라서 정확한 짧은 문구는 **Claude Code, Codex CLI, Antigravity CLI, Grok Build, OpenCode에서 통합 지원;
 Devin CLI에서 Claude 스킬 호환과 자체 Mnemo 대화 저장; OpenClaw과 Hermes Agent에서 skills-only
 설치 지원; 그 밖의 Agent Skills 호스트에는 스킬 본문 이식 가능**입니다. [Paperthin](https://github.com/LilMGenius/paperthin)의 "on any agent"는
 가벼운 스킬 형식 표면을 설명하는 문구라서, 훅과 상태를 가진 Olympus에 그대로 쓰면 과장입니다.
@@ -810,19 +818,19 @@ Codex 스킬은 기본적으로 전역에만 설치해 이 저장소의 `.agents
 `node scripts/sync-codex-assets.js --include-project-skills`를 사용합니다. 모든 런타임은
 기본 거부 allowlist를 사용합니다. 런타임 전체 합집합은 사용자 진입점 22개와
 `agent-team`·`mnemo` 어댑터 6개를 합친 28개입니다. 각 런타임은 호환되지 않는 어댑터
-3개 또는 4개를 제외해 Claude 25개, Codex/Antigravity/독립 Grok 24개를 활성화하며,
-실제 Grok 설치 표면은 Claude의 공유 25개를 읽습니다. 공개 source-only 모듈 79개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
-Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Claude와 Codex는 각 홈의 `.olympus/source-skills/`에 보관합니다. Grok은 Claude의 사본을 읽습니다. source-only `orchestrator`는 MCP 실행용 비탐색 미러를 `.olympus/runtime-modules/orchestrator`에도 두며, 등록 경로와 의존성 캐시는 그곳에서 유지합니다. source-only 전체 활성화는
+3개 또는 4개를 제외해 Claude 25개, Codex/Antigravity/독립 Grok·OpenCode 24개를 활성화하며,
+Grok과 OpenCode는 설치 후 Claude의 공유 25개를 읽습니다. 공개 source-only 모듈 79개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
+Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Claude와 Codex는 각 홈의 `.olympus/source-skills/`에 보관합니다. Grok과 OpenCode는 Claude의 사본을 읽습니다. source-only `orchestrator`는 MCP 실행용 비탐색 미러를 `.olympus/runtime-modules/orchestrator`에도 두며, 등록 경로와 의존성 캐시는 그곳에서 유지합니다. source-only 전체 활성화는
 `--include-source-only-skills`, 기존 코딩 가이드 8개만 추가 활성화는 `--include-broad-coding-skills`를 사용합니다. source-only는 자연어 요청으로 카탈로그에서 읽을 수 있고, 일부 CLI가 미등록 slash를 모델 전달 전에 거부하므로 네이티브 `/스킬명` 메뉴가 필요할 때는 전체 opt-in을 사용합니다.
 이 저장소의 스킬 소스와 이름이 같은 설치 디렉터리는 설치기가 관리하므로 동기화 때 교체·제거될 수 있고, 이름이 다른 로컬 스킬은 보존됩니다. 설치 사본을 직접 수정하지 말고 저장소 원본을 수정하거나 별도 이름을 사용하세요.
 어느 CLI 런타임 표면에도 사용자 정의 에이전트를 배포하지 않습니다. 예전 옵션 `--include-source-only-agents`, `--include-project-agents`, `--include-passive-agents`, `--include-broad-coding-agents`는 기존 스크립트가 깨지지 않도록 받아들이지만 아무것도 설치하지 않습니다.
 
 에이전트를 쓰던 스킬의 오케스트레이션 절차는 유지하고, 의미 역할만 각 CLI 내장 작업자에 매핑합니다.
 
-| 의미 역할 | Claude | Codex | Antigravity | Grok |
-|-----------|--------|-------|--------|------|
-| 읽기 전용 탐색 | `Explore` | `explorer` | `research` | `explore` |
-| 파일 수정·명령 실행 | `general-purpose` / 이름 있는 teammate | `worker` | Main 또는 명시적으로 정의한 쓰기 에이전트 | `general-purpose` |
+| 의미 역할 | Claude | Codex | Antigravity | Grok | OpenCode |
+|-----------|--------|-------|--------|------| --- |
+| 읽기 전용 탐색 | `Explore` | `explorer` | `research` | `explore` | `explore` |
+| 파일 수정·명령 실행 | `general-purpose` / 이름 있는 teammate | `worker` | Main 또는 명시적으로 정의한 쓰기 에이전트 | `general-purpose` | `general` |
 
 공유 상태와 완료 판정은 메인 컨텍스트가 소유합니다. 작업자는 고유 파일 또는 반환값만 담당하며, 위임 도구가 없거나 병렬 이득이 없으면 같은 절차를 메인 컨텍스트에서 순차 실행합니다.
 
@@ -966,7 +974,7 @@ GS 준비 요청에서만 1·2등급을 구분해 제품·문서·시험·결함
 ### 설치와 사용
 
 ```powershell
-# Windows — Claude, Codex, Antigravity, Grok 설치/동기화
+# Windows — Claude, Codex, Antigravity, Grok, OpenCode 설치/동기화
 install.bat --all
 ```
 
@@ -975,7 +983,7 @@ install.bat --all
 bash install.sh
 ```
 
-기본 설치는 source-only입니다. 네 CLI의 카탈로그에서 정확한 SKILL.md를 찾아 읽으며,
+기본 설치는 source-only입니다. 다섯 CLI의 카탈로그에서 정확한 SKILL.md를 찾아 읽으며,
 Grok은 Claude의 공용 설치 경로를 사용합니다. 기본 slash 등록을 가정하지 않습니다.
 제품 프로젝트에서 다음처럼 요청하세요.
 

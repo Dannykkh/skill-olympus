@@ -113,6 +113,7 @@ The managed global locations are:
 | Codex CLI | `${CODEX_HOME:-~/.codex}/skills/{skill-name}/SKILL.md` |
 | Antigravity CLI | `~/.gemini/antigravity-cli/skills/{skill-name}/SKILL.md` |
 | Grok Build | Claude compatibility surface at `~/.claude/skills/` |
+| [OpenCode](opencode.md) | Claude skills and catalog, dedicated Mnemo and command plugins under `~/.config/opencode/plugins/` |
 
 Antigravity workspace-only skills use `.agents/skills/{skill-name}/SKILL.md`.
 

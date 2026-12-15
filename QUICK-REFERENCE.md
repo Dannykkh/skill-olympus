@@ -2,7 +2,7 @@
 
 > 이 문서 하나만 읽으면 필요한 스킬/에이전트/MCP를 찾아 설치할 수 있습니다.
 >
-> Olympus 공개 추적 스킬 소스 107개는 기본 allowlist 합집합 28개(사용자 진입점 22개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나뉩니다. 호환 어댑터를 고르면 Claude는 활성 25개, Codex/Antigravity는 활성 24개이며 Grok 설치 표면은 Claude의 25개를 공유합니다. 내부 전용 `deploymonitor`는 로컬에만 있습니다. 활성 하네스는 필요한 내부 모듈을 카탈로그에서 직접 읽고, 표의 나머지 로컬 스킬도 `SKILLS-CATALOG.md`의 source-only 경로에서 명시 요청합니다. 사용자 정의 에이전트는 기본 등록하지 않습니다.
+> Olympus 공개 추적 스킬 소스 107개는 기본 allowlist 합집합 28개(사용자 진입점 22개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나뉩니다. 호환 어댑터를 고르면 Claude는 활성 25개, Codex/Antigravity는 활성 24개이며 Grok과 OpenCode는 Claude의 25개를 공유합니다. 내부 전용 `deploymonitor`는 로컬에만 있습니다. 활성 하네스는 필요한 내부 모듈을 카탈로그에서 직접 읽고, 표의 나머지 로컬 스킬도 `SKILLS-CATALOG.md`의 source-only 경로에서 명시 요청합니다. 사용자 정의 에이전트는 기본 등록하지 않습니다.
 >
 > **호출 규칙** 아래 표는 요청에 쓰는 이름과 별칭을 함께 표시합니다. CLI가 미등록 명령을 먼저 처리하면 별칭을 문장 안에서 요청하거나 실제 등록명을 사용하세요. Grok의 내장 명령과 겹치면 `grok inspect --json`의 `invocableAs`를 확인합니다. source-only 항목은 자연어로 기능을 요청하면 LLM이나 활성 하네스가 카탈로그의 현재 `SKILL.md`를 직접 읽어 적용합니다. source-only 이름을 `/name`으로 입력하는 방식은 `--include-source-only-skills`로 활성 등록한 환경에서만 보장됩니다. 표의 “opt-in 시 `/name`” 표기도 모두 이 조건을 뜻합니다.
 
@@ -17,7 +17,7 @@
 | 크로노스 | `auto-continue-loop` (별칭 `/chronos`) |
 | 미노스 | `/minos` |
 | 에이전트 팀 | `agent-team` (Codex `agent-team-codex`, 별칭 `/poseidon`) |
-| 므네모 | Claude `mnemo`, Codex `codex-mnemo`, Antigravity `antigravity-mnemo`, Grok `grok-mnemo` |
+| 므네모 | Claude `mnemo`, Codex `codex-mnemo`, Antigravity `antigravity-mnemo`, Grok `grok-mnemo`, [OpenCode](docs/opencode.md) 공유 `mnemo` + 전용 `opencode-mnemo.js` |
 | 클리오 | `/clio` |
 | 테미스 | `/themis` |
 | 헤르메스 | `biz-strategy` (별칭 `/hermes`) |

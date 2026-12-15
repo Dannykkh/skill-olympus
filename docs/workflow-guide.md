@@ -582,7 +582,7 @@ Docker 배포 환경 만들어줘
 | [QUICK-REFERENCE.md](../QUICK-REFERENCE.md) | 외부 리소스 포함 전체 참조 |
 | [skills/zeus/](../skills/zeus/) | 제우스 Phase 0~6 전자동 파이프라인 (파싱→설계→구현→감리→Docker→테스트→증거 보고) |
 | [skills/zephermine/](../skills/zephermine/) | 젭마인 설계 스킬 |
-| [skills/agent-team/](../skills/agent-team/) | 4-CLI 네이티브 역할 기반 병렬 실행 |
+| [skills/agent-team/](../skills/agent-team/) | 5-CLI 네이티브 역할 기반 병렬 실행 |
 | [skills/orchestrator/](../skills/orchestrator/) | hard lock·외부 보드·cross-CLI용 MCP 정책 레이어 |
 | [skills/minos/](../skills/minos/) | QA 자동 테스트 + Healer |
 | [skills/docker-deploy/](../skills/docker-deploy/) | Docker 배포 환경 생성 |

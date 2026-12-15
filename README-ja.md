@@ -16,11 +16,12 @@ CLIが備えるネイティブエージェントは、そのまま活用しま�
 ![Codex CLI](https://img.shields.io/badge/Codex_CLI-supported-412991?logo=openai&logoColor=white)
 ![Antigravity CLI](https://img.shields.io/badge/Antigravity_CLI-supported-4285F4?logo=google&logoColor=white)
 ![Grok Build](https://img.shields.io/badge/Grok_Build-supported-000000)
+![OpenCode](https://img.shields.io/badge/OpenCode-supported-383838)
 ![Devin CLI](https://img.shields.io/badge/Devin_CLI-Claude_skills%2BMnemo-6A5ACD)
 ![OpenClaw](https://img.shields.io/badge/OpenClaw-skills--only-5B4B8A)
 ![Hermes Agent](https://img.shields.io/badge/Hermes_Agent-skills--only-8A5A44)
 
-Skill Olympusは、**Claude Code**、**Codex CLI**、**Antigravity CLI**、**Grok Build**を使う
+Skill Olympusは、**Claude Code**、**Codex CLI**、**Antigravity CLI**、**Grok Build**、**OpenCode**を使う
 個人開発者向けの実践的なハーネスです。Devin CLIはClaudeのスキルを読み込み、専用の
 Mnemoフックで会話を保存できます。必要な専門機能やZeusの一括ワークフローを利用できます。
 
@@ -65,6 +66,7 @@ Mnemoフックで会話を保存できます。必要な専門機能やZeusの�
 | Codex | `${CODEX_HOME:-~/.codex}/AGENTS.md` の `CODEX-MNEMO` ブロック |
 | Antigravity CLI | `~/.gemini/GEMINI.md` の `ANTIGRAVITY-MNEMO` ブロック |
 | Grok Build | `~/.grok/rules/grok-mnemo.md` とClaudeの共有ルール |
+| OpenCode | `~/.config/opencode/AGENTS.md` (`OPENCODE-MNEMO`) |
 | Devin CLI | Windowsでは`%APPDATA%/devin/AGENTS.md`、macOS/Linuxでは`~/.config/devin/AGENTS.md`の`DEVIN-MNEMO`ブロック。フックは`config.json`に登録 |
 
 v6.1.2では、依頼と同じ言語での応答、`codemap/index.md`を先に確認するコード探索、記憶→会話リンク・タグ→本文→範囲を絞った元セッションの確認を共通化しました。読み取り専用の依頼ではファイルを書きません。カタログ、文書、引き継ぎ、検証は各CLIの仕組みに合わせます。
@@ -105,7 +107,7 @@ tui.whimsy = false
 GitとNode.js LTSが必要です。対象のAI CLIはOlympusの前後どちらでインストールしても
 かまいません。CLIを後から入れた場合は、同じインストーラーをもう一度実行してください。
 
-### 四つの統合ランタイムをインストール
+### 五つの統合ランタイムをインストール
 
 ```bash
 git clone https://github.com/Dannykkh/skill-olympus.git
@@ -118,9 +120,11 @@ cd skill-olympus
 chmod +x install.sh && ./install.sh
 ```
 
-引数なしが標準のフルインストールです。Claude、Codex、Antigravity、Grokの四つを対象に
+引数なしが標準のフルインストールです。Claude、Codex、Antigravity、Grok、OpenCodeの五つを対象に
 します。CLIの実行ファイルが`PATH`になくてもファイルは配置され、実行
 ファイルを必要とする処理だけがスキップされます。
+
+OpenCodeだけを対象にする場合は `install.bat --llm opencode` または `bash install.sh --llm opencode` を実行します。
 
 Devin CLIが検出されると、[Devin-Mnemo](skills/devin-mnemo/SKILL.md)もインストールされます。
 DevinはClaudeのスキル（`/mnemo`を含む）を読み、専用の`UserPromptSubmit`・`Stop`・
@@ -132,7 +136,7 @@ DevinはClaudeのスキル（`/mnemo`を含む）を読み、専用の`UserPromp
 インストーラーは標準ではMCPサーバーを登録しません。登録されたstdio MCPサーバーはCLIが
 セッションを開始するたびに起動されるため、サーバー1つにつき開いているセッションの数だけ
 プロセスが増えます。`--register-mcp`（`install.bat --register-mcp`、
-`./install.sh --register-mcp`）を指定すると、Claude、Codex、Antigravityに`playwright`と
+`./install.sh --register-mcp`）を指定すると、Claude、Codex、Antigravity、OpenCodeに`playwright`と
 Orchestrator MCPを登録します。Orchestratorのランタイムはオプションに関係なくビルドされる
 ため、後から登録できます。通常の再インストールでは既存の登録はそのまま残ります。
 1つだけ登録するには、Claudeでは`node install-mcp.js <名前>`、
@@ -165,15 +169,15 @@ IDの直接入力、モデル別の推論設定、接続テストを実装しま
 変えたときに、そのアカウントのモデル一覧を取得し直します。手動更新も用意します。
 
 リポジトリの更新後に `install.bat` または `bash install.sh` を実行してください。標準では各CLIの
-**source-onlyカタログ**に登録され、GrokはClaudeのコピーを共有します。`/llm-provider-setup` は
+**source-onlyカタログ**に登録され、GrokとOpenCodeはClaudeのコピーを共有します。`/llm-provider-setup` は
 標準のslashコマンドには登録されないため、自然言語で指定します。インストール済みファイルと
-正本の一致は確認済みです。実際のプロバイダーAPI呼び出しと、四つのCLIそれぞれでモデルが
+正本の一致は確認済みです。実際のプロバイダーAPI呼び出しと、五つのCLIそれぞれでモデルが
 この手順を実行する検証は未実施です。
 
 ### OpenClawとHermes Agentはskills-only
 
 専用インストーラーは、共通のユーザー向けスキル22個とsource-onlyモジュール79個を
-導入します。プラグイン、フック、Mnemo、MCP、カスタムエージェント、四つの統合CLI専用
+導入します。プラグイン、フック、Mnemo、MCP、カスタムエージェント、五つの統合CLI専用
 アダプターは導入しません。
 
 ```powershell
@@ -308,6 +312,7 @@ Claude Code・Codex・Antigravity・Grokの各アダプターに共通の検索�
 | Codex CLI | 統合 | skills、notifyベースMnemo、MCP、ネイティブサブエージェント |
 | Antigravity CLI | 統合 | skills、native hooks、Mnemo、MCP、ネイティブワークフロー |
 | Grok Build | 統合 | Claude共有skill表面、hooks、Mnemo、ネイティブワーカー |
+| [OpenCode](docs/opencode.md) | 統合 | Claudeとスキルを共有、専用Mnemoプラグイン、任意のMCP、ネイティブのtask |
 | Devin CLI | Claudeスキル互換＋Mnemo | Claudeスキル共有、Devinネイティブフックによる会話保存。MCP・エージェントの統合サポートは未検証 |
 | OpenClaw | skills-only | 移植可能なスキルとsource-onlyカタログ |
 | Hermes Agent | skills-only | 移植可能なスキルとsource-onlyカタログ |
@@ -354,6 +359,12 @@ GitHubでStarを付けてもらえると、ほかの個人開発者にも見つ�
 **最終更新:** 2026-11-22
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## v7.22.0 — OpenCode を標準インストールに追加
+
+OpenCode だけを追加するには、Windows では `install.bat --llm opencode`、macOS と Linux では `bash install.sh --llm opencode` を実行します。Claude とスキルを共有し、専用の Mnemo プラグインがメインセッションで完了したやり取りを `conversations/YYYY-MM-DD-opencode.md` に保存します。
+
+Windows では `scripts/opencode-local.ps1` を使って、既存のグローバル設定を変えずに [Ollama 用の別プロファイル](docs/opencode.md) を開けます。`-Light` を付けるとサブエージェントへの委任と自動要約を無効にします。MCP の登録には `--register-mcp` を指定してください。
 
 ## v7.21.0 — Atlas と Mnemo の引き継ぎでファイルの確認記録を共有
 
