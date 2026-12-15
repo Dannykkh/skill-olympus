@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.22.0] - 2026-12-16
+
+### Features
+
+- **OpenCode** joins Claude Code, Codex CLI, Antigravity CLI and Grok Build in the default installation. To add OpenCode alone, run `install.bat --llm opencode` or `bash install.sh --llm opencode`. It shares the Claude skill directory and catalog, adds 24 commands and eight aliases, and preserves existing command definitions. (fc248ee)
+- **Mnemo** records completed top-level OpenCode exchanges in `conversations/YYYY-MM-DD-opencode.md`. The plugin pairs each answer with its parent message, excludes subagent and tool output, and uses the shared journal for private-text masking, deduplication and retries. (fc248ee)
+- **Ollama** users can select a locally installed model with `scripts/opencode-ollama.js`. On Windows, `scripts/opencode-local.ps1` launches a separate profile. Light mode disables delegation and automatic compaction. OpenCode MCP registration remains opt-in through `--register-mcp`. (fc248ee)
+
+### Documentation
+
+- Updated the English, Korean, Japanese and Simplified Chinese READMEs and added an [OpenCode setup guide](https://github.com/Dannykkh/skill-olympus/blob/v7.22.0/docs/opencode.md) covering installation, local models, diagnostics and removal. (afdde68)
+
+### Compatibility
+
+- OpenCode 1.1.11 failed to load `oh-my-opencode` 5.1.120 in the tested Windows configuration. The separate Ollama profile worked with the existing CLI. The installer leaves personal plugin versions and settings in place.
+- When reusing an existing Orchestrator build after changing Node versions, check `better-sqlite3` compatibility with `node install-mcp-opencode.js --check` after MCP registration.
+
+### Verification
+
+- All 580 repository Node tests passed, including the version check rerun after the changelog update. The Mnemo Python suite passed 321 tests and 57 subtests.
+- The Windows installation passed 15 checks across the five CLI targets and all five individual installer checks. The OpenCode installation probe uses a simulated SDK.
+- In a separate live check, OpenCode 1.1.11 found all 22 common skills. Ollama's Gemma 4 loaded the translation skill and Mnemo saved exactly one exchange. OpenCode 1.19.6 also completed a native `explore` delegation. Both versions connected to Playwright and Orchestrator in isolated profiles.
+- The release includes six ZIPs covering Agent Team and the five Mnemo packages that share recording code. Use the repository installer for OpenCode integration.
+
 ## [7.21.0] - 2026-12-14
 
 ### Features
