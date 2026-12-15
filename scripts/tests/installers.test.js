@@ -1283,7 +1283,7 @@ test("shared runtime skill policy is fail-closed with narrow and full opt-ins", 
   ]);
   assert.deepEqual(fullOptIn.defaultDisabledNames, []);
 
-  for (const runtime of ["claude", "codex", "antigravity", "grok"]) {
+  for (const runtime of ["claude", "codex", "antigravity", "grok", "opencode"]) {
     const selection = selectRuntimeSkills(
       DEFAULT_RUNTIME_SKILL_ALLOWLIST,
       RUNTIME_SKILL_EXCLUSIONS[runtime],
@@ -1809,6 +1809,7 @@ test("fake-home test environments pin the config dirs that outrank HOME", () => 
   }
   assert.equal(env.CLAUDE_CONFIG_DIR, path.join(home, ".claude"));
   assert.equal(env.DEVIN_CONFIG_DIR, path.join(home, ".config", "devin"));
+  assert.equal(env.OPENCODE_CONFIG_DIR, path.join(home, ".config", "opencode"));
 });
 
 test("project instruction files keep native role ownership aligned", () => {

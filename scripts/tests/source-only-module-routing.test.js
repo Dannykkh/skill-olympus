@@ -263,7 +263,7 @@ test("entry-point default deny keeps 22 common entry points, six adapters, and 7
   const allSkills = allRepoSkillNames();
   assert.equal(allSkills.length, 107, "public repository skill inventory changed; revisit policy counts");
 
-  for (const runtime of ["claude", "codex", "antigravity", "grok", "openclaw", "hermes"]) {
+  for (const runtime of ["claude", "codex", "antigravity", "grok", "opencode", "openclaw", "hermes"]) {
     const selection = selectRuntimeSkills(
       allSkills,
       RUNTIME_SKILL_EXCLUSIONS[runtime],

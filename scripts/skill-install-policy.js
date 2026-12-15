@@ -63,20 +63,21 @@ const RUNTIME_SKILL_ADDITIONS = Object.freeze({
   codex: Object.freeze(["agent-team-codex", "codex-mnemo"]),
   antigravity: Object.freeze(["agent-team", "antigravity-mnemo"]),
   grok: Object.freeze(["agent-team", "grok-mnemo"]),
+  opencode: Object.freeze(["agent-team", "mnemo"]),
   // Skill-only hosts intentionally receive no Olympus runtime adapter. Their
   // native plugin/hook surfaces are outside this install tier.
   openclaw: Object.freeze([]),
   hermes: Object.freeze([]),
 });
 
-// Claude and Grok share ~/.claude/skills through Grok's compatibility layer,
-// so the Claude home intentionally keeps both mnemo adapters. The other CLIs
-// have isolated registries and keep only their own adapter pair.
+// Claude, Grok and OpenCode share ~/.claude/skills. The on-disk Claude tree
+// keeps both Mnemo skills. Only route each host's own commands to its adapter.
 const RUNTIME_SKILL_EXCLUSIONS = Object.freeze({
   claude: Object.freeze(["agent-team-codex", "codex-mnemo", "antigravity-mnemo"]),
   codex: Object.freeze(["agent-team", "mnemo", "antigravity-mnemo", "grok-mnemo"]),
   antigravity: Object.freeze(["agent-team-codex", "mnemo", "codex-mnemo", "grok-mnemo"]),
   grok: Object.freeze(["agent-team-codex", "mnemo", "codex-mnemo", "antigravity-mnemo"]),
+  opencode: Object.freeze(["agent-team-codex", "codex-mnemo", "antigravity-mnemo", "grok-mnemo"]),
   openclaw: Object.freeze([
     "agent-team",
     "agent-team-codex",

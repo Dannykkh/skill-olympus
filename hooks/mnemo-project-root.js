@@ -11,11 +11,13 @@ function forbidden(candidate, { allowTemp = false } = {}) {
   const root = path.resolve(candidate);
   const key = root.toLowerCase();
   if (root === path.parse(root).root || key === path.resolve(os.homedir()).toLowerCase()) return true;
-  if (/(?:^|[\\/])\.(?:claude|codex|gemini|grok|devin)(?:[\\/]|$)/i.test(root)) return true;
+  if (/(?:^|[\\/])\.(?:claude|codex|gemini|grok|devin|opencode)(?:[\\/]|$)/i.test(root)) return true;
   const excluded = [...(allowTemp ? [] : [os.tmpdir(), process.env.TEMP, process.env.TMP]),
     process.env.CLAUDE_CONFIG_DIR, process.env.CLAUDE_HOME, process.env.CODEX_HOME,
     process.env.ANTIGRAVITY_HOME, process.env.GEMINI_HOME, process.env.GEMINI_CLI_HOME,
     process.env.GROK_HOME, process.env.GROK_CONFIG_DIR,
+    process.env.OPENCODE_CONFIG_DIR,
+    path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "opencode"),
     process.env.DEVIN_HOME, process.env.DEVIN_CONFIG_DIR].filter(Boolean);
   return excluded.some((value) => {
     const absolute = path.resolve(value);

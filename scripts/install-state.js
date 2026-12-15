@@ -22,19 +22,28 @@ function atomicWrite(file, data) {
     fs.renameSync(temporary, file);
   } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
 }
+function opencodeConfigDir() {
+  return path.resolve(process.env.OPENCODE_CONFIG_DIR ||
+    path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "opencode"));
+}
+const opencodeFiles = [
+  "olympus/package.json", "olympus/mnemo-project-root.js", "olympus/mnemo-record-store.js",
+  "olympus/opencode-turn.cjs", "plugins/opencode-mnemo.js", "plugins/olympus-commands.js",
+];
 function homes() {
   return {
     claude: path.join(os.homedir(), ".claude"),
     codex: path.resolve(process.env.CODEX_HOME || path.join(os.homedir(), ".codex")),
     antigravity: path.resolve(process.env.ANTIGRAVITY_HOME || path.join(os.homedir(), ".gemini")),
     grok: path.resolve(process.env.GROK_HOME || path.join(os.homedir(), ".grok")),
+    opencode: opencodeConfigDir(),
   };
 }
 function surfaces(selected, roots = homes()) {
   const targets = new Set(selected);
   // The existing integrated installer also updates Grok compatibility when its
   // default home already exists, even when another target was selected.
-  if (fs.existsSync(path.join(os.homedir(), ".grok"))) targets.add("grok");
+  if (!targets.has("opencode") && fs.existsSync(path.join(os.homedir(), ".grok"))) targets.add("grok");
   const grokInstalled = targets.has("grok") && fs.existsSync(roots.grok);
   const records = [];
   const rule = (runtime, relative, marker, skill, template) => records.push({
@@ -49,13 +58,19 @@ function surfaces(selected, roots = homes()) {
   }
   if (targets.has("antigravity")) rule("antigravity", "GEMINI.md", "ANTIGRAVITY-MNEMO", "antigravity-mnemo", "gemini-md-rules.md");
   if (grokInstalled) rule("grok", "rules/grok-mnemo.md", null, "grok-mnemo", "grok-rules.md");
+  if (targets.has("opencode")) {
+    rule("opencode", "AGENTS.md", "OPENCODE-MNEMO", "mnemo", "opencode-rules.md");
+    for (const file of [...opencodeFiles, "olympus/manifest.json", "plugins/olympus-mcp.js"]) {
+      records.push({ id: "opencode-" + path.basename(file), runtime: "opencode", path: path.join(roots.opencode, file) });
+    }
+  }
   return records;
 }
 function save(manifestPath, state) { atomicWrite(manifestPath, JSON.stringify(state, null, 2) + "\n"); }
 function load(manifestPath) {
   const state = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   if (state.version !== 1 || !Array.isArray(state.files) || !state.roots) throw new Error("invalid install snapshot");
-  const allowed = new Map(surfaces(["claude", "codex", "antigravity", "grok"], state.roots).map((record) => [record.id, record.path]));
+  const allowed = new Map(surfaces(Object.keys(state.roots), state.roots).map((record) => [record.id, record.path]));
   // Grok's home may have been removed after backup; its one rules path is still valid.
   allowed.set("grok-rules", path.join(state.roots.grok, "rules/grok-mnemo.md"));
   for (const record of state.files) {
@@ -130,4 +145,4 @@ if (require.main === module) {
     else throw new Error("usage: install-state.js begin <cli,cli> | finish <manifest> | restore <manifest> [--apply]");
   } catch (error) { console.error(`[install-state] ${error.message}`); process.exitCode = 1; }
 }
-module.exports = { homes, surfaces, begin, finish, restore, load, read, digest };
+module.exports = { homes, surfaces, begin, finish, restore, load, read, digest, atomicWrite, opencodeConfigDir, opencodeFiles };

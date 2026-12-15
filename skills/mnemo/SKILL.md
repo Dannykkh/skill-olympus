@@ -15,6 +15,8 @@ description: >
 
 ## 설치
 
+OpenCode에서는 이 스킬의 검색·기억·인계 절차를 공유합니다. 자동 저장은 OpenCode의 `message.updated` 전용 플러그인이 담당합니다. `conversations/YYYY-MM-DD-opencode.md`를 검색에 포함하세요. 저장소에서 `node scripts/install-opencode.js --check`로 설치를 점검합니다. 다음 명령은 Claude 전용입니다.
+
 ```bash
 node skills/mnemo/install.js              # 설치
 node skills/mnemo/install.js --check      # 저장 훅 4개와 설치 파일·규칙 점검

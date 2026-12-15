@@ -157,13 +157,7 @@ for (const runtime of ["openclaw", "hermes"]) {
   });
 }
 
-test("portable host wrappers stay thin and the TermSnap defaults remain unchanged", () => {
-  const selector = fs.readFileSync(path.join(repoRoot, "install-select.js"), "utf8");
-  assert.match(
-    selector,
-    /const ALL_LLMS = \["claude", "codex", "antigravity", "grok"\]/,
-  );
-
+test("portable host wrappers stay thin", () => {
   for (const runtime of ["openclaw", "hermes"]) {
     const windowsWrapper = fs.readFileSync(
       path.join(repoRoot, `install-${runtime}.bat`),
@@ -186,14 +180,24 @@ test("portable host wrappers stay thin and the TermSnap defaults remain unchange
   }
 });
 
+test("selector includes OpenCode in all default forms and deduplicates subsets", () => {
+  const selector = path.join(repoRoot, "install-select.js");
+  const all = "claude,codex,antigravity,grok,opencode";
+  for (const [args, expected] of [
+    [[], all],
+    [["--all"], all],
+    [["--llm", "all"], all],
+    [["--llm", "OpenCode"], "opencode"],
+    [["--llm", "opencode,claude", "opencode"], "opencode,claude"],
+  ]) {
+    const result = spawnSync(process.execPath, [selector, ...args], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.split(/\r?\n/)[0], expected);
+  }
+});
+
 test("selector accepts explicit skills-only hosts and rejects unknown targets", () => {
   const selector = path.join(repoRoot, "install-select.js");
-  const defaults = spawnSync(process.execPath, [selector], {
-    encoding: "utf8",
-  });
-  assert.equal(defaults.status, 0, defaults.stderr);
-  assert.equal(defaults.stdout.split(/\r?\n/)[0], "claude,codex,antigravity,grok");
-
   const explicit = spawnSync(
     process.execPath,
     [selector, "--llm", "openclaw,hermes"],
@@ -269,6 +273,63 @@ test(
 );
 
 const bash = findBash();
+
+for (const [installer, available] of [["install.bat", process.platform === "win32"], ["install.sh", !!bash]]) {
+  test(`${installer} --llm opencode installs only shared skills and OpenCode assets`, { skip: !available }, (t) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "olympus-opencode-install-"));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
+    const batch = installer === "install.bat";
+    const bin = path.join(home, "bin");
+    const opencode = path.join(home, "custom OpenCode");
+    const claude = path.join(home, ".claude");
+    const devin = path.join(home, ".config", "devin");
+    for (const dir of [bin, opencode, path.join(home, ".grok"), path.join(devin, "cli")]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    // The copied runtime ships dist/index.js. Seed the dependency cache so no network is used.
+    for (const pkg of ["@modelcontextprotocol/sdk", "better-sqlite3"]) {
+      const dir = path.join(claude, ".olympus/runtime-modules/orchestrator/mcp-server/node_modules", pkg);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "package.json"), "{}\n");
+    }
+    for (const [cmd, status] of [["jq", 0], ["npm", 97]]) {
+      if (batch) fs.writeFileSync(path.join(bin, cmd + ".cmd"), `@exit /b ${status}\r\n`);
+      else writeExecutable(path.join(bin, cmd), `#!/bin/sh\nexit ${status}\n`);
+    }
+    const settings = '{"provider":{"local":{"name":"personal"}}}\n';
+    fs.writeFileSync(path.join(opencode, "opencode.json"), settings);
+    const env = isolatedHomeEnv(home, {
+      HOME: batch ? home : shellPath(home),
+      APPDATA: path.join(home, ".config"),
+      CODEX_HOME: path.join(home, ".codex"),
+      ANTIGRAVITY_HOME: path.join(home, ".gemini"),
+      GROK_HOME: path.join(home, ".grok"),
+      OPENCODE_CONFIG_DIR: opencode,
+      OLYMPUS_UPDATE_CHECK_DISABLE: "1",
+      PATH: `${bin}${path.delimiter}${process.env.PATH || ""}`,
+    });
+    const script = path.join(repoRoot, installer);
+    const args = ["--llm", "opencode", "--include-broad-coding-skills"];
+    if (batch) args.push("--register-mcp");
+    const options = { cwd: repoRoot, env, encoding: "utf8", timeout: 120000 };
+    const result = batch
+      ? spawnSync("cmd.exe", ["/d", "/c", `echo.| call "${script}" ${args.join(" ")}`], { ...options, windowsVerbatimArguments: true })
+      : spawnSync(bash, ["--noprofile", "--norc", "-u", shellPath(script), ...args], options);
+    const output = `${result.stdout}\n${result.stderr}`;
+    assert.equal(result.status, 0, output);
+    assert.match(output, /\[OpenCode\]/);
+    assert.equal(fs.readFileSync(path.join(opencode, "opencode.json"), "utf8"), settings);
+    assert.equal(fs.existsSync(path.join(opencode, "plugins/olympus-mcp.js")), batch);
+    assert.ok(fs.existsSync(path.join(opencode, "plugins/opencode-mnemo.js")));
+    assert.ok(fs.existsSync(path.join(claude, "SKILLS-CATALOG.md")));
+    for (const skill of [...DEFAULT_COMMON_RUNTIME_SKILLS, "test-driven-development"]) {
+      assert.ok(fs.existsSync(path.join(claude, "skills", skill, "SKILL.md")), skill);
+    }
+    for (const other of [".claude/CLAUDE.md", ".claude/hooks", ".claude/settings.json", ".codex", ".gemini", ".grok/rules", ".config/devin/hooks"]) {
+      assert.equal(fs.existsSync(path.join(home, other)), false, other);
+    }
+  });
+}
 
 test(
   "shell host-specific wrappers install and uninstall only their selected home",

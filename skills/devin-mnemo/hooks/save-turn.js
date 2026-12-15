@@ -29,24 +29,9 @@ function pythonCall(mode, sessionId, options = {}) {
   return null;
 }
 
-function ensureScaffold(root) {
-  const memory = path.join(root, "memory");
-  fs.mkdirSync(memory, { recursive: true });
-  for (const category of ["architecture", "learned", "gotchas"]) {
-    const dir = path.join(memory, category);
-    fs.mkdirSync(dir, { recursive: true });
-    const categoryIndex = path.join(dir, "index.md");
-    if (!fs.existsSync(categoryIndex)) fs.writeFileSync(categoryIndex, `# ${category}\n`, { flag: "wx", mode: 0o600 });
-  }
-  const index = path.join(root, "MEMORY.md");
-  if (!fs.existsSync(index)) {
-    fs.writeFileSync(index, "# MEMORY.md - 프로젝트 장기기억\n\n## 키워드 인덱스\n\n| 키워드 | 상세 파일 |\n|---|---|\n\n- [설계 결정](memory/architecture/index.md)\n- [학습](memory/learned/index.md)\n- [주의사항](memory/gotchas/index.md)\n", { flag: "wx", mode: 0o600 });
-  }
-}
-
 const shared = fs.existsSync(path.join(__dirname,'mnemo-record-store.js'))
   ? path.join(__dirname,'mnemo-record-store.js') : path.resolve(__dirname,'../../../hooks/mnemo-record-store.js');
-const { journal, record, atomicJson } = require(shared);
+const { journal, record, atomicJson, ensureScaffold } = require(shared);
 function readState(file) {
   const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')) : {version:1,sessions:{}};
   if (state.version !== 1 || !state.sessions) throw new Error('unsupported Devin event index');

@@ -10,8 +10,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 show_help() {
     echo "Usage: bash install.sh [options]"
     echo ""
-    echo "  --all                              Install four TermSnap default CLI targets"
-    echo "  --llm claude,codex,antigravity,grok,openclaw,hermes"
+    echo "  --all                              Install five default CLI targets"
+    echo "  --llm claude,codex,antigravity,grok,opencode,openclaw,hermes"
     echo "                                     Install selected targets; OpenClaw/Hermes are skills-only"
     echo "  --uninstall                        Remove managed assets"
     echo "  --include-source-only-skills       Register optional source-only skills"
@@ -48,6 +48,7 @@ ANTIGRAVITY_MCP_RESULT="미실행"
 ANTIGRAVITY_ORCH_RESULT="미실행"
 ANTIGRAVITY_HOOKS_RESULT="미실행"
 GROK_MNEMO_RESULT="미실행"
+OPENCODE_MCP_FAILED=0
 DEVIN_MNEMO_RESULT="미실행"
 OPENCLAW_SYNC_RESULT="미실행"
 HERMES_SYNC_RESULT="미실행"
@@ -142,6 +143,7 @@ if [ "$MODE" != "uninstall" ]; then
     echo "  - A plain install keeps existing MCP registrations. --register-mcp can replace settings for the selected servers."
     echo "  - Reinstall replaces managed rule blocks; keep personal rules outside markers."
     echo "  - Grok shares Claude rules; its grok-mnemo.md file is replaced in full."
+    echo "  - OpenCode shares ~/.claude/skills and installs its own Mnemo plugin and rules."
     echo "  - Saving hooks write project conversations; MNEMO_DISABLE=1 disables saving hooks only."
     echo "  - Codex Mnemo configures notify and sets tui.notifications=false, tui.animations=true, tui.whimsy=false."
     echo "  - Review changes, edit or remove rules: docs/global-agent-rules.md"
@@ -372,6 +374,10 @@ if [ "$MODE" = "uninstall" ]; then
     fi
 
     echo ""
+    echo "  OpenCode 관리 플러그인·규칙과 MCP 등록 제거 중..."
+    node "$SCRIPT_DIR/install-mcp-opencode.js" --uninstall || exit 1
+    node "$SCRIPT_DIR/scripts/install-opencode.js" --uninstall || exit 1
+
     echo "[13/14] OpenClaw skills-only 자산 제거 중..."
     if ! node "$SCRIPT_DIR/scripts/sync-portable-skills.js" openclaw --home "$OPENCLAW_DIR" --unlink; then
         echo "      [오류] OpenClaw Skill 동기화 해제 실패"
@@ -428,8 +434,14 @@ HAS_CLAUDE=0; has_llm "claude" && HAS_CLAUDE=1
 HAS_CODEX=0;  has_llm "codex"  && HAS_CODEX=1
 HAS_ANTIGRAVITY=0; has_llm "antigravity" && HAS_ANTIGRAVITY=1
 HAS_GROK=0; has_llm "grok" && HAS_GROK=1
+HAS_OPENCODE=0; has_llm "opencode" && HAS_OPENCODE=1
 HAS_OPENCLAW=0; has_llm "openclaw" && HAS_OPENCLAW=1
 HAS_HERMES=0; has_llm "hermes" && HAS_HERMES=1
+
+# 기존 설치의 자동 감지는 유지하되 OpenCode를 따로 선택하면 다른 CLI 설정은 건드리지 않는다.
+if [ "$HAS_OPENCODE" = "0" ] && [ -d "$HOME/.grok" ]; then HAS_GROK=1; fi
+AUTO_DEVIN=0
+if [ "$HAS_OPENCODE" = "0" ] || [ "$HAS_CLAUDE$HAS_CODEX$HAS_ANTIGRAVITY$HAS_GROK" = "1111" ]; then AUTO_DEVIN=1; fi
 
 HAS_ZEPHERMINE=0;  has_bundle "zephermine"  && HAS_ZEPHERMINE=1
 HAS_AGENT_TEAM=0;  has_bundle "agent-team"  && HAS_AGENT_TEAM=1
@@ -476,29 +488,27 @@ fi
 #   복사 모드: Skills/Hooks 설치
 # ============================================
 
-if [ "$HAS_CLAUDE" = "1" ]; then
-    # Move deprecated Olympus agents/skills out of active Claude paths, with backup.
-    if [ -f "$SCRIPT_DIR/scripts/prune-stale-assets.js" ]; then
-        if ! node "$SCRIPT_DIR/scripts/prune-stale-assets.js" "$CLAUDE_DIR" --label claude; then
-            echo "      [오류] Claude stale asset 정리 실패"
-            exit 1
-        fi
-    fi
-
-    # Skills 설치 (기본 거부 런타임 정책)
-    echo "[1/7] Skills 설치 중... (글로벌) [코어]"
-    if [ -f "$SCRIPT_DIR/scripts/sync-claude-skills.js" ]; then
-        if node "$SCRIPT_DIR/scripts/sync-claude-skills.js" "$CLAUDE_DIR" $SOURCE_ONLY_SKILL_FLAG; then
-            echo "      완료!"
-        else
-            echo "      [오류] Skill 동기화 실패"
-            exit 1
-        fi
-    else
-        echo "      [오류] sync-claude-skills.js 없음"
+if [ "$HAS_CLAUDE" = "1" ] && [ -f "$SCRIPT_DIR/scripts/prune-stale-assets.js" ]; then
+    if ! node "$SCRIPT_DIR/scripts/prune-stale-assets.js" "$CLAUDE_DIR" --label claude; then
+        echo "      [오류] Claude stale asset 정리 실패"
         exit 1
     fi
+fi
 
+# OpenCode는 Claude 호환 스킬을 직접 찾는다. Claude 설정과 훅은 별도로 처리한다.
+if [ "$HAS_CLAUDE" = "1" ] || [ "$HAS_OPENCODE" = "1" ]; then
+    # Skills 설치 (기본 거부 런타임 정책)
+    echo "[1/7] Skills 설치 중... (글로벌) [코어]"
+    if ! node "$SCRIPT_DIR/scripts/sync-claude-skills.js" "$CLAUDE_DIR" $SOURCE_ONLY_SKILL_FLAG; then
+        echo "      [오류] Skill 동기화 실패"
+        exit 1
+    fi
+    echo "      완료!"
+else
+    echo "[1/7] Claude 글로벌 Skills 설치 건너뜀... (Claude 미선택)"
+fi
+
+if [ "$HAS_CLAUDE" = "1" ]; then
     # 사용자 정의 에이전트는 배포하지 않는다. 옛 Olympus 에이전트 사본은 위의
     # prune-stale-assets가 백업 폴더로 옮겼다.
     echo ""
@@ -530,6 +540,7 @@ if [ "$HAS_CLAUDE" = "1" ]; then
             echo "      - $hook_name" && cp "$hook_file" "$CLAUDE_DIR/hooks/"
         done
         for hook_file in "$SCRIPT_DIR/hooks"/*.js; do
+            [ "${hook_file##*/}" = "opencode-mnemo.js" ] && continue
             [ -f "$hook_file" ] && echo "      - $(basename "$hook_file")" && cp "$hook_file" "$CLAUDE_DIR/hooks/"
         done
         echo "      완료!"
@@ -537,7 +548,6 @@ if [ "$HAS_CLAUDE" = "1" ]; then
         echo "      [건너뜀] 훅 번들 미선택"
     fi
 else
-    echo "[1/7] Claude 글로벌 Skills 설치 건너뜀... (Claude 미선택)"
     echo ""
     echo "[2/7] Agents: 배포하지 않음 (Claude 미선택)"
     echo ""
@@ -593,10 +603,12 @@ else
     echo "      $CLAUDE_MCP_RESULT"
 fi
 
-# Orchestrator MCP 런타임 빌드(필수), 등록은 --register-mcp 일 때만
-echo ""
-echo "[7/7] Orchestrator MCP 런타임 준비 중... (Claude) [빌드 필수, 등록 선택]"
-if true; then
+fi # HAS_CLAUDE
+
+# 공용 런타임은 한 번만 빌드하고 MCP 등록은 각 CLI별로 처리한다.
+if [ "$HAS_CLAUDE" = "1" ] || [ "$HAS_OPENCODE" = "1" ]; then
+    echo ""
+    echo "[7/7] Orchestrator MCP 공유 런타임 준비 중... [빌드 필수, 등록 선택]"
     # source-only 모듈 라이브러리는 스킬 discovery 밖에 있지만 MCP 런타임은 여기서 직접 사용한다.
     ORCH_MODULE_DIR="$CLAUDE_DIR/.olympus/runtime-modules/orchestrator"
     ORCH_DIST="$ORCH_MODULE_DIR/mcp-server/dist/index.js"
@@ -606,9 +618,12 @@ if true; then
         echo "      MCP 서버 빌드 중..."
         (cd "$ORCH_MODULE_DIR/mcp-server" && npm install >/dev/null 2>&1 && npm run build >/dev/null 2>&1)
     fi
-    # 빌드는 CLI 유무와 무관하게 해둔다 - Claude Code를 나중에 깔고 재실행하면
-    # 등록만 하면 되도록. 등록 자체는 claude CLI가 있어야 한다.
-    if [ -f "$ORCH_DIST" ] && [ -f "$ORCH_SDK" ] && [ -f "$ORCH_SQLITE" ]; then
+    ORCH_READY=0
+    if [ -f "$ORCH_DIST" ] && [ -f "$ORCH_SDK" ] && [ -f "$ORCH_SQLITE" ]; then ORCH_READY=1; fi
+fi
+
+if [ "$HAS_CLAUDE" = "1" ]; then
+    if [ "$ORCH_READY" = "1" ]; then
         if [ "$REGISTER_MCP" = "0" ]; then
             # 기존 등록은 건드리지 않는다 - remove 후 add 는 사용자가 그 항목에 한 수정도 지운다.
             CLAUDE_ORCH_RESULT="빌드 완료, $MCP_NOT_REQUESTED"
@@ -628,7 +643,6 @@ if true; then
         if [ "$REGISTER_MCP" = "1" ] && [ "$HAS_CLAUDE_CLI" = "1" ]; then CLAUDE_MCP_FAILED=1; fi
     fi
     echo "      $CLAUDE_ORCH_RESULT"
-fi
 
 # Mnemo 헬스체크 + 실패 시 자동 복구 (Claude)
 echo ""
@@ -647,6 +661,22 @@ else
 fi
 
 fi # HAS_CLAUDE
+
+if [ "$HAS_OPENCODE" = "1" ]; then
+    echo ""
+    echo "  --- OpenCode ---"
+    node "$SCRIPT_DIR/scripts/install-opencode.js" || exit 1
+    OPENCODE_MCP_RESULT="$MCP_NOT_REQUESTED"
+    if [ "$REGISTER_MCP" = "1" ]; then
+        if [ "$ORCH_READY" = "1" ] && node "$SCRIPT_DIR/install-mcp-opencode.js" --register; then
+            OPENCODE_MCP_RESULT="등록 완료"
+        else
+            OPENCODE_MCP_FAILED=1
+        fi
+    elif [ "$ORCH_READY" = "0" ]; then
+        echo "      [경고] OpenCode Orchestrator 빌드 실패"
+    fi
+fi
 
 # ============================================
 #   Phase 2: Codex
@@ -853,7 +883,7 @@ fi # HAS_ANTIGRAVITY
 # ============================================
 # Grok은 [compat.claude]로 ~/.claude/ 자산을 읽는다. Claude를 선택하지 않은
 # 설치에서는 여기서 최소 공유 홈을 준비하고, 대화 훅만 grok-mnemo를 사용한다.
-if [ "$HAS_GROK" = "1" ] || [ -d "$HOME/.grok" ]; then
+if [ "$HAS_GROK" = "1" ]; then
 echo ""
 echo "  --- Grok Build ---"
 echo ""
@@ -867,13 +897,8 @@ if [ -f "$SCRIPT_DIR/skills/grok-mnemo/install.js" ]; then
                     exit 1
                 fi
             fi
-            if [ -f "$SCRIPT_DIR/scripts/sync-claude-skills.js" ]; then
-                if ! node "$SCRIPT_DIR/scripts/sync-claude-skills.js" "$CLAUDE_DIR" $SOURCE_ONLY_SKILL_FLAG; then
-                    echo "      [오류] Grok 호환 Skill 동기화 실패"
-                    exit 1
-                fi
-            else
-                echo "      [오류] sync-claude-skills.js 없음"
+            if [ "$HAS_OPENCODE" = "0" ] && ! node "$SCRIPT_DIR/scripts/sync-claude-skills.js" "$CLAUDE_DIR" $SOURCE_ONLY_SKILL_FLAG; then
+                echo "      [오류] Grok 호환 Skill 동기화 실패"
                 exit 1
             fi
             if [ -f "$SCRIPT_DIR/install-claude-md.js" ]; then
@@ -895,7 +920,7 @@ echo "      $GROK_MNEMO_RESULT"
 fi # HAS_GROK
 
 # Devin CLI loads Claude-compatible rules and hooks, with its own Mnemo writer.
-if { [ -d "${DEVIN_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/devin}" ] || command -v devin >/dev/null 2>&1; } && [ -f "$SCRIPT_DIR/skills/devin-mnemo/install.js" ]; then
+if [ "$AUTO_DEVIN" = "1" ] && { [ -d "${DEVIN_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/devin}" ] || command -v devin >/dev/null 2>&1; } && [ -f "$SCRIPT_DIR/skills/devin-mnemo/install.js" ]; then
     echo ""
     echo "  Devin-Mnemo 설치 중..."
     if node "$SCRIPT_DIR/skills/devin-mnemo/install.js"; then
@@ -955,6 +980,10 @@ if [ "$CODEX_MCP_FAILED" = "1" ]; then
     echo "[오류] 요청한 Codex MCP 등록을 완료하지 못했습니다. MCP: $CODEX_MCP_RESULT, Orchestrator: $CODEX_ORCH_RESULT" >&2
     exit 1
 fi
+if [ "$OPENCODE_MCP_FAILED" = "1" ]; then
+    echo "[오류] 요청한 OpenCode MCP 등록을 완료하지 못했습니다." >&2
+    exit 1
+fi
 
 echo ""
 echo "============================================"
@@ -988,12 +1017,19 @@ if [ "$HAS_ANTIGRAVITY" = "1" ]; then
     echo "  - MCP: $ANTIGRAVITY_MCP_RESULT"
     echo "  - Orchestrator: $ANTIGRAVITY_ORCH_RESULT"
 fi
-if [ "$HAS_GROK" = "1" ] || [ -d "$HOME/.grok" ]; then
+if [ "$HAS_GROK" = "1" ]; then
     echo "  [Grok]"
     echo "  - Mnemo: $GROK_MNEMO_RESULT"
     echo "  - Skills/MCP: compat.claude 직접 읽기 (sync 불필요)"
 fi
-if [ -d "${DEVIN_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/devin}" ] || command -v devin >/dev/null 2>&1; then
+if [ "$HAS_OPENCODE" = "1" ]; then
+    echo "  [OpenCode]"
+    echo "  - Skills: $CLAUDE_DIR/skills/"
+    echo "  - Catalog: $CLAUDE_DIR/SKILLS-CATALOG.md"
+    echo "  - Mnemo: OpenCode 전용 플러그인 설치 완료"
+    echo "  - MCP: $OPENCODE_MCP_RESULT"
+fi
+if [ "$DEVIN_MNEMO_RESULT" != "미실행" ]; then
     echo "  [Devin]"
     echo "  - Mnemo: $DEVIN_MNEMO_RESULT"
 fi

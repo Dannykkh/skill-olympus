@@ -1,6 +1,6 @@
 # 대화 레코드 저장 계약
 
-Claude, Codex, Grok, Antigravity, Devin 어댑터는 Node.js의 공통
+Claude, Codex, Grok, Antigravity, OpenCode, Devin 어댑터는 Node.js의 공통
 `hooks/mnemo-record-store.js`를 사용한다. 이벤트 해석·턴 식별·원본 조회는 각 어댑터가,
 완전한 내용의 대기 저장·잠금·본문 쓰기·완료 확인은 공통 저장기가 담당한다.
 설치본에는 같은 파일을 각 CLI 훅 디렉터리에 배치한다. Node.js가 필수다.
@@ -19,7 +19,7 @@ Claude, Codex, Grok, Antigravity, Devin 어댑터는 Node.js의 공통
 - 다음 저장 이벤트가 모든 CLI의 대기 레코드를 다시 처리한다. 성공한 본문을 확인한 뒤에만
   대기 파일을 지운다. Claude UUID 색인 실패도 대기 파일을 남기며 다른 CLI 색인과 알 수 없는 키를 보존한다.
 - 한 번에 저장한 입력과 응답의 시각이 같은 밀리초일 때도 그 묶음 안의 순서를 유지한다.
-  Codex·Antigravity·Grok 응답에는 세션·턴·성공한 편집 파일을 함께 대기시킨다. 저장기가 응답의
+  Codex·Antigravity·Grok·OpenCode 응답에는 세션·턴·성공한 편집 파일을 함께 대기시킨다. 저장기가 응답의
   완료 표식과 같은 `record_id`를 관찰에 남긴다. 관찰 저장이 실패하면 다음 저장에서 다시 시도한다.
   셸 쓰기 등 직접적인 편집 근거가 없으면 파일을 추정하지 않는다. Codex 알림 프로세스가 살아 있으면
   후속 변경 검사와 이어가기를 수행할 수 있게 해당 턴을 맡긴다. 프로세스 종료 후에는 다른 CLI도

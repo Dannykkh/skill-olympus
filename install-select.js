@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // install-select.js
-// Select target LLMs only (skills/agents/hooks/MCP are all core-installed)
+// Select CLI targets. MCP registration is handled separately by the installers.
 // stdout: line1 = LLMs, line2 = Bundles (always all)
 // UI is written to stderr (stdout is for results only)
 
-const ALL_LLMS = ["claude", "codex", "antigravity", "grok"];
+const ALL_LLMS = ["claude", "codex", "antigravity", "grok", "opencode"];
 const SKILLS_ONLY_HOSTS = ["openclaw", "hermes"];
 const SUPPORTED_LLMS = [...ALL_LLMS, ...SKILLS_ONLY_HOSTS];
 
@@ -18,11 +18,12 @@ const ALL_BUNDLES = [
 ];
 
 const LLM_ITEMS = [
-  { id: "all", desc: "TermSnap defaults (Claude + Codex + Antigravity + Grok)" },
+  { id: "all", desc: "Claude + Codex + Antigravity + Grok + OpenCode" },
   { id: "claude", desc: "Claude Code" },
   { id: "codex", desc: "Codex CLI" },
   { id: "antigravity", desc: "Google Antigravity CLI" },
   { id: "grok", desc: "Grok Build (Claude compatibility assets)" },
+  { id: "opencode", desc: "OpenCode (shared skills and native Mnemo plugin)" },
   { id: "openclaw", desc: "OpenClaw (skills only)" },
   { id: "hermes", desc: "Hermes Agent (skills only)" },
 ];
@@ -79,7 +80,7 @@ function parseArgs() {
     }
     return { llms: [...new Set(llms)], bundles: ALL_BUNDLES };
   }
-  // 기본값: 전체 설치 (Claude + Codex + Antigravity + Grok)
+  // 기본값: 전체 설치. skills-only 호스트는 개별 선택한다.
   return { llms: ALL_LLMS, bundles: ALL_BUNDLES };
 }
 

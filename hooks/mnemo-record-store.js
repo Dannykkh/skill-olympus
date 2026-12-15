@@ -9,7 +9,7 @@ const { setTimeout: pause } = require("node:timers/promises");
 const { storageSafe } = require("./mnemo-project-root.js");
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const redact = value => String(value || "").replace(/<private>[\s\S]*?(?:<\/private>|$)/gi, "[PRIVATE]").trim();
-const runtimes = new Set(["claude", "codex", "grok", "antigravity", "devin"]);
+const runtimes = new Set(["claude", "codex", "grok", "antigravity", "devin", "opencode"]);
 
 // Windows는 다른 프로세스가 대상 파일을 열어 둔 동안 덮어쓰는 rename을 EPERM 등으로 거부한다.
 // 잠금 밖의 storageSafe가 conversations/ 파일을 하나씩 잠깐 여는 것이 그런 경우다(gotcha 121).
@@ -39,6 +39,21 @@ function atomicWrite(file, contents) {
 
 function atomicJson(file, value) {
   atomicWrite(file, JSON.stringify(value, null, 2) + "\n");
+}
+
+function ensureScaffold(root) {
+  const memory = path.join(root, "memory");
+  fs.mkdirSync(memory, { recursive: true });
+  for (const category of ["architecture", "learned", "gotchas"]) {
+    const dir = path.join(memory, category);
+    fs.mkdirSync(dir, { recursive: true });
+    const categoryIndex = path.join(dir, "index.md");
+    if (!fs.existsSync(categoryIndex)) fs.writeFileSync(categoryIndex, `# ${category}\n`, { flag: "wx", mode: 0o600 });
+  }
+  const index = path.join(root, "MEMORY.md");
+  if (!fs.existsSync(index)) {
+    fs.writeFileSync(index, "# MEMORY.md - 프로젝트 장기기억\n\n## 키워드 인덱스\n\n| 키워드 | 상세 파일 |\n|---|---|\n\n- [설계 결정](memory/architecture/index.md)\n- [학습](memory/learned/index.md)\n- [주의사항](memory/gotchas/index.md)\n", { flag: "wx", mode: 0o600 });
+  }
 }
 
 function record(root, runtime, identity, parts, options = {}) {
@@ -90,7 +105,7 @@ const errorShape = /^\s*(?:(?:fatal|error|err)\s*:|Traceback \(most recent call 
 function saveObservation(root, entry, saved) {
   const answer = entry.parts.find(part => part.role === "Assistant");
   const id = entry.runtime === "codex" ? hash(entry.marker)
-    : /^<!-- mnemo-(?:grok|antigravity)-event:([a-f0-9]{64}) -->$/.exec(entry.marker)?.[1];
+    : /^<!-- mnemo-(?:grok|antigravity|opencode)-event:([a-f0-9]{64}) -->$/.exec(entry.marker)?.[1];
   if (!answer || !id) return;
   const response = redact(answer.text);
   const failed = errorShape.test(response);
@@ -360,6 +375,7 @@ function journal(root) {
           catch (error) { if (error.code !== "ESRCH") continue; }
         }
         try {
+          if (entry.runtime === "opencode") ensureScaffold(root);
           const saved = await retry(() => append(dir, entry), deadline);
           if (entry.observation) saveObservation(root, entry, saved);
           results.set(entry.marker, saved ? "saved" : "duplicate");
@@ -408,7 +424,7 @@ async function storeRecords(root, entries) {
     pendingFiles: files.filter((file,i) => statuses[i] === "pending") };
 }
 
-module.exports = { record, journal, storeRecords, atomicJson, redact, hash, observeTurn, completeMarker, unquotedMarkers, rotateObservations };
+module.exports = { ensureScaffold, record, journal, storeRecords, atomicJson, redact, hash, observeTurn, completeMarker, unquotedMarkers, rotateObservations };
 
 const recoveryDigest = /^(missing|[a-f0-9]{64})$/;
 const isMap = value => value !== null && typeof value === "object" && !Array.isArray(value);

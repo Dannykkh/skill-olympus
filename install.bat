@@ -18,8 +18,8 @@ for %%A in (%*) do (
 if "!SHOW_HELP!"=="1" (
     echo Usage: install.bat [options]
     echo.
-    echo   --all                              Install four TermSnap default CLI targets
-    echo   --llm claude,codex,antigravity,grok,openclaw,hermes
+    echo   --all                              Install five default CLI targets
+    echo   --llm claude,codex,antigravity,grok,opencode,openclaw,hermes
     echo                                      Install selected targets; OpenClaw/Hermes are skills-only
     echo   --uninstall                        Remove managed assets
     echo   --include-source-only-skills       Register optional source-only skills
@@ -62,6 +62,7 @@ set "ANTIGRAVITY_MCP_RESULT=not-run"
 set "ANTIGRAVITY_ORCH_RESULT=not-run"
 set "ANTIGRAVITY_HOOKS_RESULT=not-run"
 set "GROK_MNEMO_RESULT=not-run"
+set "OPENCODE_MCP_FAILED=0"
 set "DEVIN_MNEMO_RESULT=not-run"
 set "OPENCLAW_SYNC_RESULT=not-run"
 set "HERMES_SYNC_RESULT=not-run"
@@ -174,6 +175,7 @@ if "%MODE%" NEQ "uninstall" (
     echo   - A plain install keeps existing MCP registrations. --register-mcp can replace settings for the selected servers.
     echo   - Reinstall replaces managed rule blocks; keep personal rules outside markers.
     echo   - Grok shares Claude rules; its grok-mnemo.md file is replaced in full.
+    echo   - OpenCode shares ~/.claude/skills and installs its own Mnemo plugin and rules.
     echo   - Saving hooks write project conversations; MNEMO_DISABLE=1 disables saving hooks only.
     echo   - Codex Mnemo configures notify and sets tui.notifications=false, tui.animations=true, tui.whimsy=false.
     echo   - Review changes, edit or remove rules: docs\global-agent-rules.md
@@ -414,6 +416,10 @@ if "%MODE%"=="uninstall" (
     )
 
     echo.
+    echo Removing managed OpenCode plugin, rules and MCP registrations...
+    node "%SCRIPT_DIR%install-mcp-opencode.js" --uninstall || exit /b 1
+    node "%SCRIPT_DIR%scripts\install-opencode.js" --uninstall || exit /b 1
+
     echo [13/14] Removing OpenClaw skills-only assets...
     node "%SCRIPT_DIR%scripts\sync-portable-skills.js" openclaw --home "!OPENCLAW_DIR!" --unlink
     if !errorlevel! neq 0 (
@@ -468,14 +474,22 @@ set "HAS_CLAUDE=0"
 set "HAS_CODEX=0"
 set "HAS_ANTIGRAVITY=0"
 set "HAS_GROK=0"
+set "HAS_OPENCODE=0"
 set "HAS_OPENCLAW=0"
 set "HAS_HERMES=0"
 echo ,!LLMS!, | findstr /i ",claude," >nul && set "HAS_CLAUDE=1"
 echo ,!LLMS!, | findstr /i ",codex," >nul && set "HAS_CODEX=1"
 echo ,!LLMS!, | findstr /i ",antigravity," >nul && set "HAS_ANTIGRAVITY=1"
 echo ,!LLMS!, | findstr /i ",grok," >nul && set "HAS_GROK=1"
+echo ,!LLMS!, | findstr /i ",opencode," >nul && set "HAS_OPENCODE=1"
 echo ,!LLMS!, | findstr /i ",openclaw," >nul && set "HAS_OPENCLAW=1"
 echo ,!LLMS!, | findstr /i ",hermes," >nul && set "HAS_HERMES=1"
+
+REM Keep legacy auto-detection except for explicit OpenCode subsets.
+if "!HAS_OPENCODE!"=="0" if exist "%USERPROFILE%\.grok" set "HAS_GROK=1"
+set "AUTO_DEVIN=0"
+if "!HAS_OPENCODE!"=="0" set "AUTO_DEVIN=1"
+if "!HAS_CLAUDE!!HAS_CODEX!!HAS_ANTIGRAVITY!!HAS_GROK!"=="1111" set "AUTO_DEVIN=1"
 
 REM Parse bundle flags
 set "HAS_ALL_BUNDLES=0"
@@ -530,6 +544,7 @@ REM ============================================
 REM   Default mode: copy (bundle-based filtering)
 REM ============================================
 
+if "!HAS_CLAUDE!"=="0" if "!HAS_OPENCODE!"=="1" goto :sync_shared_skills
 if "!HAS_CLAUDE!"=="0" goto :skip_claude_assets
 
 REM Clean up broken symlinks/junctions from previous install-link.bat
@@ -544,7 +559,8 @@ if exist "%SCRIPT_DIR%scripts\prune-stale-assets.js" (
     )
 )
 
-REM Install Skills (global, default-deny runtime policy)
+REM OpenCode reads the same skill tree without Claude settings or hooks.
+:sync_shared_skills
 echo [1/7] Installing Skills... (global) [core]
 if exist "%SCRIPT_DIR%scripts\sync-claude-skills.js" (
     node "%SCRIPT_DIR%scripts\sync-claude-skills.js" "%CLAUDE_DIR%" !SOURCE_ONLY_SKILL_FLAG!
@@ -558,6 +574,8 @@ if exist "%SCRIPT_DIR%scripts\sync-claude-skills.js" (
     echo       [ERROR] sync-claude-skills.js not found
     exit /b 1
 )
+
+if "!HAS_CLAUDE!"=="0" goto :after_claude_assets
 
 REM Custom agents: none ship. prune-stale-assets above moved any legacy
 REM Olympus agent copies to a backup folder.
@@ -587,7 +605,7 @@ if "!NEED_HOOKS!"=="1" (
                 node "%SCRIPT_DIR%scripts\safe-copy.js" file "%%F" "%CLAUDE_DIR%\hooks\%%~nxF"
             )
         )
-        for %%F in ("%SCRIPT_DIR%hooks\*.js") do (
+        for %%F in ("%SCRIPT_DIR%hooks\*.js") do if /i not "%%~nxF"=="opencode-mnemo.js" (
             echo       - %%~nxF
             node "%SCRIPT_DIR%scripts\safe-copy.js" file "%%F" "%CLAUDE_DIR%\hooks\%%~nxF"
         )
@@ -614,6 +632,7 @@ set "CLAUDECODE="
 REM ============================================
 REM   Phase 1: Claude (settings.json + CLAUDE.md + MCP + Orchestrator)
 REM ============================================
+if "!HAS_CLAUDE!"=="0" if "!HAS_OPENCODE!"=="1" goto :shared_runtime
 if "!HAS_CLAUDE!"=="0" goto :phase_codex
 
 REM MCP registration needs the claude CLI ("claude mcp add"). Decide by PATH, not by
@@ -657,10 +676,11 @@ if "!REGISTER_MCP!"=="0" (
     echo       !CLAUDE_MCP_RESULT!
 )
 
-REM Build the Orchestrator MCP runtime (required); register it only with --register-mcp
+REM Build once for Claude and OpenCode. Each CLI registers independently.
+:shared_runtime
 echo.
-echo [7/7] Preparing Orchestrator MCP runtime... - Claude [build required, registration opt-in]
-if 1==1 (
+echo [7/7] Preparing shared Orchestrator MCP runtime... [build required, registration opt-in]
+if "!HAS_CLAUDE!!HAS_OPENCODE!" neq "00" (
     REM The source-only module library sits outside discovery, but the MCP runtime uses it directly.
     set "ORCH_DIR=%CLAUDE_DIR%\.olympus\runtime-modules\orchestrator\mcp-server"
     set "ORCH_DIST=!ORCH_DIR!\dist\index.js"
@@ -679,6 +699,7 @@ if 1==1 (
     if not exist "!ORCH_DIST!" set "ORCH_READY=0"
     if not exist "!ORCH_SDK!" set "ORCH_READY=0"
     if not exist "!ORCH_SQLITE!" set "ORCH_READY=0"
+    if "!HAS_CLAUDE!"=="0" goto :phase_opencode
     if "!ORCH_READY!"=="1" (
         REM Build regardless of CLI presence - installing Claude Code later and re-running
         REM then only needs the registration step. Registration itself requires the claude CLI.
@@ -725,6 +746,24 @@ if !errorlevel! neq 0 (
     )
 ) else (
     echo       Mnemo OK
+)
+
+:phase_opencode
+if "!HAS_OPENCODE!"=="1" (
+    echo.
+    echo   --- OpenCode ---
+    node "%SCRIPT_DIR%scripts\install-opencode.js" || exit /b 1
+    set "OPENCODE_MCP_RESULT=!MCP_NOT_REQUESTED!"
+    if "!REGISTER_MCP!"=="1" (
+        if "!ORCH_READY!"=="1" (
+            node "%SCRIPT_DIR%install-mcp-opencode.js" --register
+            if !errorlevel! equ 0 (set "OPENCODE_MCP_RESULT=Registered") else (set "OPENCODE_MCP_FAILED=1")
+        ) else (
+            set "OPENCODE_MCP_FAILED=1"
+        )
+    ) else if "!ORCH_READY!"=="0" (
+        echo       [WARN] OpenCode Orchestrator build failed
+    )
 )
 
 REM ============================================
@@ -960,7 +999,7 @@ REM ============================================
 REM   Grok Build
 REM ============================================
 :phase_grok
-if "!HAS_GROK!"=="0" if not exist "%USERPROFILE%\.grok" goto :phase_devin
+if "!HAS_GROK!"=="0" goto :phase_devin
 REM Grok reads skills/agents/MCP/rules from ~/.claude/ via [compat.claude].
 REM When Claude was not selected, prepare the minimal shared compatibility home
 REM here; Grok's conversation hook still uses its own grok-mnemo adapter.
@@ -978,15 +1017,12 @@ if exist "%SCRIPT_DIR%skills\grok-mnemo\install.js" (
                     exit /b 1
                 )
             )
-            if exist "%SCRIPT_DIR%scripts\sync-claude-skills.js" (
+            if "!HAS_OPENCODE!"=="0" (
                 node "%SCRIPT_DIR%scripts\sync-claude-skills.js" "%CLAUDE_DIR%" !SOURCE_ONLY_SKILL_FLAG!
                 if !errorlevel! neq 0 (
                     echo       [ERROR] Grok compatibility skill sync failed: !errorlevel!
                     exit /b 1
                 )
-            ) else (
-                echo       [ERROR] sync-claude-skills.js not found
-                exit /b 1
             )
             if exist "%SCRIPT_DIR%install-claude-md.js" node "%SCRIPT_DIR%install-claude-md.js" "%CLAUDE_DIR%\CLAUDE.md" "%SCRIPT_DIR%skills\mnemo\templates\claude-md-rules.md"
         )
@@ -1008,6 +1044,7 @@ REM ============================================
 REM   Devin CLI Mnemo (when Devin is installed)
 REM ============================================
 :phase_devin
+if "!AUTO_DEVIN!"=="0" goto :phase_openclaw
 if exist "%APPDATA%\devin\cli" if exist "%SCRIPT_DIR%skills\devin-mnemo\install.js" (
     echo.
     echo   Installing Devin-Mnemo...
@@ -1067,6 +1104,10 @@ if "!CODEX_MCP_FAILED!"=="1" (
     echo [ERROR] Requested Codex MCP registration did not complete. MCP: !CODEX_MCP_RESULT!, Orchestrator: !CODEX_ORCH_RESULT! 1>&2
     exit /b 1
 )
+if "!OPENCODE_MCP_FAILED!"=="1" (
+    echo [ERROR] Requested OpenCode MCP registration did not complete. 1>&2
+    exit /b 1
+)
 
 echo.
 echo ============================================
@@ -1100,12 +1141,19 @@ if "!HAS_ANTIGRAVITY!"=="1" (
     echo   - MCP: !ANTIGRAVITY_MCP_RESULT!
     echo   - Orchestrator: !ANTIGRAVITY_ORCH_RESULT!
 )
-if exist "%USERPROFILE%\.grok" (
+if "!HAS_GROK!"=="1" if exist "%USERPROFILE%\.grok" (
     echo   [Grok]
     echo   - Mnemo: !GROK_MNEMO_RESULT!
     echo   - Skills/MCP: reads ~/.claude/ directly via compat.claude - no sync needed
 )
-if exist "%APPDATA%\devin\cli" (
+if "!HAS_OPENCODE!"=="1" (
+    echo   [OpenCode]
+    echo   - Skills: %CLAUDE_DIR%\skills\
+    echo   - Catalog: %CLAUDE_DIR%\SKILLS-CATALOG.md
+    echo   - Mnemo: OpenCode plugin installed
+    echo   - MCP: !OPENCODE_MCP_RESULT!
+)
+if not "!DEVIN_MNEMO_RESULT!"=="not-run" (
     echo   [Devin]
     echo   - Mnemo: !DEVIN_MNEMO_RESULT!
 )

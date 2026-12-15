@@ -17,6 +17,7 @@ function isolatedHomeEnv(home, overrides = {}) {
     // 다른 폴더를 주면 확인이 실패해 복구 설치가 엉뚱한 곳으로 가므로 같은 홈의 .claude로 맞춘다.
     CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
     DEVIN_CONFIG_DIR: path.join(home, ".config", "devin"),
+    OPENCODE_CONFIG_DIR: path.join(home, ".config", "opencode"),
     ...overrides,
   };
 }

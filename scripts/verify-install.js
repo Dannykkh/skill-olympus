@@ -50,6 +50,10 @@ function run(command, args, options = {}) {
 
 function hookFiles(runtime, roots) {
   const suffix = process.platform === "win32" ? "ps1" : "sh";
+  if (runtime === "opencode") return [
+    { source: "hooks/opencode-turn.cjs", installed: path.join(roots.opencode, "olympus/opencode-turn.cjs") },
+    { source: "hooks/opencode-mnemo.js", installed: path.join(roots.opencode, "plugins/opencode-mnemo.js") },
+  ];
   if (runtime === "claude") return ["save-conversation", "save-response"].map((name) => ({
     source: `hooks/${name}.${suffix}`, installed: path.join(roots.claude, "hooks", `${name}.${suffix}`),
   }));
@@ -79,6 +83,11 @@ function smoke(runtime, roots, parent) {
     delete env.GROK_HOOK_EVENT;
     const files = hookFiles(runtime, roots);
     function invoke(file, payload, disabled = false) {
+      if (runtime === "opencode") {
+        return run(process.execPath, [__filename, "--opencode-probe", file], {
+          cwd: root, env: { ...env, MNEMO_DISABLE: disabled ? "1" : "0" }, input: JSON.stringify(payload),
+        });
+      }
       const args = file.endsWith(".ps1") ? ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file] : [file];
       const command = file.endsWith(".ps1") ? "powershell.exe" : file.endsWith(".sh") ? "bash" : process.execPath;
       const inputPath = path.join(root, "probe-input.json");
@@ -98,6 +107,9 @@ function smoke(runtime, roots, parent) {
       payload = { cwd: root, session_id: session, transcript_path: transcript, prompt };
       invoke(files[0].installed, payload);
       replayFile = files[1].installed;
+      invoke(replayFile, payload);
+    } else if (runtime === "opencode") {
+      payload = { session, prompt, response };
       invoke(replayFile, payload);
     } else if (runtime === "grok") {
       invoke(replayFile, { hookEventName: "user_prompt_submit", workspaceRoot: root, cwd: root, sessionId: session, prompt });
@@ -144,19 +156,26 @@ function verify(manifestPath) {
     verifyRule(record, record.before === null ? null : read(path.join(parent, `${record.id}.before`)), read(record.path), fs.readFileSync(path.join(repoRoot, record.template), "utf8"));
     return { status: "PASS" };
   });
-  const runtimes = new Set(state.selected.filter((runtime) => ["claude", "codex", "antigravity"].includes(runtime)));
+  const runtimes = new Set(state.selected.filter((runtime) => ["claude", "codex", "antigravity", "opencode"].includes(runtime)));
   if (state.files.some((file) => file.id === "grok-rules")) runtimes.add("grok");
   const env = { ...process.env, CODEX_HOME: state.roots.codex, ANTIGRAVITY_HOME: state.roots.antigravity, GROK_HOME: state.roots.grok };
   for (const runtime of runtimes) {
     check(`${runtime} registration and hook files`, () => {
       const skill = runtime === "claude" ? "mnemo" : `${runtime}-mnemo`;
-      run(process.execPath, [path.join(repoRoot, "skills", skill, "install.js"), "--check"], { cwd: repoRoot, env });
+      if (runtime === "opencode") {
+        run(process.execPath, [path.join(repoRoot, "scripts/install-opencode.js"), "--check"], {
+          cwd: repoRoot, env: { ...env, OPENCODE_CONFIG_DIR: state.roots.opencode },
+        });
+      } else {
+        run(process.execPath, [path.join(repoRoot, "skills", skill, "install.js"), "--check"], { cwd: repoRoot, env });
+      }
       for (const file of hookFiles(runtime, state.roots)) {
         if (!read(file.installed)?.equals(fs.readFileSync(path.join(repoRoot, file.source)))) throw new Error(`installed hook differs: ${file.installed}`);
       }
       return { status: "PASS" };
     });
-    check(`${runtime} installed hook execution`, () => smoke(runtime, state.roots, parent));
+    check(runtime === "opencode" ? "opencode installed adapter (simulated SDK)" : `${runtime} installed hook execution`,
+      () => smoke(runtime, state.roots, parent));
   }
   if (state.selected.includes("grok") && !runtimes.has("grok")) check("grok", () => ({ status: "NOT RUN", reason: "Grok home is absent; adapter was skipped" }));
   const report = { status: results.some((entry) => entry.status === "FAIL") ? "FAIL" : "PASS", created: new Date().toISOString(), checks: results };
@@ -164,7 +183,24 @@ function verify(manifestPath) {
   return report;
 }
 
-if (require.main === module) {
+async function probeOpenCode(file) {
+  const { session: sessionID, prompt, response } = JSON.parse(fs.readFileSync(0, "utf8"));
+  const directory = process.cwd();
+  const user = { id: "msg_prompt", sessionID, role: "user" };
+  const reply = { id: "msg_reply", sessionID, role: "assistant", parentID: user.id, finish: "stop", time: { completed: Date.now() } };
+  await require(file).saveTurn({
+    async get() { return { data: { id: sessionID, directory } }; },
+    async message({ path: { messageID } }) {
+      const info = messageID === user.id ? user : reply;
+      const text = info === user ? prompt : response;
+      return { data: { info, parts: [{ type: "text", sessionID, messageID, text }] } };
+    },
+  }, directory, reply);
+}
+
+if (require.main === module && process.argv[2] === "--opencode-probe") {
+  probeOpenCode(process.argv[3]).catch(error => { console.error(error.message); process.exitCode = 1; });
+} else if (require.main === module) {
   try {
     const report = verify(process.argv[2]);
     console.log(`[verify-install] ${report.status}; ${report.checks.length} checks`);

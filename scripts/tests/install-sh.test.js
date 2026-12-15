@@ -73,6 +73,7 @@ function runIsolatedInstaller(bash, args, options = {}) {
     failPrune = false,
     failVerify = false,
     failCodexMcp = false,
+    failOpenCodeMcp = false,
     failClaudeOrchestrator = false,
     useCodexHomeOverride = false,
   } = options;
@@ -80,6 +81,7 @@ function runIsolatedInstaller(bash, args, options = {}) {
   const shimDir = path.join(tempHome, "bin");
   const mcpCallsFile = path.join(tempHome, "mcp-calls.log");
   const cliCallsFile = path.join(tempHome, "cli-calls.log");
+  const nodeCallsFile = path.join(tempHome, "node-calls.log");
   const codexHome = useCodexHomeOverride
     ? path.join(tempHome, "custom-codex-home")
     : path.join(tempHome, ".codex");
@@ -89,7 +91,19 @@ function runIsolatedInstaller(bash, args, options = {}) {
     const realNode = shellPath(process.execPath).replaceAll("'", "'\\''");
     writeExecutable(
       path.join(shimDir, "node"),
-      `#!/usr/bin/env bash\ncase "\${1:-}" in\n  */install-select.js) exec '${realNode}' "$@" ;;\n  */install-state.js) [ "\${2:-}" = "begin" ] && echo '-' ;;\n  */install-mcp*.js) printf '%s\\n' "$*" >> "$MCP_CALLS_FILE"\n    if [[ "$1" == */install-mcp-codex.js && "$FAIL_CODEX_MCP" == 1 ]]; then exit 42; fi ;;\n  */verify-install.js) [ "\${FAIL_VERIFY:-0}" = "1" ] && exit 87 ;;\n  */prune-stale-assets.js) [ "\${FAIL_PRUNE:-0}" = "1" ] && exit 86 ;;\nesac\nexit 0\n`,
+      `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$NODE_CALLS_FILE"
+case "\${1:-}" in
+  */install-select.js) exec '${realNode}' "$@" ;;
+  */install-state.js) [ "\${2:-}" = "begin" ] && echo '-' ;;
+  */install-mcp*.js) printf '%s\\n' "$*" >> "$MCP_CALLS_FILE"
+    if [[ "$1" == */install-mcp-codex.js && "$FAIL_CODEX_MCP" == 1 ]]; then exit 42; fi
+    if [[ "$1" == */install-mcp-opencode.js && "$FAIL_OPENCODE_MCP" == 1 ]]; then exit 42; fi ;;
+  */verify-install.js) [ "\${FAIL_VERIFY:-0}" = "1" ] && exit 87 ;;
+  */prune-stale-assets.js) [ "\${FAIL_PRUNE:-0}" = "1" ] && exit 86 ;;
+esac
+exit 0
+`,
     );
     for (const command of ["agy", "jq"]) {
       writeExecutable(path.join(shimDir, command), "#!/usr/bin/env bash\nexit 0\n");
@@ -116,14 +130,19 @@ function runIsolatedInstaller(bash, args, options = {}) {
     seedOrchestratorRuntime(codexHome);
     seedOrchestratorRuntime(path.join(tempHome, ".gemini", "antigravity-cli"));
     if (createGrokHome) fs.mkdirSync(path.join(tempHome, ".grok"), { recursive: true });
+    fs.mkdirSync(path.join(tempHome, ".config", "devin"), { recursive: true });
 
     const env = isolatedHomeEnv(tempHome, {
       HOME: shellPath(tempHome),
       ANTIGRAVITY_HOME: shellPath(path.join(tempHome, ".gemini")),
       GROK_HOME: shellPath(path.join(tempHome, ".grok")),
+      OPENCODE_CONFIG_DIR: path.join(tempHome, ".config", "opencode"),
+      DEVIN_CONFIG_DIR: shellPath(path.join(tempHome, ".config", "devin")),
       FAIL_PRUNE: failPrune ? "1" : "0",
       FAIL_VERIFY: failVerify ? "1" : "0",
       FAIL_CODEX_MCP: failCodexMcp ? "1" : "0",
+      FAIL_OPENCODE_MCP: failOpenCodeMcp ? "1" : "0",
+      NODE_CALLS_FILE: shellPath(nodeCallsFile),
       MCP_CALLS_FILE: shellPath(mcpCallsFile),
       CLI_CALLS_FILE: shellPath(cliCallsFile),
       OLYMPUS_UPDATE_CHECK_DISABLE: "1",
@@ -140,6 +159,9 @@ function runIsolatedInstaller(bash, args, options = {}) {
     );
     return {
       ...result,
+      nodeCalls: fs.existsSync(nodeCallsFile)
+        ? fs.readFileSync(nodeCallsFile, "utf8").trim().split(/\r?\n/)
+        : [],
       mcpCalls: fs.existsSync(mcpCallsFile)
         ? fs.readFileSync(mcpCallsFile, "utf8").trim().split(/\r?\n/)
         : [],
@@ -153,6 +175,26 @@ function runIsolatedInstaller(bash, args, options = {}) {
 }
 
 const bash = findBash();
+
+test("OpenCode-only install.sh syncs shared skills without changing other CLI settings", { skip: !bash }, () => {
+  const result = runIsolatedInstaller(bash, ["--llm", "opencode", "--include-source-only-skills"], { createGrokHome: true });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /\[OpenCode\]/);
+  assert.doesNotMatch(result.stdout, /\[(?:Claude|Grok|Devin|Codex|Antigravity)\]/);
+  assert.match(result.nodeCalls.join("\n"), /sync-claude-skills\.js .*--include-source-only-skills/);
+  assert.match(result.nodeCalls.join("\n"), /scripts\/install-opencode\.js/);
+  assert.doesNotMatch(result.nodeCalls.join("\n"), /install-claude-md\.js|install-hooks-config\.js|mnemo\/install\.js/);
+  assert.deepEqual(result.mcpCalls, []);
+  assert.deepEqual(result.cliCalls, []);
+});
+
+test("OpenCode MCP registration failure stops install.sh from reporting success", { skip: !bash }, () => {
+  const result = runIsolatedInstaller(bash, ["--llm", "opencode", "--register-mcp"], { failOpenCodeMcp: true });
+  const output = result.stdout + result.stderr;
+  assert.equal(result.status, 1, output);
+  assert.match(output, /OpenCode MCP 등록을 완료하지 못했습니다/);
+  assert.doesNotMatch(output, /설치 완료!/);
+});
 
 test("install.sh reports a failed Claude Orchestrator registration", { skip: !bash }, () => {
   const result = runIsolatedInstaller(bash, ["--llm", "claude", "--register-mcp"], { failClaudeOrchestrator: true });
@@ -177,6 +219,8 @@ test("install.sh returns failure after an unsuccessful Codex MCP removal", { ski
   assert.equal(result.error, undefined, output);
   assert.equal(result.status, 1, output);
   assert.match(output, /Codex MCP 제거를 완료하지 못했습니다/);
+  assert.match(result.nodeCalls.join("\n"), /scripts\/install-opencode\.js --uninstall/);
+  assert.match(result.mcpCalls.join("\n"), /install-mcp-opencode\.js --uninstall/);
   assert.doesNotMatch(output, /^  제거 완료!/m);
 });
 
@@ -217,7 +261,8 @@ test(
       assert.equal(result.status, 0, output);
       assert.match(output, /Usage: bash install\.sh \[options\]/);
       assert.doesNotMatch(output, /unexpected node invocation|Skills 설치 중|설치 완료/);
-      for (const runtimeHome of [".claude", ".codex", ".gemini", ".grok"]) {
+      assert.match(output, /--llm .*opencode/);
+      for (const runtimeHome of [".claude", ".codex", ".gemini", ".grok", ".config/opencode"]) {
         assert.equal(fs.existsSync(path.join(tempHome, runtimeHome)), false);
       }
     } finally {
@@ -261,7 +306,10 @@ for (const scenario of [
 
       assert.equal(result.error, undefined, output);
       assert.equal(result.status, 0, output);
-      assert.match(output, /LLM: claude,codex,antigravity,grok/);
+      assert.match(output, /LLM: claude,codex,antigravity,grok,opencode/);
+      assert.equal(result.nodeCalls.filter((call) => call.includes("sync-claude-skills.js")).length, 1);
+      assert.match(result.nodeCalls.join("\n"), /scripts\/install-opencode\.js/);
+      assert.match(result.nodeCalls.join("\n"), /devin-mnemo\/install\.js/);
       assert.doesNotMatch(output, /unbound variable/);
       assert.doesNotMatch(output, /unexpected npm invocation/);
 
@@ -299,6 +347,7 @@ for (const scenario of [
         `Missing Antigravity orchestrator registration:\n${result.mcpCalls.join("\n")}`,
       );
       assert.doesNotMatch(result.mcpCalls.join("\n"), /context7|chrome-devtools/);
+      assert.match(result.mcpCalls.join("\n"), /install-mcp-opencode\.js --register/);
       assert.ok(
         cliMcpCalls.some((call) => /^claude mcp add orchestrator --scope user /.test(call)),
         `Missing Claude orchestrator registration:\n${result.cliCalls.join("\n")}`,
