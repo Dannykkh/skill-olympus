@@ -1,0 +1,27 @@
+name: Skill safety check
+
+# README의 "Skill safety check" 배지가 이 워크플로의 master 결과를 보여 준다.
+# 규칙과 예외 목록은 scripts/skill-safety-check.js에 있다.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 태그는 옮겨질 수 있으므로 커밋으로 고정한다.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check shipped skills, hooks and scripts
+        run: node scripts/skill-safety-check.js
+      - name: Verify that each rule still catches its sample
+        run: node --test scripts/tests/skill-safety-check.test.js
