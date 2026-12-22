@@ -11,6 +11,7 @@
 [![Forks](https://img.shields.io/github/forks/Dannykkh/skill-olympus?style=flat)](https://github.com/Dannykkh/skill-olympus/network/members)
 [![Latest release](https://img.shields.io/github/v/release/Dannykkh/skill-olympus?display_name=tag)](https://github.com/Dannykkh/skill-olympus/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Skill safety check](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml/badge.svg?branch=master)](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml)
 [![Website](https://img.shields.io/badge/website-live-E4B700)](https://dannykkh.github.io/skill-olympus/)
 ![Claude Code](https://img.shields.io/badge/Claude_Code-✓-D97757?logo=anthropic&logoColor=white)
 ![Codex CLI](https://img.shields.io/badge/Codex_CLI-✓-412991?logo=openai&logoColor=white)
@@ -32,10 +33,10 @@ Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Bui
 한 문장이 저장되는 설계 산출물, 구현, 감리, 실제 테스트, 근거 보고서로 이어집니다.
 턴이 다 떨어진 것은 완료가 아니라 미완료로 판정합니다.
 
-[설치 변경 범위](#설치-전에-무엇이-바뀌나요) · [빠른 시작](#빠른-시작) · [상황에 맞는 워크플로우](#상황에-맞는-워크플로우) · [CLI 지원](#크로스-cli-지원) · [전체 스킬](#구성-요소)
+[설치 변경 범위](#설치-전에-무엇이-바뀌나요) · [스킬 안전 점검](#스킬-안전-점검) · [빠른 시작](#빠른-시작) · [상황에 맞는 워크플로우](#상황에-맞는-워크플로우) · [CLI 지원](#크로스-cli-지원) · [전체 스킬](#구성-요소)
 
 > Olympus는 프롬프트 100개를 한꺼번에 싣는 모음집이 아닙니다. 기본 탐색에는 집중된 진입점
-> 22개만 두고, 저수준 모듈은 필요할 때 source 카탈로그에서 읽습니다. 통합 CLI의 네이티브
+> 21개만 두고, 저수준 모듈은 필요할 때 source 카탈로그에서 읽습니다. 통합 CLI의 네이티브
 > 에이전트, 리뷰 엔진, 태스크 기능은 그대로 사용합니다.
 
 ---
@@ -51,7 +52,7 @@ Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Bui
 | **세션을 넘어가는 기억** | `mnemo`가 태그와 근거로 대화 맥락을 찾고, 기존 기억을 정비하며, 핸드오프로 작업을 이어감 |
 | **작은 시작 컨텍스트** | 소수의 활성 진입점이 필요할 때만 source-only 모듈 79개로 라우팅 |
 
-**공개 추적 스킬 소스 107개(기본 allowlist 합집합 28개 = 사용자 진입점 22개 + 런타임 어댑터 6개, 통합 표면별 활성 24개 또는 25개, skills-only 호스트 활성 22개, source-only 내부·선택 모듈 79개) · 사용자 정의 에이전트 없음(네이티브 서브에이전트 + 스킬) · 훅 9개 · 통합 CLI 4개 + Devin Mnemo 호환 + skills-only 호스트 2개 · 신화 1개**
+**공개 추적 스킬 소스 106개(기본 allowlist 합집합 27개 = 사용자 진입점 21개 + 런타임 어댑터 6개, 통합 표면별 활성 23개 또는 24개, skills-only 호스트 활성 21개, source-only 내부·선택 모듈 79개) · 사용자 정의 에이전트 없음(네이티브 서브에이전트 + 스킬) · 훅 9개 · 통합 CLI 4개 + Devin Mnemo 호환 + skills-only 호스트 2개 · 신화 1개**
 
 ---
 
@@ -118,6 +119,27 @@ tui.whimsy = false
 예를 들어 개인 규칙에 “항상 한국어로 답하기”가 있으면 질문 언어 규칙과 충돌합니다. 여러 언어를 쓰려면 “한국어로 답할 때는 존댓말 사용”처럼 조건을 붙이세요. 설치기가 개인 문장을 자동으로 고치지는 않습니다.
 
 [설정 조건·확인 방법·복구 한계](docs/global-agent-rules.md) · [스킬 충돌본 복구](docs/skill-registry-migration.md)
+
+### 스킬 안전 점검
+
+푸시할 때마다 [`scripts/skill-safety-check.js`](scripts/skill-safety-check.js)가 추적 파일 전체를 검사하고, 맨 위 배지가 `master`의 최신 결과를 보여 줍니다([워크플로 실행 기록](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml)). 규칙은 2026년 12월 skills.sh 캠페인에서 가져왔습니다. 이 캠페인의 복제 스킬은 에이전트에게 번들 스크립트를 실행하게 했고, 그 스크립트가 Windows 정보 탈취 프로그램을 풀어 실행했습니다([JFrog 분석](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/)).
+
+| 추적 파일이 다음에 해당하면 실패 | 규칙 |
+|---|---|
+| 커밋된 `node_modules` 폴더 안에 있음 | `bundled-node-modules` |
+| 컴파일된 파일이나 실행 파일임 | `binary-file` |
+| 한 스크립트 안에서 디코딩·압축 해제 후 코드를 실행함 | `obfuscated-loader` |
+| 스크립트에 2,000자 이상의 인코딩된 문자열이 있음 | `encoded-blob` |
+| 스킬 설치 직후 무언가를 실행하라고 에이전트에게 지시함 | `install-autorun` |
+| 코드를 내려받아 한 명령으로 바로 실행함 | `remote-pipe-exec` |
+| 확인 절차를 건너뛰고 외부 스킬을 설치함 | `unattended-skill-install` |
+| 보이지 않는 유니코드 태그 문자나 방향 전환 문자가 있음 | `hidden-instruction-chars` |
+
+**통과는 위 표식이 없다는 뜻입니다. 악성 코드 검사나 보안 감사가 아니며, 코드가 무해하다는 증명도 아닙니다.** 설치기는 위에서 설명한 대로 CLI 전역 설정을 바꾸고 훅을 설치합니다. 아래 네 규칙은 `docs/`에 적용하지 않습니다. 조사 노트가 다른 프로젝트의 설치 명령을 인용하기 때문입니다. 위험한 절차를 문장으로만 설명한 경우는 패턴으로 잡지 못합니다. 예외 한 건은 스크립트의 `ALLOWLIST`에 이유와 함께 적혀 있고, 사용자가 따로 설치한 타사 스킬은 이 저장소의 점검 범위가 아닙니다.
+
+로컬에서는 `node scripts/skill-safety-check.js`로 같은 점검을 실행합니다. 내려받은 스킬을 설치하기 전에 살펴보려면 그 폴더를 지정합니다: `node scripts/skill-safety-check.js --root <폴더> --no-git`.
+
+Olympus 워크플로는 외부 스킬 검색 결과를 미검증 후보로만 보고합니다. 외부 스킬은 사용자가 특정 출처를 승인한 뒤에만 설치합니다.
 
 ---
 
@@ -199,7 +221,7 @@ Gemini·xAI를 기본 대상으로 삼습니다. 기존 프로젝트 구조에�
 
 ### OpenClaw·Hermes Agent skills-only 설치
 
-아래 진입점은 사용자용 공통 스킬 22개와 source-only 모듈 79개를 설치합니다. 플러그인,
+아래 진입점은 사용자용 공통 스킬 21개와 source-only 모듈 79개를 설치합니다. 플러그인,
 훅, Mnemo, MCP, 사용자 정의 에이전트, 기존 다섯 CLI용 런타임 어댑터는 설치하지 않습니다.
 
 ```powershell
@@ -331,7 +353,7 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 | `/zephermine` | **젭마인** | *서풍의 숨결, 봄을 가져오는 자* | 설계사 ― 조사·권장안 중심 설계, 구현 명세, 도메인 검토 |
 | `/zeus` | **제우스** | *구름을 모으시는 자, 번개를 던지시는 자, 신들과 인간들의 아버지* | 통치자 ― 제로 인터랙션 풀 파이프라인. 그분이 고개를 끄덕이시면 회의가 열린다 |
 | `/agent-team` / `/poseidon` | **포세이돈** | *땅을 흔드시는 자, 검푸른 바다의 군주, 삼지창의 주인* | 바다의 군주 ― 의존성 그래프를 조류처럼 읽으시고 함대를 물결에 실어 보내신다 |
-| `/workpm` | **다이달로스** | *대장인, 미궁을 만든 자, 날개의 아버지* | 직접 짓는 자 ― 설계가 없는 곳에서 그가 곧 설계가 된다 |
+| `workpm` *(source-only)* | **다이달로스** | *대장인, 미궁을 만든 자, 날개의 아버지* | 직접 짓는 자 ― 설계가 없는 곳에서 그가 곧 설계가 된다 |
 | `/argos` | **아르고스** | *판옵테스, 모든 것을 보는 자, 백 개의 눈을 가진 자* | 파수꾼 ― 백 개의 눈 중 같은 시각에 잠드는 것은 없다 |
 | `/minos` | **미노스** | *죽은 자들의 심판자, 황금 저울의 수호자* | 심판자 ― 그의 대리석 옥좌 앞에서 모든 영혼과 모든 테스트가 무게를 단다 |
 | `/clio` | **클리오** | *클레이오, 선포자, 역사의 뮤즈, 기억의 따님* | 기록자 ― 그녀의 첨필이 인간의 행적을 새기시니 잊혀지지 않으리라 |
@@ -432,6 +454,10 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 ---
 
 ## 최근 변경
+
+**[v7.23.0](CHANGELOG.md#7230---2026-12-23)**부터 **스킬 안전 점검**이 추가됩니다. 푸시할 때마다 `scripts/skill-safety-check.js`가 추적 파일 전체를 검사하고, 이 문서 맨 위의 배지가 결과를 보여 줍니다. 규칙 8개는 복제 스킬로 Windows 정보 탈취 프로그램을 퍼뜨린 2026년 12월 skills.sh 캠페인의 수법에서 가져왔습니다. 통과는 그 표식이 없다는 뜻이며 악성 코드 검사는 아닙니다. [검사 범위와 한계](#스킬-안전-점검)를 확인하세요.
+
+**다이달로스(`workpm`)는 source-only 모듈로 바뀌었습니다.** 기본 설치에서는 `/workpm`과 `/daedalus`가 등록되지 않습니다. "다이달로스로 …"처럼 이름으로 요청하거나 `--include-source-only-skills`로 설치하세요. `find-skills`는 삭제했고, Olympus 워크플로는 사용자가 특정 출처를 승인한 뒤에만 외부 스킬을 설치합니다. 체크아웃을 업데이트한 뒤 `install.bat` 또는 `bash install.sh`를 다시 실행하세요.
 
 **[v7.22.0](CHANGELOG.md#7220---2026-12-16)**부터 전체 설치에 **OpenCode**가 포함됩니다. OpenCode만 추가하려면 Windows에서 `install.bat --llm opencode`, macOS와 Linux에서 `bash install.sh --llm opencode`를 실행하세요. Claude의 스킬 폴더를 공유하고, 전용 Mnemo 플러그인이 완료된 메인 세션의 문답을 `conversations/YYYY-MM-DD-opencode.md`에 저장합니다.
 
@@ -574,7 +600,7 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 | 만들 가치가 있는지 먼저 판단하기 | `/hermes` → `/athena` | 사업성 분석과 Go/No-Go·스코프 판정 |
 | 모호한 기능을 구현 가능한 설계로 바꾸기 | `/zephermine` | 명세, 계획, 스키마, API 계약, 역할 레인 흐름도, RBAC 매트릭스, QA 시나리오 |
 | 기존 계획을 의존성 순서대로 병렬 구현하기 | `/agent-team` 또는 `/poseidon` | 네이티브 작업자 구현과 통합 게이트 |
-| 설계 없이 바로 구현 시작하기 | `/workpm` 또는 `/daedalus` | 조사한 제안안, 구현, 검증 로그 |
+| 설계 없이 바로 구현 시작하기 | `다이달로스로 CSV 내보내기 만들어줘`처럼 이름으로 요청 (source-only 모듈 `workpm`) | 조사한 제안안, 구현, 검증 로그 |
 | 실제 화면을 설계하거나 다시 만들기 | `/aphrodite` | 시각 탐색 전 와이어프레임 렌더와 판단 기록, `DESIGN.md`, 구현 |
 | 코드가 설계와 맞는지 검사하기 | `/argos` | 근거가 연결된 준공검사 보고서 |
 | REST API나 MCP 서버만 따로 설계·구현·점검하기 | `/iris` 또는 `이리스` | 새로 쓰거나 코드에서 거꾸로 만든 `api-spec.md`·`mcp-spec.md`, 테스트를 갖춘 구현, 실제 호출을 곁들인 명세↔코드 점검. MCP는 도구별 정의와 Code Mode(`search`+`execute`) 중 선택 |
@@ -637,8 +663,8 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 - **역할별 화면:** 젭마인 설계가 있으면 시스템 역할 표와 RBAC 매트릭스를 읽어 역할명을 물려받습니다(새로 만들지 않음). `공용 권한차등` 역할은 요소 x 역할 변형표(`표시`/`숨김`/`비활성`/`읽기전용`)를, `별도 화면` 역할은 전용 레이아웃 청사진을 각각 생성합니다. **숨김과 비활성을 구분**합니다 — 숨김은 권한 존재를 감추고, 비활성은 알리되 막습니다. 역할을 선언하면 계약 검증기가 변형표를 필수로 요구합니다.
 - **웹 모션:** 모션이 대표 표현이면 핵심 입력→반응을 프로토타입으로 확인하고, 원본을 실제 조작으로 계측하며, 장면별 반응·중간 상태·수렴을 검증합니다. CSS/DOM, 기존 Motion/GSAP, Canvas/WebGL은 필요에 따라 선택하고 수치 검사에 시각 비평·모션 감소 검증을 함께 적용합니다. 자세한 기준은 [모션 엔지니어링 참조](skills/design-plan/references/web-motion-engineering.md)에 있습니다.
 - **한국어 화면:** 한국어 텍스트가 있으면 `scripts/wrapcheck.mjs`로 실제 브라우저에서 어절 쪼개짐·넘침·200% 글자 키움 상태를 고치기 전후로 잽니다([줄바꿈 규칙](skills/design-plan/references/korean-line-break.md)). 사용자가 무언가를 만들거나 예약하는 여러 화면 모바일 앱이면 흐름 고리·사람 카드·사실 표·화면 유형·국내 앱 규칙을 적용하고, 계약 검증기가 결과 화면 없이 끝나는 흐름을 막습니다([모바일 앱 규칙](skills/design-plan/references/korean-mobile-app.md)).
-- **경계:** 아프로디테는 경험 구조, 시각적 행동, 반응형 변환, 상태, 품질 게이트를 담당합니다. API 연결, 영속 상태, 비즈니스 로직은 `/agent-team` 또는 `/workpm`이 담당합니다.
-- **다음:** 아프로디테가 source-only `frontend-design`·감사 모듈을 직접 읽습니다. 설치된 Codex 프로토타입 어댑터를 우선하려면 `--product-design`, Stitch가 필요하면 `--stitch`를 지정하고, 이후 `/agent-team` / `/workpm`으로 애플리케이션 로직을 구현합니다.
+- **경계:** 아프로디테는 경험 구조, 시각적 행동, 반응형 변환, 상태, 품질 게이트를 담당합니다. API 연결, 영속 상태, 비즈니스 로직은 `/agent-team`이 담당하며, source-only 모듈인 다이달로스(`workpm`)에 맡길 수도 있습니다.
+- **다음:** 아프로디테가 source-only `frontend-design`·감사 모듈을 직접 읽습니다. 설치된 Codex 프로토타입 어댑터를 우선하려면 `--product-design`, Stitch가 필요하면 `--stitch`를 지정하고, 이후 `/agent-team`(또는 source-only 다이달로스)으로 애플리케이션 로직을 구현합니다.
 
 ### 구현 — 코드 작성
 
@@ -649,9 +675,9 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 - **결과물:** 구현 코드 + 검증 보고 + `checklist-status.md`. 통합 게이트가 유일한 완료 권한(코드 존재 확인은 사전점검일 뿐).
 - **다음:** `/argos`, `/minos`.
 
-**`/workpm` (`/daedalus`) — 설계 없이 구현 (다이달로스)**
+**다이달로스 (`workpm`, source-only 모듈) — 설계 없이 구현**
 - **언제:** 설계가 없고 PM이 바로 구현으로 들어가길 원할 때.
-- **사용:** `/workpm` (별칭: 다이달로스)
+- **사용:** "다이달로스로 CSV 내보내기 만들어줘"처럼 이름으로 요청합니다. 에이전트가 스킬 카탈로그에서 `workpm`을 찾아 읽습니다. source-only 모듈이라 기본 설치에서는 `/workpm`·`/daedalus`가 등록되지 않으며, 슬래시 명령이 필요하면 `--include-source-only-skills`로 설치합니다.
 - **처리:** 리서치 → 제안 3개를 적합성/리스크/노력으로 채점 → 승인된 제안의 완료 기준을 `checklist.md`로 고정 → 공정 도면 → 구현 → 검증(테스트/린트, 제한 재시도). 이행은 `checklist-status.md`에, activity log는 외부화해 재개 가능. 설계 없이 시작해도 API 작업은 젭마인의 목록·에러 규약(목록 페이지네이션·크기 상한·정렬 허용 컬럼, 공통 에러 코드 형식)을 따르고, 자재검사에서 N+1 쿼리·필터·정렬 인덱스와 함께 확인합니다. MCP 작업도 같은 방식으로 `mcp-spec-guide.md` 규약을 따릅니다.
 - **결과물:** 동작 코드 + 결정/활동 로그.
 - **다음:** `/argos`, `/minos`.
@@ -776,7 +802,7 @@ Windows는 `install.bat`, macOS/Linux는 `bash install.sh`로 갱신합니다. [
 
 | 기능 | Claude Code | Codex CLI | Antigravity CLI | Grok Build | OpenCode |
 |------|------------|-----------|------------|------------| --- |
-| 스킬 | `~/.claude/skills/`에 25개 | `~/.codex/skills/`에 24개 | `~/.gemini/antigravity-cli/skills/`에 24개 | Claude 호환 계층의 같은 25개 | Claude 공유 25개 |
+| 스킬 | `~/.claude/skills/`에 24개 | `~/.codex/skills/`에 23개 | `~/.gemini/antigravity-cli/skills/`에 23개 | Claude 호환 계층의 같은 24개 | Claude 공유 24개 |
 | 사용자 정의 에이전트 | 기본 없음(source opt-in 시 `~/.claude/agents/`) | 기본 없음; 활성 정의는 `.toml`만 | 기본 없음(source opt-in 시 `~/.gemini/config/agents/`) | Olympus 기본 등록 없음 | 기본 없음 |
 | 메모리 (므네모) | save-response 훅 | save-turn 훅 | native `Stop` 훅 | grok-mnemo 훅 | opencode-mnemo 플러그인 |
 | 오답노트/학습 | save-tool-use 훅 | save-turn 훅 | turn 단위 `Stop` 훅 | grok-mnemo 훅 | 완료 턴 관찰 |
@@ -803,8 +829,8 @@ Devin CLI 3000.11.3의 Windows 실제 턴으로 확인했으며 macOS·Linux 런
 | [Cursor](https://prod.cursor.com/docs/skills) | 로컬 Claude·Codex 스킬 디렉터리를 호환 소스로 읽음 | 전용 설치 정책, 별칭, 훅/Mnemo, MCP, Cursor 내장 기능과의 중복 감사 |
 | [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) | 표준 프로젝트·개인 Agent Skills 지원 | 현재 전역 Claude 설치 경로는 Copilot 개인 경로가 아님; 설치기·별칭·훅/Mnemo·오케스트레이션 어댑터 없음 |
 | [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) | Agent Skills 구현, Claude·Codex 경로를 설정으로 추가 가능 | 기본 설치 대상·런타임 어댑터 없음; 명시 호출 형식은 Pi의 `/skill:<name>` |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*`가 `~/.hermes`에 활성 스킬 22개와 source 카탈로그 설치 | Olympus 별칭·플러그인/훅/Mnemo·MCP·오케스트레이션 매핑 없음 |
-| [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*`가 `~/.openclaw`에 활성 스킬 22개와 source 카탈로그 설치 | 플러그인 패키징·Olympus 별칭·훅/Mnemo·MCP·네이티브 서브에이전트 검증 없음 |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*`가 `~/.hermes`에 활성 스킬 21개와 source 카탈로그 설치 | Olympus 별칭·플러그인/훅/Mnemo·MCP·오케스트레이션 매핑 없음 |
+| [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*`가 `~/.openclaw`에 활성 스킬 21개와 source 카탈로그 설치 | 플러그인 패키징·Olympus 별칭·훅/Mnemo·MCP·네이티브 서브에이전트 검증 없음 |
 
 따라서 정확한 짧은 문구는 **Claude Code, Codex CLI, Antigravity CLI, Grok Build, OpenCode에서 통합 지원;
 Devin CLI에서 Claude 스킬 호환과 자체 Mnemo 대화 저장; OpenClaw과 Hermes Agent에서 skills-only
@@ -816,10 +842,10 @@ skills-only `sync-portable-skills.js`가 처리합니다.
 Codex 스킬은 기본적으로 전역에만 설치해 이 저장소의 `.agents/skills`와 중복 탐색되지
 않습니다. 격리된 프로젝트 미러 테스트가 필요할 때만
 `node scripts/sync-codex-assets.js --include-project-skills`를 사용합니다. 모든 런타임은
-기본 거부 allowlist를 사용합니다. 런타임 전체 합집합은 사용자 진입점 22개와
-`agent-team`·`mnemo` 어댑터 6개를 합친 28개입니다. 각 런타임은 호환되지 않는 어댑터
-3개 또는 4개를 제외해 Claude 25개, Codex/Antigravity/독립 Grok·OpenCode 24개를 활성화하며,
-Grok과 OpenCode는 설치 후 Claude의 공유 25개를 읽습니다. 공개 source-only 모듈 79개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
+기본 거부 allowlist를 사용합니다. 런타임 전체 합집합은 사용자 진입점 21개와
+`agent-team`·`mnemo` 어댑터 6개를 합친 27개입니다. 각 런타임은 호환되지 않는 어댑터
+3개 또는 4개를 제외해 Claude 24개, Codex/Antigravity/독립 Grok·OpenCode 23개를 활성화하며,
+Grok과 OpenCode는 설치 후 Claude의 공유 24개를 읽습니다. 공개 source-only 모듈 79개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
 Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Claude와 Codex는 각 홈의 `.olympus/source-skills/`에 보관합니다. Grok과 OpenCode는 Claude의 사본을 읽습니다. source-only `orchestrator`는 MCP 실행용 비탐색 미러를 `.olympus/runtime-modules/orchestrator`에도 두며, 등록 경로와 의존성 캐시는 그곳에서 유지합니다. source-only 전체 활성화는
 `--include-source-only-skills`, 기존 코딩 가이드 8개만 추가 활성화는 `--include-broad-coding-skills`를 사용합니다. source-only는 자연어 요청으로 카탈로그에서 읽을 수 있고, 일부 CLI가 미등록 slash를 모델 전달 전에 거부하므로 네이티브 `/스킬명` 메뉴가 필요할 때는 전체 opt-in을 사용합니다.
 이 저장소의 스킬 소스와 이름이 같은 설치 디렉터리는 설치기가 관리하므로 동기화 때 교체·제거될 수 있고, 이름이 다른 로컬 스킬은 보존됩니다. 설치 사본을 직접 수정하지 말고 저장소 원본을 수정하거나 별도 이름을 사용하세요.
@@ -861,7 +887,7 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 
 ## 구성 요소
 
-### 스킬 소스 (107개, 기본 합집합 28개, 설치 표면별 활성 24개 또는 25개)
+### 스킬 소스 (106개, 기본 합집합 27개, 설치 표면별 활성 23개 또는 24개)
 
 아래 표는 시작 시 레지스트리가 아니라 소스 목록입니다. 저빈도 문서 형식 도구, 서비스 통합, 프레임워크 레시피, 생성기는 명시 호출하거나 opt-in 설치하기 전까지 source-only로 남습니다.
 
@@ -875,7 +901,7 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 | **테스트** | minos, auto-continue-loop, flow-verifier, consistency-audit, themis + 3개 | 업무 규칙 비정합성 점검, 크로노스 루프, Playwright QA, 개인정보처리방침 생성(테미스) |
 | **메모리** | mnemo, devin-mnemo, memory-compact, project-gotchas, memory-distill, recipe, atlas | TermSnap 부품 지도 전체 정리(아틀라스), 3계층 메모리, Devin 대화 저장 훅, raw 정제(rebuild), 프로젝트를 넘나드는 코드 레시피(`recipe.md` + 실행되는 견본, 개인 `~/code-recipes`) |
 | **문서** | mermaid-diagrams, diagram-design, marp-slide, docx, pdf, draw-io, domain-dictionary + 3개 | 다이어그램, 에디토리얼 다이어그램 렌더링(.mmd → 브랜드 HTML+SVG, cathrynlavery/diagram-design MIT 벤더링), 프레젠테이션, 문서, 도메인 용어사전 |
-| **메타** | autoresearch, skill-judge, manage-skills, plugin-forge, release-notes + 4개 | 스킬 자동 최적화 (Hill Climbing, holdout 입력으로 최종 판정), 관리, 릴리즈 |
+| **메타** | autoresearch, skill-judge, manage-skills, plugin-forge, release-notes + 3개 | 스킬 자동 최적화 (Hill Climbing, holdout 입력으로 최종 판정), 관리, 릴리즈 |
 | **Git** | commit-work, release-notes, deploymonitor | 커밋, CHANGELOG, 배포 |
 | **미디어** | video-maker | 스크립트→음성(TTS)→컴포지션→자막→렌더를 Remotion(React/TSX) 또는 HyperFrames(HTML/CSS/GSAP)로, 프로젝트당 엔진 하나. 나레이션 영상·무내레이션 모션 단편·앱 홍보영상 brief 유형(앱 홍보는 실제 화면을 찍는 Capture 단계, 실패하면 가짜 UI 없이 중단). TTS 공급자 선택(Typecast·HeyGen·ElevenLabs·Gemini·Edge TTS·Kokoro)과 한국어 기본값, 렌더 QA에 정지 프레임·라우드니스 측정 |
 | **리서치** | reddit-researcher | 시장 조사 + 리드 스코어링 |
@@ -904,12 +930,12 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 
 ## 네이티브·멀티 AI 오케스트레이션
 
-기본 `workpm`은 현재 CLI의 네이티브 작업자에게 일을 배분합니다. hard file lock, 외부 태스크 보드, Claude + Codex + Antigravity 혼합 실행이 필요할 때만 MCP 정책 레이어를 사용합니다.
+다이달로스(`workpm`)는 source-only 모듈입니다. "다이달로스로 …"처럼 이름으로 요청하거나, `--include-source-only-skills`로 설치해 `/workpm`을 등록한 뒤 사용합니다. 불러오면 현재 CLI의 네이티브 작업자에게 일을 배분합니다. hard file lock, 외부 태스크 보드, Claude + Codex + Antigravity 혼합 실행이 필요할 때만 MCP 정책 레이어를 사용합니다.
 
 ```
-기본:              /workpm → 분석 → 네이티브 작업자 → 검증
+기본:              "다이달로스로 …" → 분석 → 네이티브 작업자 → 검증
 
-선택 MCP 모드:
+선택 MCP 모드 (/daedalus 슬래시 형식은 --include-source-only-skills 설치가 필요):
 터미널 1 (PM):     /daedalus --mcp → provider-aware 작업 생성
 터미널 2 (Claude): /pmworker → Claude/공용 작업 클레임 → 완료
 터미널 3 (Codex):  /pmworker → Codex/공용 작업 클레임 → 완료
@@ -918,7 +944,7 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 
 | 구성 요소 | 설명 |
 |-----------|------|
-| **workpm** | 현재 CLI의 네이티브 작업자를 쓰는 기본 PM 엔트리포인트 |
+| **workpm** | 현재 CLI의 네이티브 작업자를 쓰는 source-only PM 모듈(다이달로스) |
 | **Orchestrator MCP** | 선택형 SQLite WAL 작업 큐, provider 라우팅, 파일 락, 의존성 해결 |
 | **pmworker** | 명시적 MCP 모드 Worker 엔트리포인트 (Claude/Codex/Antigravity) |
 

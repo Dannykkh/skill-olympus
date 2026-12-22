@@ -11,6 +11,7 @@ CLIが備えるネイティブエージェントは、そのまま活用しま�
 [![Forks](https://img.shields.io/github/forks/Dannykkh/skill-olympus?style=flat)](https://github.com/Dannykkh/skill-olympus/network/members)
 [![Latest release](https://img.shields.io/github/v/release/Dannykkh/skill-olympus?display_name=tag)](https://github.com/Dannykkh/skill-olympus/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Skill safety check](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml/badge.svg?branch=master)](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml)
 [![Website](https://img.shields.io/badge/website-live-E4B700)](https://dannykkh.github.io/skill-olympus/ja/)
 ![Claude Code](https://img.shields.io/badge/Claude_Code-supported-D97757?logo=anthropic&logoColor=white)
 ![Codex CLI](https://img.shields.io/badge/Codex_CLI-supported-412991?logo=openai&logoColor=white)
@@ -34,7 +35,7 @@ Mnemoフックで会話を保存できます。必要な専門機能やZeusの�
 
 [クイックスタート](#クイックスタート) · [ワークフローを選ぶ](#ワークフローを選ぶ) · [CLI対応](#cli対応) · [Englishの詳細版](README.md)
 
-> Olympusは、大量のプロンプトを常時読み込む仕組みではありません。普段は22個の
+> Olympusは、大量のプロンプトを常時読み込む仕組みではありません。普段は21個の
 > 入口だけを公開し、下位モジュール79個は必要になった時点でカタログから読み込みます。
 
 ---
@@ -50,8 +51,8 @@ Mnemoフックで会話を保存できます。必要な専門機能やZeusの�
 | **セッションをまたいで記憶する** | `mnemo`がタグと根拠から会話の文脈を探し、既存の記憶を整備し、ハンドオフで作業をつなぐ |
 | **開始時のコンテキストを軽くする** | 少数の入口から、必要なsource-onlyモジュールだけを読む |
 
-公開スキルソースは107個です。標準のallowlistは共通の入口22個とランタイム用アダプター6個の
-計28個です。統合CLIでは24個または25個、skills-onlyホストでは22個が有効になります。
+公開スキルソースは106個です。標準のallowlistは共通の入口21個とランタイム用アダプター6個の
+計27個です。統合CLIでは23個または24個、skills-onlyホストでは21個が有効になります。
 残り79個はsource-onlyです。
 
 ---
@@ -99,6 +100,27 @@ tui.whimsy = false
 **星を再び表示するには、`animations=true`のまま`whimsy=true`に変更し、Codexを再起動します。** インストール・再インストール時には`animations=true`、`whimsy=false`を適用します。以前のインストールで`animations=false`になっていた場合も`true`に更新します。Olympusを削除しても設定は残ります。[公式設定スキーマ](https://developers.openai.com/codex/config-schema.json) · [設定の詳細](docs/global-agent-rules.md)
 
 このルール変更のためにモデル・推論強度・権限の値を追加する必要はありません。更新後は新しいセッションを開始してください。詳しい設定条件と復旧ツールの制限は[グローバルルールガイド（韓国語）](docs/global-agent-rules.md)にあります。
+
+### スキル安全チェック
+
+プッシュのたびに[`scripts/skill-safety-check.js`](scripts/skill-safety-check.js)が追跡対象の全ファイルを検査し、冒頭のバッジが`master`の最新結果を示します（[ワークフローの実行履歴](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml)）。ルールは2026年12月のskills.shキャンペーンに基づきます。複製されたスキルがエージェントに同梱スクリプトを実行させ、そのスクリプトがWindows向け情報窃取マルウェアを展開しました（[JFrogの分析](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/)）。
+
+| 追跡ファイルが次に当てはまると失敗 | ルール |
+|---|---|
+| コミットされた`node_modules`の中にある | `bundled-node-modules` |
+| コンパイル済みファイルまたは実行ファイルである | `binary-file` |
+| 一つのスクリプト内でデコード・展開してからコードを実行する | `obfuscated-loader` |
+| スクリプトに2,000文字以上のエンコード文字列がある | `encoded-blob` |
+| スキルのインストール直後に何かを実行するようエージェントに指示する | `install-autorun` |
+| コードをダウンロードして一つのコマンドでそのまま実行する | `remote-pipe-exec` |
+| 確認を省略して外部スキルをインストールする | `unattended-skill-install` |
+| 見えないUnicodeタグ文字や双方向制御文字を含む | `hidden-instruction-chars` |
+
+**合格は、これらの痕跡がないことを示すだけです。マルウェアスキャンでも監査でもなく、コードが無害である証明にはなりません。** インストーラーは上記のとおりグローバル設定を変更し、フックをインストールします。下の四つのルールは`docs/`には適用しません。調査ノートが他プロジェクトのインストールコマンドを引用しているためです。危険な手順を文章で説明しているだけの場合は、パターンでは検出できません。例外は一件で、理由とともにスクリプトの`ALLOWLIST`に記載しています。利用者が別途インストールした第三者のスキルは対象外です。
+
+ローカルでは`node scripts/skill-safety-check.js`で同じチェックを実行できます。ダウンロードしたスキルをインストール前に確認するには、そのフォルダーを指定します: `node scripts/skill-safety-check.js --root <フォルダー> --no-git`
+
+Olympusのワークフローは、外部スキルの検索結果を未検証の候補として報告します。外部スキルは、利用者が特定の提供元を承認した後にだけインストールします。
 
 ---
 
@@ -176,7 +198,7 @@ IDの直接入力、モデル別の推論設定、接続テストを実装しま
 
 ### OpenClawとHermes Agentはskills-only
 
-専用インストーラーは、共通のユーザー向けスキル22個とsource-onlyモジュール79個を
+専用インストーラーは、共通のユーザー向けスキル21個とsource-onlyモジュール79個を
 導入します。プラグイン、フック、Mnemo、MCP、カスタムエージェント、五つの統合CLI専用
 アダプターは導入しません。
 
@@ -265,7 +287,7 @@ Chronosの`Complete`には、すべての要件を満たす証拠と検証の通
 | 一文から最後まで作る | `/zeus` | 設計、実装、監査、実行環境、テスト、レポート |
 | 実装前に要件を固める | `/zephermine` | 要求仕様、API、QAシナリオ、フロー図 |
 | 複数ワーカーで実装する | `/agent-team` | 所有権を分けた並列実装と統合結果 |
-| 設計なしで実装を進める | `workpm` / `/daedalus` | 調査、タスク分割、実装、検証 |
+| 設計なしで実装を進める | 「Daedalusで…」と名前で依頼（source-onlyの`workpm`） | 調査、タスク分割、実装、検証 |
 | UIを再設計する | `/aphrodite` | 視覚表現より先にワイヤーフレームを描画・検証し、Experience Contract、デザイン方針、実装へ進む |
 | 実装を仕様と照合する | `/argos` | 根拠付きの適合・不適合判定 |
 | 同じ機能を別の経路から使ったときの結果を調べる | `/consistency-audit セッション再開` | 同じ条件で結果が変わるケースと、複数箇所に実装されたルールをコードの行番号とともに報告 |
@@ -359,6 +381,12 @@ GitHubでStarを付けてもらえると、ほかの個人開発者にも見つ�
 **最終更新:** 2026-11-22
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## v7.23.0 — スキル安全チェックを追加、Daedalus は source-only に
+
+プッシュのたびに `scripts/skill-safety-check.js` が追跡対象の全ファイルを検査し、README 冒頭のバッジが結果を示します。8 つのルールは、複製スキルで Windows 向け情報窃取マルウェアを配布した 2026 年 12 月の skills.sh キャンペーンの手口に基づきます。合格はそれらの痕跡がないことを示すだけで、マルウェアスキャンではありません。[検査範囲と限界](#スキル安全チェック)を確認してください。
+
+Daedalus（`workpm`）は source-only モジュールになり、標準インストールでは `/workpm` と `/daedalus` が登録されません。「Daedalusで…」と名前で依頼するか、`--include-source-only-skills` を付けてインストールします。`find-skills` は削除しました。Olympus のワークフローは、利用者が特定の提供元を承認した後にだけ外部スキルをインストールします。チェックアウトを更新してから `install.bat` または `bash install.sh` を再実行してください。
 
 ## v7.22.0 — OpenCode を標準インストールに追加
 

@@ -11,6 +11,7 @@ workers already built into your CLI.
 [![Forks](https://img.shields.io/github/forks/Dannykkh/skill-olympus?style=flat)](https://github.com/Dannykkh/skill-olympus/network/members)
 [![Latest release](https://img.shields.io/github/v/release/Dannykkh/skill-olympus?display_name=tag)](https://github.com/Dannykkh/skill-olympus/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Skill safety check](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml/badge.svg?branch=master)](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml)
 [![Website](https://img.shields.io/badge/website-live-E4B700)](https://dannykkh.github.io/skill-olympus/en/)
 ![Claude Code](https://img.shields.io/badge/Claude_Code-✓-D97757?logo=anthropic&logoColor=white)
 ![Codex CLI](https://img.shields.io/badge/Codex_CLI-✓-412991?logo=openai&logoColor=white)
@@ -32,9 +33,9 @@ Mnemo conversation hooks. Call one specialist for a focused job, or let Zeus dri
 One request becomes persisted planning artifacts, implementation, inspection, executable tests, and an
 evidence report. Olympus treats running out of turns as incomplete, not success.
 
-[Installation impact](#before-installing-what-changes) · [Quick start](#quick-start) · [Choose a workflow](#choose-a-workflow) · [CLI support](#cross-cli-support) · [Browse all skills](#whats-inside)
+[Installation impact](#before-installing-what-changes) · [Skill safety](#skill-safety-check) · [Quick start](#quick-start) · [Choose a workflow](#choose-a-workflow) · [CLI support](#cross-cli-support) · [Browse all skills](#whats-inside)
 
-> Olympus is not a prompt dump. Twenty-two focused entry points stay discoverable by default; lower-level
+> Olympus is not a prompt dump. Twenty-one focused entry points stay discoverable by default; lower-level
 > modules remain available through a source catalog, while each integrated CLI keeps its native agents,
 > review engine, and task primitives.
 
@@ -51,7 +52,7 @@ evidence report. Olympus treats running out of turns as incomplete, not success.
 | **Memory across sessions** | `mnemo` recalls conversational context from tags and evidence, keeps existing memories current, and supports resumable handoffs |
 | **Less prompt noise** | A small active registry routes into 79 source-only modules only when the work needs them |
 
-**107 public skill sources (default allowlist union: 28 = 22 user entry points + 6 runtime adapters; 24 or 25 active per integrated surface, 22 on skills-only hosts, 79 source-only internal/optional modules) · no custom agents (native subagents + skills) · 9 hooks · 4 integrated CLIs + Devin Mnemo compatibility + 2 skills-only hosts · 1 mythology**
+**106 public skill sources (default allowlist union: 27 = 21 user entry points + 6 runtime adapters; 23 or 24 active per integrated surface, 21 on skills-only hosts, 79 source-only internal/optional modules) · no custom agents (native subagents + skills) · 9 hooks · 4 integrated CLIs + Devin Mnemo compatibility + 2 skills-only hosts · 1 mythology**
 
 ---
 
@@ -120,6 +121,27 @@ tui.whimsy = false
 For a fixed Korean preference, write “Use honorifics when replying in Korean” if you still want replies in other request languages. The installer preserves your personal text; it does not rewrite that preference for you.
 
 [Detailed settings, verification, and recovery limits](docs/global-agent-rules.md) · [Skill collision recovery](docs/skill-registry-migration.md)
+
+### Skill safety check
+
+Every push runs [`scripts/skill-safety-check.js`](scripts/skill-safety-check.js) over the tracked files, and the badge at the top shows the latest result on `master` ([workflow runs](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml)). The rules come from the December 2026 skills.sh campaign in which cloned skills told the agent to run a bundled script that unpacked a Windows infostealer ([JFrog analysis](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/)).
+
+| The check fails when a tracked file | Rule |
+|---|---|
+| sits under a committed `node_modules` directory | `bundled-node-modules` |
+| is a compiled or executable binary | `binary-file` |
+| decodes, unpacks, and then executes code in one script | `obfuscated-loader` |
+| carries an encoded literal of 2,000 characters or more in a script | `encoded-blob` |
+| tells the agent to run something as soon as a skill is installed | `install-autorun` |
+| downloads code and executes it in one command | `remote-pipe-exec` |
+| installs an external skill while skipping the confirmation prompt | `unattended-skill-install` |
+| contains invisible Unicode tag or bidirectional-override characters | `hidden-instruction-chars` |
+
+**A pass means these markers are absent. It is not a malware scan or an audit, and it does not prove the code is harmless.** The installer still changes your global CLI configuration and installs hooks, as described above. The last four rules skip `docs/`, where research notes quote other projects' install commands. Prose that only describes a risky procedure cannot be detected by pattern. The one exception is listed with its reason in the script's `ALLOWLIST`, and third-party skills you install yourself are outside this repository.
+
+Run `node scripts/skill-safety-check.js` to repeat the check locally. To screen a skill you downloaded before installing it, point the script at that folder: `node scripts/skill-safety-check.js --root <folder> --no-git`.
+
+Olympus workflows report external skill search results as unverified candidates. They install an external skill only after you approve that specific source.
 
 ---
 
@@ -200,7 +222,7 @@ the source; live provider calls and model-driven execution in all five CLIs rema
 
 ### OpenClaw and Hermes Agent: skills-only install
 
-These entry points install the 22 portable user-facing skills plus the 79 source-only modules. They
+These entry points install the 21 portable user-facing skills plus the 79 source-only modules. They
 do not install plugins, hooks, Mnemo, MCP, custom agents, or the existing four-CLI runtime adapters.
 
 ```powershell
@@ -332,7 +354,7 @@ Below stand the immortals. Call upon one — or call upon all.
 | `/zephermine` | **Zephermine** (젭마인) | *Breath of the West Wind, Bringer of Spring* | The Architect — research-led planning, implementation specs and domain review |
 | `/zeus` | **Zeus** (제우스) | *Cloud-Gatherer, Hurler of Thunderbolts, Father of Gods and Men* | The Sovereign — Zero-interaction full pipeline; at his nod the council convenes |
 | `/agent-team` / `/poseidon` | **Poseidon** (포세이돈) | *Earth-Shaker, Lord of the Wine-Dark Sea, Trident-Bearer* | The Sea Lord — Reads dependency graphs as a sailor reads tides; sends the fleet in waves |
-| `/workpm` | **Daedalus** (다이달로스) | *The Master Builder, Maker of the Labyrinth, Father of Wings* | The Hands-On Builder — Where there is no plan, he becomes the plan |
+| `workpm` *(source-only)* | **Daedalus** (다이달로스) | *The Master Builder, Maker of the Labyrinth, Father of Wings* | The Hands-On Builder — Where there is no plan, he becomes the plan |
 | `/argos` | **Argos** (아르고스) | *Argos Panoptes, the All-Seeing, of the Hundred Eyes* | The Watchman — Of his hundred eyes, none ever sleep at the same hour |
 | `/minos` | **Minos** (미노스) | *Judge of the Dead, Keeper of the Golden Scales* | The Judge — At his marble throne, every soul and every test is weighed |
 | `/clio` | **Clio** (클리오) | *Kleio, Proclaimer, Muse of History, Daughter of Memory* | The Chronicler — Her stylus sets down what mortals have done, that none may forget |
@@ -433,6 +455,10 @@ and her remembering crosses every session, every CLI, every dawn.
 ---
 
 ## Recent changes
+
+**[v7.23.0](CHANGELOG.md#7230---2026-12-23)** adds a **skill safety check**. Every push runs `scripts/skill-safety-check.js` over the tracked files, and the badge at the top of this page shows the result. Its eight rules come from the December 2026 skills.sh campaign that spread a Windows infostealer through cloned skills. A pass means those markers are absent; it is not a malware scan. See [what it checks and what it does not](#skill-safety-check).
+
+**Daedalus (`workpm`) is now a source-only module**, so a default install no longer registers `/workpm` or `/daedalus`. Ask for it by name ("use Daedalus to …") or install with `--include-source-only-skills`. `find-skills` was removed, and Olympus workflows install an external skill only after you approve that specific source. Update the checkout and rerun `install.bat` or `bash install.sh`.
 
 **[v7.22.0](CHANGELOG.md#7220---2026-12-16)** adds **OpenCode** to the default installation. To add only OpenCode, run `install.bat --llm opencode` on Windows or `bash install.sh --llm opencode` on macOS and Linux. OpenCode shares Claude's skills. Its dedicated Mnemo plugin saves completed top-level exchanges to `conversations/YYYY-MM-DD-opencode.md`.
 
@@ -575,7 +601,7 @@ without silently adding the optional business, CEO, or documentation stages.
 | Decide whether an idea is worth building | `/hermes` → `/athena` | Business case followed by a Go/No-Go and scope verdict |
 | Turn an unclear feature into an implementation-ready plan | `/zephermine` | Spec, plan, schema, API contract, role-laned flows, RBAC matrix, and QA scenarios |
 | Implement an existing plan in dependency-safe waves | `/agent-team` or `/poseidon` | Native-worker implementation plus an integration gate |
-| Start coding without a prior spec | `/workpm` or `/daedalus` | Researched proposal, implementation, and verification log |
+| Start coding without a prior spec | Ask by name, e.g. "use Daedalus to add CSV export" (source-only `workpm`) | Researched proposal, implementation, and verification log |
 | Design or redesign a real interface | `/aphrodite` | Rendered wireframes and decision checks before visual directions, then `DESIGN.md` and implementation |
 | Verify code against the plan | `/argos` | Evidence-linked construction inspection report |
 | Design, build, or check a REST API or MCP server on its own | `/iris` | `api-spec.md`/`mcp-spec.md` (new or reverse-engineered from code), the implementation with tests, and a spec-vs-code check with real calls; MCP picks per-tool definitions or Code Mode (`search`+`execute`) |
@@ -638,8 +664,8 @@ without silently adding the optional business, CEO, or documentation stages.
 - **Per-role screens:** when a Zephermine plan is present, Aphrodite reads its Role Inventory and RBAC matrix instead of inventing role names. Roles marked "shared screen" get a role-variant grid (element x role, valued visible / hidden / disabled / read-only); roles marked "separate screen" get their own layout blueprint. Hidden and disabled are kept distinct — hidden conceals that the permission exists, disabled admits it and blocks. The contract validator requires the variant grid whenever roles are declared.
 - **Web motion:** For motion-led scenes, prototype the core interaction, measure references under real input, and verify scene-specific response, intermediate states, and settling. CSS/DOM, existing Motion/GSAP, and Canvas/WebGL are selected by need; numeric checks accompany visual critique and reduced-motion checks. See the [motion engineering reference](skills/design-plan/references/web-motion-engineering.md).
 - **Korean screens:** With Korean text, `scripts/wrapcheck.mjs` measures split words, overflow and 200% text size in a real browser before and after fixes ([line-break rules](skills/design-plan/references/korean-line-break.md)). For multi-screen mobile apps where users create or book something, Aphrodite applies flow loops, person cards, a scenario-facts table, screen archetypes and Korean app conventions, and the contract validator rejects a flow with no result screen ([mobile app rules](skills/design-plan/references/korean-mobile-app.md)).
-- **Boundary:** Aphrodite owns experience structure, visual behavior, responsive transformations, states, and quality gates. API wiring, persistent state, and business logic remain with `/agent-team` or `/workpm`.
-- **Next:** Aphrodite directly loads its source-only `frontend-design` and audit modules; use `--product-design` to prefer the installed Codex prototype adapter or `--stitch` for Stitch, then `/agent-team` / `/workpm` for application logic.
+- **Boundary:** Aphrodite owns experience structure, visual behavior, responsive transformations, states, and quality gates. API wiring, persistent state, and business logic remain with `/agent-team`, or with the source-only Daedalus module (`workpm`).
+- **Next:** Aphrodite directly loads its source-only `frontend-design` and audit modules; use `--product-design` to prefer the installed Codex prototype adapter or `--stitch` for Stitch, then `/agent-team` (or source-only Daedalus) for application logic.
 
 ### Build — write the code
 
@@ -650,9 +676,9 @@ without silently adding the optional business, CEO, or documentation stages.
 - **Output:** implemented code + verification report + `checklist-status.md`; the integration gate is the sole completion authority (code-existence checks are pre-checks only).
 - **Next:** `/argos`, `/minos`.
 
-**`/workpm` (`/daedalus`) — Build without a spec (Master Builder)**
+**Daedalus (`workpm`, source-only module) — Build without a spec (Master Builder)**
 - **When:** no design exists and you want a PM that goes straight to implementation.
-- **Use:** `/workpm` (aliases: 다이달로스)
+- **Use:** ask for it by name, for example "use Daedalus to add CSV export" (다이달로스로 …). The agent finds `workpm` in the skill catalog and loads it. Daedalus is a source-only module, so a default install does not register `/workpm` or `/daedalus`; install with `--include-source-only-skills` when you need the slash command.
 - **Process:** research → 3 proposals scored on fit/risk/effort → the approved proposal's completion criteria fixed into `checklist.md` → flow diagram → implement → verify (tests/lint, bounded retries); progress kept in `checklist-status.md`, activity log externalized for resume. API work follows zephermine's list and error conventions (paginated lists, size cap, sort allow-list, one coded error format) even without a spec, and the review checks them along with N+1 queries and filter/sort indexes. MCP work follows the `mcp-spec-guide.md` conventions the same way.
 - **Output:** working code + decision/activity log.
 - **Next:** `/argos`, `/minos`.
@@ -783,7 +809,7 @@ The five runtimes below have installer targets and dedicated adapters.
 
 | Feature | Claude Code | Codex CLI | Antigravity CLI | Grok Build | OpenCode |
 |---------|------------|-----------|------------|------------| --- |
-| Skills | 25 active in `~/.claude/skills/` | 24 active in `~/.codex/skills/` | 24 active in `~/.gemini/antigravity-cli/skills/` | same 25 from Claude compatibility layer | 25 shared via Claude |
+| Skills | 24 active in `~/.claude/skills/` | 23 active in `~/.codex/skills/` | 23 active in `~/.gemini/antigravity-cli/skills/` | same 24 from Claude compatibility layer | 24 shared via Claude |
 | Custom agents | none by default (`~/.claude/agents/` only on opt-in) | none by default; Codex requires `.toml` | none by default (`~/.gemini/config/agents/` only on opt-in) | none from Olympus by default | none |
 | Memory (Mnemo) | save-response hook | save-turn hook | native `Stop` hook | grok-mnemo hook | opencode-mnemo plugin |
 | Gotchas/Learned | save-tool-use hook | save-turn hook | turn-level `Stop` hook | grok-mnemo hook | completed turns |
@@ -811,8 +837,8 @@ permissions, subagent delegation, or completion loop behave the same way.
 | [Cursor](https://prod.cursor.com/docs/skills) | Reads local Claude and Codex skill directories as compatibility sources | Dedicated install policy, aliases, hooks/Mnemo, MCP, and overlap audit against Cursor built-ins |
 | [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) | Supports standard project and personal Agent Skills | The current global Claude install is not a Copilot personal root; installer, aliases, hooks/Mnemo, and orchestration adapters are absent |
 | [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) | Implements Agent Skills and can be configured to read Claude/Codex roots | No default install target or runtime adapter; explicit invocation uses Pi's `/skill:<name>` form |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*` installs 22 active skills and the source catalog under `~/.hermes` | Olympus aliases, plugins/hooks/Mnemo, MCP, and orchestration mapping are absent |
-| [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*` installs 22 active skills and the source catalog under `~/.openclaw` | Plugin packaging, Olympus aliases, hooks/Mnemo, MCP, and native-subagent verification are absent |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*` installs 21 active skills and the source catalog under `~/.hermes` | Olympus aliases, plugins/hooks/Mnemo, MCP, and orchestration mapping are absent |
+| [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*` installs 21 active skills and the source catalog under `~/.openclaw` | Plugin packaging, Olympus aliases, hooks/Mnemo, MCP, and native-subagent verification are absent |
 
 The accurate short claim is therefore: **integrated on Claude Code, Codex CLI, Antigravity CLI, Grok Build, and
 OpenCode; Claude skill compatibility and native Mnemo conversation capture on Devin CLI; skills-only
@@ -825,9 +851,9 @@ and the skills-only `sync-portable-skills.js`.
 Codex skills install globally only by default, avoiding duplicate discovery from this repo's
 `.agents/skills`; use `node scripts/sync-codex-assets.js --include-project-skills` only for an
 isolated project-mirror test. All runtimes use a fail-closed skill allowlist. Its cross-runtime union
-contains 28 skills: 22 user entry points and 6 `agent-team`/`mnemo` adapters. Each runtime excludes
-3 or 4 incompatible adapters, leaving Claude with 25 active skills and Codex/Antigravity/standalone Grok
-with 24; Grok and OpenCode read Claude's shared 25. The catalog lists the exact path to each of the 79
+contains 27 skills: 21 user entry points and 6 `agent-team`/`mnemo` adapters. Each runtime excludes
+3 or 4 incompatible adapters, leaving Claude with 24 active skills and Codex/Antigravity/standalone Grok
+with 23; Grok and OpenCode read Claude's shared 24. The catalog lists the exact path to each of the 79
 source-only modules. Antigravity keeps them under `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`.
 Claude and Codex use `.olympus/source-skills/` under their respective homes and Grok and OpenCode read the Claude copy. The source-only `orchestrator` also has a non-discoverable executable mirror under
 `.olympus/runtime-modules/orchestrator`; MCP registration points there and dependency caches survive source refreshes. Activate every compatible source-only skill with `--include-source-only-skills`,
@@ -875,7 +901,7 @@ Includes deterministic gotcha/learned capture:
 
 ## What's Inside
 
-### Skill sources (107; default union 28, 24 or 25 active per installed surface)
+### Skill sources (106; default union 27, 23 or 24 active per installed surface)
 
 The table is the source inventory, not the startup registry. Low-frequency format tools, provider integrations, framework cookbooks, and generators remain source-only until explicitly invoked through the catalog or installed with the opt-in flag.
 
@@ -889,7 +915,7 @@ The table is the source inventory, not the startup registry. Low-frequency forma
 | **Testing** | minos, auto-continue-loop, flow-verifier, consistency-audit, themis + 3 more | Business-rule consistency, Chronos loop, Playwright QA, privacy-policy generator (Themis) |
 | **Memory** | mnemo, devin-mnemo, memory-compact, project-gotchas, memory-distill, recipe, atlas | Whole-project TermSnap component map authoring (Atlas), 3-layer memory, Devin conversation hooks, raw distillation (rebuild), cross-project code recipes (`recipe.md` + runnable sample, private `~/code-recipes`) |
 | **Docs** | mermaid-diagrams, diagram-design, marp-slide, docx, pdf, draw-io, domain-dictionary + 3 more | Diagrams, editorial diagram rendering (.mmd → branded HTML+SVG, vendored from cathrynlavery/diagram-design MIT), presentations, documents, domain dictionary (DDD UL) |
-| **Meta** | autoresearch, skill-judge, manage-skills, plugin-forge, release-notes + 4 more | Skill auto-optimization (Hill Climbing, judged on holdout inputs), management, release |
+| **Meta** | autoresearch, skill-judge, manage-skills, plugin-forge, release-notes + 3 more | Skill auto-optimization (Hill Climbing, judged on holdout inputs), management, release |
 | **Git** | commit-work, release-notes, deploymonitor | Conventional commits, CHANGELOG |
 | **Media** | video-maker | Script → TTS → composition → captions → render on Remotion (React/TSX) or HyperFrames (HTML/CSS/GSAP), one engine per project. Brief types for narrated videos, unnarrated motion shorts, and app promos (a Capture stage records real screens and stops instead of faking UI). Pluggable TTS (Typecast, HeyGen, ElevenLabs, Gemini, Edge TTS, Kokoro) with Korean-safe defaults; freeze-frame and loudness checks in render QA |
 | **Research** | reddit-researcher | Market research + lead scoring |
@@ -918,12 +944,12 @@ No custom agents ship. Normal delegation uses each CLI's native subagents; proce
 
 ## Native and Multi-AI Orchestration
 
-By default, `workpm` distributes work to the current CLI's native workers. The MCP policy layer is only for hard file locks, an external task board, or a deliberate Claude + Codex + Antigravity mix.
+Daedalus (`workpm`) is a source-only module. Ask for it by name ("use Daedalus to …"), or install with `--include-source-only-skills` to register `/workpm`. Once loaded, it distributes work to the current CLI's native workers. The MCP policy layer is only for hard file locks, an external task board, or a deliberate Claude + Codex + Antigravity mix.
 
 ```
-Default:             /workpm → analyze → native workers → verify
+Default:             "use Daedalus to …" → analyze → native workers → verify
 
-Optional MCP mode:
+Optional MCP mode (the /daedalus slash form needs an --include-source-only-skills install):
 Terminal 1 (PM):     /daedalus --mcp → create provider-aware tasks
 Terminal 2 (Claude): /pmworker → claim Claude/agnostic task → complete
 Terminal 3 (Codex):  /pmworker → claim Codex/agnostic task → complete
@@ -932,7 +958,7 @@ Terminal 4 (Antigravity): /pmworker → claim Antigravity/agnostic task → comp
 
 | Component | Description |
 |-----------|-------------|
-| **workpm** | Default PM entrypoint using the current CLI's native workers |
+| **workpm** | Source-only PM module (Daedalus) using the current CLI's native workers |
 | **Orchestrator MCP** | Optional SQLite WAL task queue, provider routing, file locks, dependency resolution |
 | **pmworker** | Worker entrypoint for the explicit MCP mode (Claude/Codex/Antigravity) |
 

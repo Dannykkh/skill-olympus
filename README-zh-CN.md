@@ -11,6 +11,7 @@
 [![Forks](https://img.shields.io/github/forks/Dannykkh/skill-olympus?style=flat)](https://github.com/Dannykkh/skill-olympus/network/members)
 [![Latest release](https://img.shields.io/github/v/release/Dannykkh/skill-olympus?display_name=tag)](https://github.com/Dannykkh/skill-olympus/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Skill safety check](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml/badge.svg?branch=master)](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml)
 [![Website](https://img.shields.io/badge/website-live-E4B700)](https://dannykkh.github.io/skill-olympus/zh-cn/)
 ![Claude Code](https://img.shields.io/badge/Claude_Code-supported-D97757?logo=anthropic&logoColor=white)
 ![Codex CLI](https://img.shields.io/badge/Codex_CLI-supported-412991?logo=openai&logoColor=white)
@@ -34,7 +35,7 @@ Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI**
 
 [快速开始](#快速开始) · [选择工作流](#选择工作流) · [CLI 支持](#cli-支持) · [English 详细版](README.md)
 
-> Olympus 不是把大量提示词全部塞进上下文。默认只公开 22 个清晰入口，底层 79 个
+> Olympus 不是把大量提示词全部塞进上下文。默认只公开 21 个清晰入口，底层 79 个
 > source-only 模块会在真正需要时通过目录读取。
 
 ---
@@ -50,8 +51,8 @@ Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI**
 | **跨会话保留记忆** | `mnemo` 通过标签和证据查找对话上下文，整理现有记忆，并通过交接延续工作 |
 | **保持较小的启动上下文** | 少量入口只在需要时加载 source-only 模块 |
 
-仓库公开跟踪 107 个技能源。默认 allowlist 包含 22 个通用入口和 6 个运行时适配器，共 28 个；
-集成 CLI 会启用 24 或 25 个，skills-only 主机会启用 22 个，其余 79 个保持 source-only。
+仓库公开跟踪 106 个技能源。默认 allowlist 包含 21 个通用入口和 6 个运行时适配器，共 27 个；
+集成 CLI 会启用 23 或 24 个，skills-only 主机会启用 21 个，其余 79 个保持 source-only。
 
 ---
 
@@ -98,6 +99,27 @@ tui.whimsy = false
 **要重新开启星光，请保持 `animations=true`，将 `whimsy` 改为 `true`，然后重启 Codex。** 安装或重新安装会应用 `animations=true`、`whimsy=false`；即使之前的安装将 `animations` 设为 `false`，也会更新为 `true`。卸载 Olympus 后这些设置仍会保留。[官方配置模式](https://developers.openai.com/codex/config-schema.json) · [配置详情](docs/global-agent-rules.md)
 
 本次规则整理不要求额外指定模型、推理强度或权限值。更新后启动新会话。更多设置条件与恢复工具限制见[全局规则指南（韩语）](docs/global-agent-rules.md)。
+
+### 技能安全检查
+
+每次推送都会运行 [`scripts/skill-safety-check.js`](scripts/skill-safety-check.js) 检查所有受跟踪的文件，顶部徽章显示 `master` 的最新结果（[工作流运行记录](https://github.com/Dannykkh/skill-olympus/actions/workflows/skill-safety.yml)）。规则来自 2026 年 12 月的 skills.sh 攻击活动：被克隆的技能让智能体运行随附脚本，脚本再释放 Windows 信息窃取程序（[JFrog 分析](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/)）。
+
+| 受跟踪文件出现以下情况时检查失败 | 规则 |
+|---|---|
+| 位于已提交的 `node_modules` 目录中 | `bundled-node-modules` |
+| 是编译产物或可执行文件 | `binary-file` |
+| 在同一个脚本中解码、解压后执行代码 | `obfuscated-loader` |
+| 脚本中含有 2,000 个字符以上的编码字符串 | `encoded-blob` |
+| 指示智能体在技能安装后立即运行某些内容 | `install-autorun` |
+| 下载代码并用一条命令直接执行 | `remote-pipe-exec` |
+| 跳过确认提示安装外部技能 | `unattended-skill-install` |
+| 含有不可见的 Unicode 标签字符或双向控制字符 | `hidden-instruction-chars` |
+
+**通过只表示没有发现上述特征。它不是恶意软件扫描或安全审计，也不能证明代码无害。** 安装器仍会按上文所述修改全局 CLI 配置并安装 hooks。后四条规则不适用于 `docs/`，因为调研笔记会引用其他项目的安装命令。仅用文字描述危险流程的内容无法通过模式匹配发现。唯一的例外连同理由列在脚本的 `ALLOWLIST` 中；你自行安装的第三方技能不在本仓库的检查范围内。
+
+在本地运行 `node scripts/skill-safety-check.js` 可重复同一检查。要在安装前检查下载的技能，请指定该目录：`node scripts/skill-safety-check.js --root <目录> --no-git`。
+
+Olympus 工作流只把外部技能的搜索结果作为未验证的候选项报告，只有在你批准具体来源后才会安装外部技能。
 
 ---
 
@@ -171,7 +193,7 @@ slash 命令，请用自然语言指定。已确认安装文件与源文件一�
 
 ### OpenClaw 和 Hermes Agent：skills-only 安装
 
-专用安装器会安装 22 个通用用户入口和 79 个 source-only 模块，不会安装插件、hooks、
+专用安装器会安装 21 个通用用户入口和 79 个 source-only 模块，不会安装插件、hooks、
 Mnemo、MCP、自定义智能体，也不会安装五个集成 CLI 的专用适配器。
 
 ```powershell
@@ -255,7 +277,7 @@ Chronos 的 `Complete` 要求所有需求均有证据且验证通过；`Blocked`
 | 从一句话构建到交付 | `/zeus` | 设计、实现、验收、运行环境、测试、报告 |
 | 实现前明确需求 | `/zephermine` | 规格、API、QA 场景、流程图 |
 | 多个工作者并行实现 | `/agent-team` | 明确文件归属的并行实现和集成结果 |
-| 没有预先设计就直接推进 | `workpm` / `/daedalus` | 调研、任务拆分、实现、验证 |
+| 没有预先设计就直接推进 | 按名称请求“用 Daedalus …”（source-only 的 `workpm`） | 调研、任务拆分、实现、验证 |
 | 重新设计 UI | `/aphrodite` | 先渲染并检验线框图，再完成 Experience Contract、视觉方向与实现 |
 | 对照设计验收实现 | `/argos` | 基于证据的符合或不符合判定 |
 | 核对同一功能在不同入口的业务规则 | `/consistency-audit 恢复会话` | 列出相同条件下结果不同的入口及重复实现的规则，附上输入和代码位置 |
@@ -346,6 +368,12 @@ node --test scripts/tests/*.test.js
 **最后更新：** 2026-11-22
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## v7.23.0 — 新增技能安全检查，Daedalus 改为 source-only
+
+每次推送都会运行 `scripts/skill-safety-check.js` 检查所有受跟踪的文件，README 顶部的徽章显示结果。八条规则来自 2026 年 12 月的 skills.sh 攻击活动，该活动通过克隆技能传播 Windows 信息窃取程序。通过只表示没有发现这些特征，并不是恶意软件扫描。详见[检查范围与限制](#技能安全检查)。
+
+Daedalus（`workpm`）现在是 source-only 模块，默认安装不再注册 `/workpm` 和 `/daedalus`。请按名称请求（“用 Daedalus …”），或使用 `--include-source-only-skills` 安装。`find-skills` 已删除。Olympus 工作流只有在你批准具体来源后才会安装外部技能。更新检出目录后重新运行 `install.bat` 或 `bash install.sh`。
 
 ## v7.22.0 — 默认安装包含 OpenCode
 
