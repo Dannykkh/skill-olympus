@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.23.0] - 2026-12-23
+
+### Features
+
+- **Skill safety check**: `scripts/skill-safety-check.js` scans every tracked file for eight markers taken from the December 2026 skills.sh campaign, in which cloned skills made the agent run a bundled script that unpacked a Windows infostealer. It fails on committed `node_modules`, binaries, scripts that decode, unpack and then execute code, encoded literals of 2,000 characters or more, run-on-install instructions, download-and-execute commands, skill installs that skip the confirmation prompt, and invisible Unicode tag or bidirectional-override characters. A GitHub Actions workflow runs it on every push and pull request. To screen a downloaded skill before installing it, run `node scripts/skill-safety-check.js --root <folder> --no-git`. (50c686b)
+- **External skills** are reported as unverified candidates. The shared PM contract and Zephermine install one only after you approve that specific source. They keep the installer's confirmation prompt and do not run a bundled script only because a new `SKILL.md` asks for it. Unattended runs continue without external skills. (50c686b)
+
+### Removed
+
+- **Daedalus** (`workpm`) is no longer a default entry point. It is now a source-only module, so a default install does not register `/workpm` or `/daedalus`, and the `daedalus` alias is gone from the global rule templates and the OpenCode commands. Zeus still reads the shared PM contract for its implementation branch. (44e38a1)
+- **find-skills** was deleted. No other skill referenced it. (44e38a1)
+
+### Upgrade Notes
+
+- To use Daedalus, ask for it by name, for example "use Daedalus to add CSV export". The agent finds `workpm` in the skill catalog and loads it. Install with `--include-source-only-skills` if you need the slash commands.
+- Reinstalling removes the `daedalus` row from the managed rule block and moves `workpm` out of the active skill directories. A copy you edited is kept under `_olympus-preserved`.
+- Counts are now 106 public skill sources, 21 user entry points, a default allowlist union of 27, and 23 or 24 active skills per integrated CLI. The number of source-only modules stays at 79. OpenCode registers 23 commands and seven aliases.
+
+### Documentation
+
+- The English, Korean, Japanese and Simplified Chinese READMEs carry the workflow badge and a [Skill safety check](https://github.com/Dannykkh/skill-olympus/blob/v7.23.0/README.md#skill-safety-check) section that lists the rules and their limits. The setup, quick-start, workflow and CLI guides describe Daedalus as a source-only module. (8c550e7, 44e38a1)
+
+### Validation and Scope
+
+- A pass from the safety check means the listed markers are absent. It is not a malware scan or an audit. It cannot detect a risky procedure described only in prose, and it does not cover third-party skills you install yourself. The last four rules skip `docs/`, where research notes quote other projects' install commands.
+- The check allows one listed exception: the user-requested HyperFrames bundle update command in `skills/video-maker/references/hyperframes-engine.md`. A new exception needs an exact entry with a reason, and an unused entry fails the check.
+- All 586 repository Node tests passed, including six new tests for the safety check and the rerun after the changelog update. The Mnemo Python suite passed 321 tests.
+- The original `find-skills` instructions failed the `unattended-skill-install` rule. The earlier PM-contract wording was prose that no rule caught; it was corrected by review.
+- The Windows installation completed for the five CLI targets. `workpm` was absent from the active skill directories of Claude, Codex and Antigravity and present in each source catalog, and the installed prompt hook pointed a request by name at the catalog path. Loading Daedalus in a fresh CLI session was not run.
+- The release includes eight ZIPs for the skills changed in this release: Agent Team, Iris, Orchestrator, WorkPM, Zephermine and the three Mnemo packages whose rule templates changed.
+
 ## [7.22.0] - 2026-12-16
 
 ### Features
