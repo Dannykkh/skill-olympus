@@ -11,14 +11,14 @@
 ─────────────     ─────────────────      ─────────────        ──────────────
                   ┌ /agent-team ──┐
 /zephermine ──→   │ (CLI 네이티브) │ ──→  /minos ──→  Docker 배포 요청
-                  ├ /workpm ──────┤                       (source-only 직접 로드)
-                  │ (CLI 네이티브) │
+                  ├ workpm ───────┤                       (source-only 직접 로드)
+                  │ (source-only)  │
                   └──────┬────────┘
                          └ 필요 시 Orchestrator MCP
                            (hard lock·외부 보드·cross-CLI)
 ```
 
-기본 활성 slash 진입점은 파이프라인 하네스와 런타임 어댑터에만 제공됩니다. `docker-deploy`, `mermaid-diagrams`, `documentation-and-adrs`, `code-reviewer` 같은 source-only 기능은 자연어로 요청하면 카탈로그의 정확한 `SKILL.md`를 직접 읽어 적용합니다. 해당 이름의 slash 호출이 필요할 때만 `--include-source-only-skills`로 활성화합니다.
+기본 활성 slash 진입점은 파이프라인 하네스와 런타임 어댑터에만 제공됩니다. `workpm`(다이달로스), `docker-deploy`, `mermaid-diagrams`, `documentation-and-adrs`, `code-reviewer` 같은 source-only 기능은 자연어로 요청하면 카탈로그의 정확한 `SKILL.md`를 직접 읽어 적용합니다. 해당 이름의 slash 호출이 필요할 때만 `--include-source-only-skills`로 활성화합니다.
 
 Antigravity에서는 네이티브 workflow가 단순 요청을 먼저 소유합니다. `/goal`은 지속성, `/plan`과
 `/grill-me`는 가벼운 계획·인터뷰, `/teamwork-preview`는 가용한 일반 장기 팀 작업, `/learn`은 최근
@@ -33,7 +33,7 @@ Antigravity에서는 네이티브 workflow가 단순 요청을 먼저 소유합�
 | **설계** | `/zephermine` | 스펙(시스템 역할 표), 기능 모듈 섹션(Module Contract) + 하네스, QA 시나리오, API 명세(허용 역할), DB 스키마, 역할 레인 도면, RBAC 매트릭스 | **무엇**을 만드는가? |
 | **디자인** | `/aphrodite` | 요청 결정 계층 판정, 루트 `PRODUCT.md`(대상·범위·출처 라벨), 시각 탐색 전 와이어프레임 판단 결과, Experience Contract, 레이아웃 청사진, 역할별 화면 변형표, DESIGN.md; 대표 모션·복제 시 입력 trace와 장면별 검증 | **무엇을 먼저 보고 어떻게 움직이며 어떻게 느끼는가?** |
 | **아키텍처** | `아키텍처를 검토하고 ADR로 기록해줘` | ADR, 기술 스택 결정 | **어떤 구조**로 만드는가? |
-| **구현** | `/agent-team` 또는 `workpm` | 소스 코드 | **코드**를 작성 |
+| **구현** | `/agent-team` (설계 없이 시작하면 source-only `workpm`을 “다이달로스로 …”로 요청) | 소스 코드 | **코드**를 작성 |
 | **검증** | `/minos` | 테스트 코드, QA 보고서 | **동작**하는가? |
 | **배포** | `Docker 배포 환경 만들어줘` | Dockerfile, docker-compose, install.bat | **어떻게 배포**하는가? |
 
@@ -61,7 +61,7 @@ AC/QA에 연결하고, 포세이돈/다이달로스가 구현합니다. 미노�
 |-------|------|-----------------|-----|
 | **설계** | zephermine | 현재 CLI의 네이티브 계획·탐색 및 artifact-writer | Tavily/Exa (선택 리서치), 설치된 Codex/Antigravity 외부 리뷰 프로세스 (선택) |
 | **아키텍처** | documentation-and-adrs, mermaid-diagrams (source-only 직접 로드) | 네이티브 계획·검토 | 공식 기술 문서 (필요 시) |
-| **구현** | agent-team/workpm (활성), orchestrator (공통 PM·실행 방식 비교를 source-only 직접 로드, MCP는 조건부) | 네이티브 작업자 + 프로젝트 설정·인접 코드·테스트 계약 | Playwright (E2E), Context7 (선택 문서 조회) |
+| **구현** | agent-team (활성), workpm (source-only 직접 로드), orchestrator (공통 PM·실행 방식 비교를 source-only 직접 로드, MCP는 조건부) | 네이티브 작업자 + 프로젝트 설정·인접 코드·테스트 계약 | Playwright (E2E), Context7 (선택 문서 조회) |
 | **검증** | minos·consistency-audit (활성), code-reviewer (source-only 직접 로드) | 네이티브 테스트·리뷰 작업자 | Playwright (테스트 실행) |
 | **배포** | docker-deploy (source-only 직접 로드) | — | — |
 | **공통** | mnemo·hestia (활성), commit-work·deprecation-and-migration (source-only 직접 로드) | 네이티브 범용 작업자; 보안 감사 시 source-only code-reviewer 계약 | GitHub (PR/이슈) |
@@ -244,6 +244,11 @@ Zeus는 원문에서 수량의 단위·변환 시점·환경별 실행 조건을
 | **입력** | sections/index.md | 사용자 지시 | 사용자 지시 |
 | **병렬** | Wave 기반 | PM이 독립 작업만 분배 | 외부 보드에서 분배 |
 
+`/agent-team`은 기본 활성 진입점입니다. 다이달로스(`workpm`)는 source-only 모듈이라 기본 설치에서는
+`/workpm`·`/daedalus`가 등록되지 않습니다. “다이달로스로 결제 기능 구현해줘”처럼 이름으로 요청하면
+에이전트가 `SKILLS-CATALOG.md`에서 원본을 찾아 읽습니다. `/daedalus --mcp`를 포함한 slash 호출은
+`--include-source-only-skills`로 설치해 등록한 뒤에 쓸 수 있습니다.
+
 읽기 전용 탐색은 Claude `Explore` / Codex `explorer` / Antigravity `research` / Grok `explore`, 파일 변경과 명령 실행은 Claude `general-purpose` / Codex `worker` / Antigravity Main 또는 명시적으로 정의한 쓰기 에이전트 / Grok `general-purpose`로 매핑합니다.
 
 정상 위임 경로에서 메인은 업무 분장·의존성 조율·사용자 소통·검증과 통합을 맡고, 구현·관련
@@ -302,7 +307,7 @@ activity log에 남기며 완료 권한은 기존 통합 게이트에 있습니�
 
 | 종류 | 이름 | 역할 |
 |------|------|------|
-| **스킬** | workpm | 네이티브 PM 흐름, 역할 분배, 검증 |
+| **source-only 모듈** | workpm | 네이티브 PM 흐름, 역할 분배, 검증. 이름으로 요청하면 카탈로그에서 직접 로드 |
 | **source-only 모듈** | orchestrator | 공통 PM·실행 방식 비교 계약. MCP를 선택한 경우에만 태스크 보드·파일 락 사용 |
 | **커맨드** | workpm | PM 모드 (현재 CLI의 네이티브 작업자, 없으면 메인 순차 실행) |
 | **커맨드** | workpm-mcp | hard lock·외부 태스크 보드·혼합 CLI가 필요할 때의 MCP 정책 모드 |

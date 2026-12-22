@@ -44,6 +44,9 @@ test("OpenCode install is repeatable, preserves personal aliases and restores ru
   assert.match(config.command.poseidon.template, /agent-team.*\$ARGUMENTS/s);
   assert.match(config.command.mnemo.template, /mnemo/);
   assert.equal(config.command["grok-mnemo"], undefined);
+  // source-only로 내린 다이달로스는 명령으로도 별칭으로도 등록하지 않는다.
+  assert.equal(config.command.workpm, undefined);
+  assert.equal(config.command.daedalus, undefined);
   assert.equal(typeof (await import(pathToFileURL(f.plugin))).default, "function");
   f.run("--uninstall");
   f.run("--uninstall");

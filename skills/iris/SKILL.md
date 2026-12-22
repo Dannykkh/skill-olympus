@@ -25,7 +25,7 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 |------|-----------|
 | 기존·새 프로그램에 REST API나 MCP만 설계·구현·점검 | **/iris** |
 | 새 제품 전체 설계 (인터뷰·DB·화면·QA까지) | `/zephermine` — Step 17·17A가 같은 명세를 만든다 |
-| API·MCP 밖의 기능(화면·배치 등)까지 함께 구현 | `/daedalus` — 같은 명세 폴더를 규약으로 읽는다 |
+| API·MCP 밖의 기능(화면·배치 등)까지 함께 구현 | 다이달로스(source-only `workpm`) — 이름으로 요청하며, 같은 명세 폴더를 규약으로 읽는다 |
 | 설계 산출물 전체(spec·QA·도면 포함) 대비 감리 | `/argos` — Phase 3·3A가 같은 명세를 대조한다 |
 | 프론트↔백엔드 실제 연동 (CORS·JWT·프록시·업로드) | `api-tester` |
 
@@ -65,7 +65,7 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 - **MCP**는 `mcp-spec-guide.md`의 `## Conventions`와 `## 구현 중 도구 추가/변경 규칙`을 따릅니다. 도구 스키마는 가능하면 구현된 엔드포인트 스키마나 내부 명령의 타입에서 생성합니다.
 - **Code Mode를 골랐다면** Cloudflare Workers에서는 Agents SDK의 `@cloudflare/codemode`(OpenAPI 문서가 있으면 `openApiMcpServer()`, 기존 MCP 서버를 감싸면 `codeMcpServer()`)를 씁니다. Workers가 아니면 외부 네트워크를 막고 시간·메모리 한도를 거는 격리 샌드박스를 따로 정해야 하므로, 그 선택을 막는 수단과 함께 확인받습니다.
 - **동작을 확인하는 테스트를 추가한다.** 프로젝트 테스트 도구로 목록 크기 상한과 허용 안 된 정렬의 400, 권한 없는 호출의 거부, 공통 에러 형식을 확인합니다. MCP는 `tools/list` 결과가 명세의 도구와 같은지, 권한 없는 사용자의 도구 호출이 거부되는지, 실행 에러가 `isError: true`와 모델용 문구로 오는지를 확인합니다.
-- 화면·배치처럼 API·MCP 밖까지 바꿔야 하면 그 부분은 같은 명세 폴더를 `/daedalus`에 넘깁니다. 다이달로스는 planning_dir의 `api-spec.md`·`mcp-spec.md`를 그 작업의 규약으로 읽습니다.
+- 화면·배치처럼 API·MCP 밖까지 바꿔야 하면 그 부분은 같은 명세 폴더를 다이달로스(source-only `workpm`)에 넘깁니다. 다이달로스는 planning_dir의 `api-spec.md`·`mcp-spec.md`를 그 작업의 규약으로 읽습니다.
 
 ### 4. 점검
 

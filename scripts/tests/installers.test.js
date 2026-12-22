@@ -318,12 +318,12 @@ test("codex-only install.bat succeeds without a preexisting .claude directory", 
     RUNTIME_SKILL_EXCLUSIONS.codex,
   ).skillNames;
   assert.deepEqual(codexManifest.managedSkills, expectedCodexSkills);
-  assert.equal(codexManifest.managedSkills.length, 24);
+  assert.equal(codexManifest.managedSkills.length, 23);
   const codexSkillsCatalog = fs.readFileSync(
     path.join(tempHome, ".codex", "SKILLS-CATALOG.md"),
     "utf8",
   );
-  assert.match(codexSkillsCatalog, /기본 활성 스킬: 24개/);
+  assert.match(codexSkillsCatalog, /기본 활성 스킬: 23개/);
   assert.match(codexSkillsCatalog, expectedSourceOnlySkillPattern);
   assert.match(codexSkillsCatalog, /\.olympus\/source-skills\/docx\/SKILL\.md/);
   assertDormantOrchestratorModule(path.join(tempHome, ".codex"), "Codex");
@@ -337,7 +337,7 @@ test("codex-only install.bat succeeds without a preexisting .claude directory", 
     path.join(tempHome, ".claude", "SKILLS-CATALOG.md"),
     "utf8",
   );
-  assert.match(grokCompatCatalog, /기본 활성 스킬: 25개/);
+  assert.match(grokCompatCatalog, /기본 활성 스킬: 24개/);
   assert.match(grokCompatCatalog, expectedSourceOnlySkillPattern);
   assert.match(grokCompatCatalog, /\.olympus\/source-skills\/docx\/SKILL\.md/);
   assertConsistencyAuditInstallation(path.join(tempHome, ".claude"), grokCompatCatalog);
@@ -1240,11 +1240,10 @@ test("shared runtime skill policy is fail-closed with narrow and full opt-ins", 
     "seo-audit",
     "themis",
     "video-maker",
-    "workpm",
     "zephermine",
     "zeus",
   ]);
-  assert.equal(DEFAULT_RUNTIME_SKILL_ALLOWLIST.length, 28);
+  assert.equal(DEFAULT_RUNTIME_SKILL_ALLOWLIST.length, 27);
   assert.deepEqual(RUNTIME_SKILL_ADDITIONS.codex, [
     "agent-team-codex",
     "codex-mnemo",
@@ -1288,7 +1287,7 @@ test("shared runtime skill policy is fail-closed with narrow and full opt-ins", 
       DEFAULT_RUNTIME_SKILL_ALLOWLIST,
       RUNTIME_SKILL_EXCLUSIONS[runtime],
     );
-    assert.equal(selection.skillNames.length, runtime === "claude" ? 25 : 24);
+    assert.equal(selection.skillNames.length, runtime === "claude" ? 24 : 23);
     for (const required of [
       ...DEFAULT_COMMON_RUNTIME_SKILLS,
       ...RUNTIME_SKILL_ADDITIONS[runtime],
@@ -1325,7 +1324,7 @@ test("Claude skill sync installs only the allowlist and catalogs source-only pat
   const managed = JSON.parse(
     fs.readFileSync(path.join(tempHome, ".claude-skills-sync-manifest.json"), "utf8"),
   ).managedSkills;
-  assert.equal(managed.length, 25);
+  assert.equal(managed.length, 24);
   assert.equal(fs.existsSync(path.join(tempHome, "skills", "zephermine", "SKILL.md")), true);
   assert.equal(fs.existsSync(path.join(tempHome, "skills", "docx", "SKILL.md")), false);
   assert.equal(fs.existsSync(localSkill), true);
@@ -1338,7 +1337,7 @@ test("Claude skill sync installs only the allowlist and catalogs source-only pat
   );
 
   const catalog = fs.readFileSync(path.join(tempHome, "SKILLS-CATALOG.md"), "utf8");
-  assert.match(catalog, /기본 활성 스킬: 25개/);
+  assert.match(catalog, /기본 활성 스킬: 24개/);
   assert.match(catalog, expectedSourceOnlySkillPattern);
   assert.match(catalog, /\| zephermine \| active \|/);
   assert.match(catalog, /\| docx \| source-only \|/);
@@ -1399,10 +1398,10 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
   const manifest = JSON.parse(
     fs.readFileSync(path.join(cliHome, ".olympus-sync-manifest.json"), "utf8"),
   );
-  assert.equal(manifest.managedSkills.length, 24);
+  assert.equal(manifest.managedSkills.length, 23);
   assert.equal("managedAgents" in manifest, false);
   const skillsCatalog = fs.readFileSync(path.join(cliHome, "SKILLS-CATALOG.md"), "utf8");
-  assert.match(skillsCatalog, /기본 활성 스킬: 24개/);
+  assert.match(skillsCatalog, /기본 활성 스킬: 23개/);
   assert.match(skillsCatalog, expectedSourceOnlySkillPattern);
   const resources = path.join(skillsHome, ".olympus");
   assert.equal(fs.readFileSync(path.join(resources, "SKILLS-CATALOG.md"), "utf8"), skillsCatalog);

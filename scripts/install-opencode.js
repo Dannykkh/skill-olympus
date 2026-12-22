@@ -17,7 +17,7 @@ function commands() {
   const routes = {
     ...Object.fromEntries(names.map(name => [name, name])),
     chronos: "auto-continue-loop", aphrodite: "design-plan", poseidon: "agent-team",
-    qpassenger: "minos", closer: "clio", daedalus: "workpm", hermes: "biz-strategy", athena: "ceo",
+    qpassenger: "minos", closer: "clio", hermes: "biz-strategy", athena: "ceo",
   };
   return [
     "export default async function OlympusCommands() {",

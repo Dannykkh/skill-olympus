@@ -59,7 +59,6 @@ Antigravity CLI의 전역 스킬 루트는 `~/.gemini/antigravity-cli`이다. �
 | `/clio`, 클리오, `/closer`, 클로저 | `clio` |
 | `/themis`, 테미스 | `themis` |
 | `/agent-team`, `/poseidon`, 포세이돈, poseidon | `agent-team` |
-| `/daedalus`, 다이달로스, workpm, workpm-mcp, pmworker | `workpm` |
 | `/argos`, 아르고스 | `argos` |
 | `/iris`, 이리스 | `iris` |
 | `/hermes`, 헤르메스 | `biz-strategy` |
@@ -67,7 +66,7 @@ Antigravity CLI의 전역 스킬 루트는 `~/.gemini/antigravity-cli`이다. �
 | `/mnemo`, 므네모, mnemo | `antigravity-mnemo` |
 | `/video-maker`, 비디오메이커, 영상 제작 요청 | `video-maker` |
 
-`/loop`는 Chronos 별칭으로 사용하지 않는다. 영상 요청은 `video-maker`로 진입하며 HyperFrames 번들은 필요한 내부 모듈로 읽는다.
+`/loop`는 Chronos 별칭으로 사용하지 않는다. 영상 요청은 `video-maker`로 진입하며 HyperFrames 번들은 필요한 내부 모듈로 읽는다. 다이달로스(`workpm`)는 source-only이므로 이름으로 요청받으면 카탈로그의 '읽을 경로'로 읽는다.
 
 ## 위임
 

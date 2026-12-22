@@ -219,7 +219,6 @@
     { "id": "excalidraw", "tags": ["*"], "priority": "optional" },
     { "id": "excel2md", "tags": ["*"], "priority": "optional" },
     { "id": "explain", "tags": ["*"], "priority": "optional" },
-    { "id": "find-skills", "tags": ["*"], "priority": "optional" },
     { "id": "game-changing-features", "tags": ["*"], "priority": "optional" },
     { "id": "antigravity", "tags": ["*"], "priority": "optional" },
     { "id": "antigravity-mnemo", "tags": ["*"], "priority": "optional" },

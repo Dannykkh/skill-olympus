@@ -33,6 +33,10 @@ const DEFAULT_DISABLED_BROAD_CODING_SKILLS = Object.freeze([
 // The disqualifier is being *only* a stage — see DROPPED_INTERNAL_MODULES in
 // tests/source-only-module-routing.test.js for modules that harnesses read by
 // exact path (argos reads ui-ux-auditor, clio reads mermaid-diagrams, and so on).
+//
+// workpm (Daedalus) left this list in 2026-12 under condition 4: team work now
+// starts from agent-team, and a separate PM run is rarely invoked. It remains a
+// source-only skill, and zeus still reads orchestrator/commands/workpm.md.
 const DEFAULT_COMMON_RUNTIME_SKILLS = Object.freeze([
   "api-tester",
   "argos",
@@ -53,7 +57,6 @@ const DEFAULT_COMMON_RUNTIME_SKILLS = Object.freeze([
   "seo-audit",
   "themis",
   "video-maker",
-  "workpm",
   "zephermine",
   "zeus",
 ]);

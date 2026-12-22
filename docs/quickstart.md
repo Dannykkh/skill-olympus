@@ -42,7 +42,7 @@ bash ./install-openclaw.sh
 bash ./install-hermes.sh
 ```
 
-각 호스트에는 공통 활성 스킬 19개와 공개 source-only 모듈 79개가 설치됩니다. 기존 네 CLI용
+각 호스트에는 공통 활성 스킬 21개와 공개 source-only 모듈 79개가 설치됩니다. 기존 네 CLI용
 런타임 어댑터, 플러그인, 훅, Mnemo, MCP, 사용자 정의 에이전트는 포함하지 않습니다.
 
 ### 기존 설치 업데이트
@@ -57,7 +57,7 @@ git pull
 macOS/Linux에서는 `git pull && ./install.sh`을 실행합니다. `--uninstall` 후 재설치는 설치가
 깨졌거나 Olympus가 관리하는 훅·MCP 등록까지 처음부터 다시 구성할 때만 사용합니다.
 
-source-only는 삭제되거나 구버전으로 남은 스킬이 아니라, 현재 원본을 자동 탐색 레지스트리 밖의 카탈로그 경로에 보관하는 상태입니다. 공개 추적 스킬 소스 107개는 기본 allowlist 합집합 28개(사용자 진입점 22개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나뉩니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Codex와 Antigravity 각각 103개(활성 24 + source-only 79), Claude 104개(활성 25 + source-only 79), OpenClaw과 Hermes Agent 각각 101개(활성 22 + source-only 79)입니다. 이는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. Grok의 논리 정책은 103개지만 실제 설치 표면은 Claude 공유 디렉터리의 활성 25개를 읽습니다. 내부 전용 `deploymonitor`는 로컬에만 있고 공개 배포에서 제외됩니다. 활성 하네스는 필요한 내부 모듈을 카탈로그의 정확한 경로에서 직접 읽습니다. 사용자가 source-only 기능을 자연어로 요청해도 같은 방식으로 정확한 `SKILL.md`를 찾아 적용하며, 해당 이름의 slash 호출이 필요할 때만 `--include-source-only-skills`로 활성화합니다. Olympus 사용자 정의 에이전트는 기본 등록 0개이고 참고 소스 42개는 모두 source-only입니다. 일반 분업은 통합 CLI의 네이티브 서브에이전트를 사용하며, 에이전트를 활용하는 스킬은 읽기 전용 탐색자와 쓰기 작업자를 구분하고 공유 상태는 메인 컨텍스트가 소유합니다.
+source-only는 삭제되거나 구버전으로 남은 스킬이 아니라, 현재 원본을 자동 탐색 레지스트리 밖의 카탈로그 경로에 보관하는 상태입니다. 공개 추적 스킬 소스 106개는 기본 allowlist 합집합 27개(사용자 진입점 21개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나뉩니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Codex와 Antigravity 각각 102개(활성 23 + source-only 79), Claude 103개(활성 24 + source-only 79), OpenClaw과 Hermes Agent 각각 100개(활성 21 + source-only 79)입니다. 이는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. Grok의 논리 정책은 102개지만 실제 설치 표면은 Claude 공유 디렉터리의 활성 24개를 읽습니다. 내부 전용 `deploymonitor`는 로컬에만 있고 공개 배포에서 제외됩니다. 활성 하네스는 필요한 내부 모듈을 카탈로그의 정확한 경로에서 직접 읽습니다. 사용자가 source-only 기능을 자연어로 요청해도 같은 방식으로 정확한 `SKILL.md`를 찾아 적용하며, 해당 이름의 slash 호출이 필요할 때만 `--include-source-only-skills`로 활성화합니다. Olympus 사용자 정의 에이전트는 기본 등록 0개이고 참고 소스 42개는 모두 source-only입니다. 일반 분업은 통합 CLI의 네이티브 서브에이전트를 사용하며, 에이전트를 활용하는 스킬은 읽기 전용 탐색자와 쓰기 작업자를 구분하고 공유 상태는 메인 컨텍스트가 소유합니다.
 
 ---
 
@@ -73,7 +73,7 @@ source-only는 삭제되거나 구버전으로 남은 스킬이 아니라, 현�
 설계              구현                 검증               배포
 ────────         ─────────           ──────────        ─────────────────────
 /zephermine  →   /agent-team    →   /minos →  "Docker 배포 환경 만들어줘"
-                 (또는 workpm)                 (source-only 직접 로드)
+                                               (source-only 직접 로드)
 ```
 
 | 단계 | 진입점/요청 | 하는 일 |
@@ -108,7 +108,7 @@ source-only는 삭제되거나 구버전으로 남은 스킬이 아니라, 현�
 | `/zeus` | 전자동 7단계 — 파싱→젭마인→agent-team/workpm→아르고스→Docker→미노스→증거 보고. Hermes/Athena/Clio는 암묵 호출하지 않음 |
 | `/zephermine` | 심층 인터뷰 → 설계 스펙 생성 |
 | `/agent-team` | 4-CLI 네이티브 병렬 구현. 런타임별 팀/서브에이전트 프리미티브 사용 |
-| `workpm` | 설계 없이 바로 구현하는 네이티브 PM 흐름. hard lock·외부 보드·혼합 CLI는 명시적 MCP 모드 사용 |
+| `다이달로스로 결제 기능 구현해줘` | source-only 모듈 `workpm`(다이달로스)을 카탈로그에서 직접 읽어 설계 없이 바로 구현하는 네이티브 PM 흐름. `/workpm`·`/daedalus` slash는 `--include-source-only-skills` opt-in 후 사용. hard lock·외부 보드·혼합 CLI는 명시적 MCP 모드 사용 |
 | `/minos` | QA 시나리오 → Playwright 테스트 → 자동 수정 루프 |
 
 ### 코드 품질

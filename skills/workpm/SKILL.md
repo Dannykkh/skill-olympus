@@ -4,7 +4,7 @@ description: >
   다이달로스(Daedalus) — 설계 없이 바로 구현할 때 사용하는 5단계 PM. 리서치, 제안, 도면,
   구현, 검증을 자체 진행하며 Claude, Codex, Antigravity, Grok의 내장 탐색자·작업자를 우선 사용한다.
   Antigravity의 일반 장기 팀 작업은 /teamwork-preview를 우선하고, 이 스킬은 5단계 장부와 산출물이 필요할 때 사용한다.
-  /workpm 또는 /daedalus로 실행한다.
+  기본 설치에서는 source-only 모듈이며 다이달로스·workpm 이름으로 요청한다. --include-source-only-skills로 등록하면 /workpm으로 실행한다.
 ---
 
 # Daedalus (다이달로스) — 현장감독 PM
@@ -13,6 +13,8 @@ description: >
 > 설계 도면 없이도 직접 리서치하고, 제안하고, 도면을 그린 뒤 시공합니다.
 
 **공식 호출명:** `/workpm` (별칭: `/daedalus`, `다이달로스`)
+
+기본 설치에서는 source-only 모듈입니다. "다이달로스로 …"처럼 이름으로 요청하면 스킬 카탈로그의 경로로 이 문서를 읽습니다. `/workpm` slash 명령은 `--include-source-only-skills`로 설치했을 때 등록됩니다.
 
 정상 위임 경로에서 메인은 업무 분장·의존성 조율·사용자 소통·결과 검증과 통합을 맡고,
 구현과 관련 테스트는 작업자가 수행합니다. 분장·작업자 수명 기준의 정본은

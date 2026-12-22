@@ -14,10 +14,10 @@ bash install.sh --llm opencode
 
 | 항목 | 위치와 역할 |
 |---|---|
-| 공유 스킬 | `~/.claude/skills`의 공통 스킬 22개와 `agent-team`, `mnemo`, `grok-mnemo`가 보인다. Grok 전용 훅을 OpenCode에서 실행하지 않는다. |
+| 공유 스킬 | `~/.claude/skills`의 공통 스킬 21개와 `agent-team`, `mnemo`, `grok-mnemo`가 보인다. Grok 전용 훅을 OpenCode에서 실행하지 않는다. |
 | 내부 모듈 | `~/.claude/SKILLS-CATALOG.md`에서 정확한 경로를 찾아 읽는다. `--include-source-only-skills`는 Claude와 Grok의 공유 목록도 변경한다. |
 | 전역 규칙 | `~/.config/opencode/AGENTS.md`의 `OPENCODE-MNEMO` 블록 |
-| 전용 플러그인 | `plugins/opencode-mnemo.js`는 완료된 답변을 저장한다. `plugins/olympus-commands.js`는 명령 24개와 별칭 8개를 등록하고 동명 사용자 명령을 우선한다. |
+| 전용 플러그인 | `plugins/opencode-mnemo.js`는 완료된 답변을 저장한다. `plugins/olympus-commands.js`는 명령 23개와 별칭 7개를 등록하고 동명 사용자 명령을 우선한다. |
 | 선택 MCP | `--register-mcp`를 줄 때만 `plugins/olympus-mcp.js`가 Playwright와 Orchestrator를 연결한다. [검증과 제거](../mcp-configs/README.md)를 참고한다. |
 
 설치 경로는 `OPENCODE_CONFIG_DIR`, `$XDG_CONFIG_HOME/opencode`, `~/.config/opencode` 순서로 정한다.

@@ -93,7 +93,9 @@ test("iris reads the zephermine guides as the single source and hands off broade
   assert.match(skill, /skills\/zephermine\/references\/mcp-spec-guide\.md/);
   assert.match(skill, /`NOT RUN`/);
   assert.match(skill, /`\/argos`/);
-  assert.match(skill, /`\/daedalus`/);
+  // 다이달로스는 source-only라 slash가 아니라 이름과 모듈명으로 넘긴다.
+  assert.match(skill, /다이달로스\(source-only `workpm`\)/);
+  assert.doesNotMatch(skill, /`\/daedalus`/);
   assert.match(skill, /`api-tester`/);
   assert.doesNotMatch(skill, /\*\*노출은 기본으로 꺼짐\.\*\*/);
 });
