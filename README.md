@@ -456,6 +456,10 @@ and her remembering crosses every session, every CLI, every dawn.
 
 ## Recent changes
 
+**[v7.24.0](CHANGELOG.md#7240---2026-12-26)** recovers missed **Antigravity and Grok** conversations. When you open a project in Claude Code, the session-start hook now fills in turns missing from that project's last 7 days for Claude Code, Codex, Antigravity and Grok. It uses the same record markers as the live hooks, so running it again adds nothing. Antigravity also saves an earlier answer to the same request that its Stop hook missed. Antigravity recovery needs Node.js 22.13 or later.
+
+Claude recovery now works for projects whose path contains spaces, dots or non-ASCII letters. For OpenCode, `node hooks/opencode-recover.cjs` counts missed turns from before the plugin was installed and saves them once you add `--project-root <path>`. See [older conversations](skills/mnemo/references/record-storage.md). Update the checkout and rerun `install.bat` or `bash install.sh`.
+
 **[v7.23.0](CHANGELOG.md#7230---2026-12-23)** adds a **skill safety check**. Every push runs `scripts/skill-safety-check.js` over the tracked files, and the badge at the top of this page shows the result. Its eight rules come from the December 2026 skills.sh campaign that spread a Windows infostealer through cloned skills. A pass means those markers are absent; it is not a malware scan. See [what it checks and what it does not](#skill-safety-check).
 
 **Daedalus (`workpm`) is now a source-only module**, so a default install no longer registers `/workpm` or `/daedalus`. Ask for it by name ("use Daedalus to …") or install with `--include-source-only-skills`. `find-skills` was removed, and Olympus workflows install an external skill only after you approve that specific source. Update the checkout and rerun `install.bat` or `bash install.sh`.

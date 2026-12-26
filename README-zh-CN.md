@@ -369,6 +369,12 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## v7.24.0 — 恢复 Antigravity 和 Grok 遗漏的对话
+
+在 Claude Code 中打开项目时，会话启动钩子会检查该项目最近 7 天的记录，并补上 Claude Code、Codex、Antigravity 和 Grok 遗漏的轮次。它使用与实时保存相同的记录标记，因此重复运行不会产生重复内容。如果 Antigravity 的 Stop 钩子漏掉了同一请求的较早回答，会在保存下一个回答时一并补上。恢复 Antigravity 对话需要 Node.js 22.13 或更高版本。
+
+路径中包含空格、点或非 ASCII 字符的项目现在也能恢复 Claude 对话。对于 OpenCode，运行 `node hooks/opencode-recover.cjs` 可统计安装插件之前遗漏的轮次，加上 `--project-root <路径>` 则会保存。更早的对话请参阅[记录存储约定](skills/mnemo/references/record-storage.md)。更新检出目录后重新运行 `install.bat` 或 `bash install.sh`。
+
 ## v7.23.0 — 新增技能安全检查，Daedalus 改为 source-only
 
 每次推送都会运行 `scripts/skill-safety-check.js` 检查所有受跟踪的文件，README 顶部的徽章显示结果。八条规则来自 2026 年 12 月的 skills.sh 攻击活动，该活动通过克隆技能传播 Windows 信息窃取程序。通过只表示没有发现这些特征，并不是恶意软件扫描。详见[检查范围与限制](#技能安全检查)。

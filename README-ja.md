@@ -382,6 +382,12 @@ GitHubでStarを付けてもらえると、ほかの個人開発者にも見つ�
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## v7.24.0 — Antigravity と Grok の抜けた会話を復旧
+
+Claude Code でプロジェクトを開くと、セッション開始フックがそのプロジェクトの直近 7 日間を確認し、Claude Code、Codex、Antigravity、Grok で抜けていたターンを補います。リアルタイム保存と同じ記録マーカーを使うため、再実行しても重複しません。Antigravity は、同じ依頼への以前の回答を Stop フックが取りこぼした場合、次の回答と一緒に保存します。Antigravity の復旧には Node.js 22.13 以降が必要です。
+
+パスに空白、ドット、ASCII 以外の文字を含むプロジェクトでも Claude の会話を復旧できるようになりました。OpenCode では `node hooks/opencode-recover.cjs` でプラグイン導入前に抜けたターンを数え、`--project-root <パス>` を付けると保存します。さらに古い会話については[記録の保存仕様](skills/mnemo/references/record-storage.md)を参照してください。チェックアウトを更新してから `install.bat` または `bash install.sh` を再実行してください。
+
 ## v7.23.0 — スキル安全チェックを追加、Daedalus は source-only に
 
 プッシュのたびに `scripts/skill-safety-check.js` が追跡対象の全ファイルを検査し、README 冒頭のバッジが結果を示します。8 つのルールは、複製スキルで Windows 向け情報窃取マルウェアを配布した 2026 年 12 月の skills.sh キャンペーンの手口に基づきます。合格はそれらの痕跡がないことを示すだけで、マルウェアスキャンではありません。[検査範囲と限界](#スキル安全チェック)を確認してください。

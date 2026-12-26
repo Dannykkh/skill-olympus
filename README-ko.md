@@ -455,6 +455,10 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 
 ## 최근 변경
 
+**[v7.24.0](CHANGELOG.md#7240---2026-12-26)**부터 빠진 **Antigravity·Grok** 대화도 복구합니다. Claude Code로 프로젝트를 열면 세션 시작 훅이 그 프로젝트의 최근 7일을 확인해 Claude Code·Codex·Antigravity·Grok에서 빠진 턴을 채웁니다. 실시간 저장과 같은 기록 표식을 쓰므로 다시 실행해도 중복되지 않습니다. Antigravity는 같은 요청에 대한 앞선 답을 Stop 훅이 놓쳤을 때 다음 답과 함께 저장합니다. Antigravity 복구에는 Node.js 22.13 이상이 필요합니다.
+
+경로에 공백·점·한글이 있는 프로젝트에서도 Claude 대화를 복구합니다. OpenCode는 `node hooks/opencode-recover.cjs`로 플러그인 설치 전에 빠진 턴을 세고, `--project-root <경로>`를 붙이면 저장합니다. 더 오래된 대화를 복구하는 방법은 [레코드 저장 계약](skills/mnemo/references/record-storage.md)을 확인하세요. 체크아웃을 업데이트한 뒤 `install.bat` 또는 `bash install.sh`를 다시 실행하세요.
+
 **[v7.23.0](CHANGELOG.md#7230---2026-12-23)**부터 **스킬 안전 점검**이 추가됩니다. 푸시할 때마다 `scripts/skill-safety-check.js`가 추적 파일 전체를 검사하고, 이 문서 맨 위의 배지가 결과를 보여 줍니다. 규칙 8개는 복제 스킬로 Windows 정보 탈취 프로그램을 퍼뜨린 2026년 12월 skills.sh 캠페인의 수법에서 가져왔습니다. 통과는 그 표식이 없다는 뜻이며 악성 코드 검사는 아닙니다. [검사 범위와 한계](#스킬-안전-점검)를 확인하세요.
 
 **다이달로스(`workpm`)는 source-only 모듈로 바뀌었습니다.** 기본 설치에서는 `/workpm`과 `/daedalus`가 등록되지 않습니다. "다이달로스로 …"처럼 이름으로 요청하거나 `--include-source-only-skills`로 설치하세요. `find-skills`는 삭제했고, Olympus 워크플로는 사용자가 특정 출처를 승인한 뒤에만 외부 스킬을 설치합니다. 체크아웃을 업데이트한 뒤 `install.bat` 또는 `bash install.sh`를 다시 실행하세요.
