@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.24.0] - 2026-12-26
+
+### Features
+
+- **Antigravity and Grok recovery**: two new commands save turns the live hooks missed, `skills/antigravity-mnemo/scripts/reconcile_antigravity_conversations.js` and `skills/grok-mnemo/scripts/reconcile_grok_conversations.js`. Without `--project-root <path>` they only count. With it they write one project's missing turns to the files of their original dates. The default range is 7 days; use `--days N` or `--all` for more. They build the same markers as the live hooks, so a rerun adds nothing, and records from before those markers are matched by role, text and date. (730af84)
+- The Claude Code **SessionStart** hook now runs both commands for the current project's last 7 days, next to the existing Claude and Codex recovery. (730af84)
+- **OpenCode recovery**: `node hooks/opencode-recover.cjs` counts turns that are missing from before the plugin was installed, and saves them with `--project-root <path>`. It is not run automatically. (778be42)
+
+### Bug Fixes
+
+- **Antigravity** answers could go unsaved when a background-task notice followed within seconds. The Stop hook now also saves finished answers to the same request that an earlier Stop missed. (730af84)
+- **Claude Code recovery** skipped projects whose path contains spaces, dots or non-ASCII letters, because it computed a different transcript folder name than Claude Code does. (aa2e9af)
+
+### Upgrade Notes
+
+- Update the checkout and rerun `install.bat` or `bash install.sh`, then restart open CLI sessions.
+- Opening a project in Claude Code can now add up to 7 days of missed Antigravity and Grok turns to its `conversations/` folder. Recovered turns are appended to the file of their original date, so entries in one file may not be in time order. Set `MNEMO_DISABLE=1` to turn recording and recovery off.
+- Antigravity recovery needs Node.js 22.13 or later for `node:sqlite`.
+
+### Documentation
+
+- The English, Korean, Japanese and Simplified Chinese READMEs describe the recovery changes. The record storage contract lists the recovery command for each CLI.
+
+### Validation and Scope
+
+- 600 repository Node tests and 354 Mnemo and Codex Python tests passed. Two Node tests timed out while the suites ran in parallel and passed when run alone.
+- Five of the 29 Orchestrator MCP server tests failed on the release machine because its installed `better-sqlite3` was built for an older Node.js version. The server code did not change in this release.
+- The recovery commands were run on real history: 656 missed Antigravity turns were saved across 15 projects, existing text was unchanged, and a second count found none missing. Grok recovery was checked in tests and as a count only, not by writing to a real project.
+- The Windows installation completed for the five CLI targets, and all installer checks passed. The macOS and Linux installation was not run.
+- Recovery skips subagent sessions, cancelled turns, and Antigravity conversations that have no recorded workspace folder. OpenCode recovery reads the JSON session storage of OpenCode 1.1.11 and stops with an error on any other layout.
+- The release includes nine ZIPs, covering the skills changed since v7.22.0: Agent Team, Iris, Orchestrator, WorkPM, Zephermine and four Mnemo packages.
+
 ## [7.23.0] - 2026-12-23
 
 ### Features
