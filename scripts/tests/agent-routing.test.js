@@ -9,8 +9,6 @@ const skillRoots = [
   "agent-team",
   "agent-team-codex",
   "auto-continue-loop",
-  "workpm",
-  "orchestrator",
   "argos",
   "clio",
   "zephermine",

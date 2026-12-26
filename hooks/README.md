@@ -30,7 +30,7 @@ Bash 버전에는 `jq`가 필요합니다. Windows PowerShell에서는 같은 �
 | save-conversation | 사용자 입력 저장 | UserPromptSubmit |
 | save-response | Assistant 응답 저장 (코드 블록 제거, 2000자) | Stop |
 | loop-stop | Chronos 강제 루프 가드 (Claude 전용) | Stop |
-| orchestrator-detector.js | Zeus·Agent Team·WorkPM 실행 요청에만 정본 경로 안내. 설명·거절·다른 명령·시스템 알림은 제외 | UserPromptSubmit |
+| orchestrator-detector.js | Zeus·Agent Team 실행 요청에만(다이달로스·workpm은 Agent Team으로) 정본 경로 안내. 설명·거절·다른 명령·시스템 알림은 제외 | UserPromptSubmit |
 | protect-files | 중요 파일 보호 | PreToolUse (Write/Edit) |
 | check-new-file | 새 파일 생성 검토 | PreToolUse (Write) |
 | validate-code | 코드 품질 검사 | PostToolUse (Write/Edit) |

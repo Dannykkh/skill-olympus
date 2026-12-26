@@ -13,7 +13,6 @@ const ALL_BUNDLES = [
   "zephermine",
   "agent-team",
   "mnemo",
-  "orchestrator",
   "mcp",
 ];
 

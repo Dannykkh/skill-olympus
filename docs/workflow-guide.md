@@ -11,14 +11,10 @@
 ─────────────     ─────────────────      ─────────────        ──────────────
                   ┌ /agent-team ──┐
 /zephermine ──→   │ (CLI 네이티브) │ ──→  /minos ──→  Docker 배포 요청
-                  ├ workpm ───────┤                       (source-only 직접 로드)
-                  │ (source-only)  │
-                  └──────┬────────┘
-                         └ 필요 시 Orchestrator MCP
-                           (hard lock·외부 보드·cross-CLI)
+(없으면 자유 모드)  └───────────────┘                       (source-only 직접 로드)
 ```
 
-기본 활성 slash 진입점은 파이프라인 하네스와 런타임 어댑터에만 제공됩니다. `workpm`(다이달로스), `docker-deploy`, `mermaid-diagrams`, `documentation-and-adrs`, `code-reviewer` 같은 source-only 기능은 자연어로 요청하면 카탈로그의 정확한 `SKILL.md`를 직접 읽어 적용합니다. 해당 이름의 slash 호출이 필요할 때만 `--include-source-only-skills`로 활성화합니다.
+기본 활성 slash 진입점은 파이프라인 하네스와 런타임 어댑터에만 제공됩니다. `docker-deploy`, `mermaid-diagrams`, `documentation-and-adrs`, `code-reviewer` 같은 source-only 기능은 자연어로 요청하면 카탈로그의 정확한 `SKILL.md`를 직접 읽어 적용합니다. 해당 이름의 slash 호출이 필요할 때만 `--include-source-only-skills`로 활성화합니다.
 
 Antigravity에서는 네이티브 workflow가 단순 요청을 먼저 소유합니다. `/goal`은 지속성, `/plan`과
 `/grill-me`는 가벼운 계획·인터뷰, `/teamwork-preview`는 가용한 일반 장기 팀 작업, `/learn`은 최근
@@ -33,7 +29,7 @@ Antigravity에서는 네이티브 workflow가 단순 요청을 먼저 소유합�
 | **설계** | `/zephermine` | 스펙(시스템 역할 표), 기능 모듈 섹션(Module Contract) + 하네스, QA 시나리오, API 명세(허용 역할), DB 스키마, 역할 레인 도면, RBAC 매트릭스 | **무엇**을 만드는가? |
 | **디자인** | `/aphrodite` | 요청 결정 계층 판정, 루트 `PRODUCT.md`(대상·범위·출처 라벨), 시각 탐색 전 와이어프레임 판단 결과, Experience Contract, 레이아웃 청사진, 역할별 화면 변형표, DESIGN.md; 대표 모션·복제 시 입력 trace와 장면별 검증 | **무엇을 먼저 보고 어떻게 움직이며 어떻게 느끼는가?** |
 | **아키텍처** | `아키텍처를 검토하고 ADR로 기록해줘` | ADR, 기술 스택 결정 | **어떤 구조**로 만드는가? |
-| **구현** | `/agent-team` (설계 없이 시작하면 source-only `workpm`을 “다이달로스로 …”로 요청) | 소스 코드 | **코드**를 작성 |
+| **구현** | `/agent-team` (설계가 없으면 자유 모드) | 소스 코드 | **코드**를 작성 |
 | **검증** | `/minos` | 테스트 코드, QA 보고서 | **동작**하는가? |
 | **배포** | `Docker 배포 환경 만들어줘` | Dockerfile, docker-compose, install.bat | **어떻게 배포**하는가? |
 
@@ -41,7 +37,7 @@ Antigravity에서는 네이티브 workflow가 단순 요청을 먼저 소유합�
 
 공개 사업·서비스·브랜드 사이트는 [아프로디테 공개 사이트 가이드](../skills/design-plan/references/public-site-guide.md)의
 조건부 확장을 사용합니다. 젭마인은 방문자·오퍼·주요 전환·페이지/기능·필요한 출시 조건을 정하고,
-아프로디테는 사실 기반 카피·브랜드 신뢰·화면 코드·렌더 비평을 맡습니다. 포세이돈/다이달로스는
+아프로디테는 사실 기반 카피·브랜드 신뢰·화면 코드·렌더 비평을 맡습니다. 포세이돈은
 같은 프론트 작업자에게 디자인 계약과 기능 계약을 전달해 라우팅·상태·API·데이터 연결을 통합합니다.
 
 아르고스는 계약과 실제 구현을 대조하고, 미노스는 [공개 사이트 QA](../skills/minos/references/public-site-qa.md)로
@@ -52,7 +48,7 @@ CTA·폼의 실제 결과·모바일·링크 등을 검증합니다. SEO 감사�
 
 상태 변경·외부 연동·비동기 처리에는 [상태 변경의 신뢰성 계약](../skills/code-reviewer/references/reliability-contract.md)을
 조건부로 적용합니다. 젭마인이 동일 업무 식별·원자성 경계·부분 성공 복구·데이터 불변 조건을 기존
-AC/QA에 연결하고, 포세이돈/다이달로스가 구현합니다. 미노스/API 테스터는 반복·동시 요청·응답 유실·
+AC/QA에 연결하고, 포세이돈이 구현합니다. 미노스/API 테스터는 반복·동시 요청·응답 유실·
 재전달의 실제 데이터와 부수 효과를 확인하고, 아르고스가 계약과 증거를 대조하며 클리오가 기존 필수
 기준으로 집계합니다. 아프로디테는 처리 중·결과 미확정·실패/복구 UI를 맡습니다. 단일 DB 작업에
 분산 구조나 큐를 추가하지 않고, 없는 경계의 검사는 제외 근거만 남깁니다. 별도 스킬 등록은 없습니다.
@@ -61,7 +57,7 @@ AC/QA에 연결하고, 포세이돈/다이달로스가 구현합니다. 미노�
 |-------|------|-----------------|-----|
 | **설계** | zephermine | 현재 CLI의 네이티브 계획·탐색 및 artifact-writer | Tavily/Exa (선택 리서치), 설치된 Codex/Antigravity 외부 리뷰 프로세스 (선택) |
 | **아키텍처** | documentation-and-adrs, mermaid-diagrams (source-only 직접 로드) | 네이티브 계획·검토 | 공식 기술 문서 (필요 시) |
-| **구현** | agent-team (활성), workpm (source-only 직접 로드), orchestrator (공통 PM·실행 방식 비교를 source-only 직접 로드, MCP는 조건부) | 네이티브 작업자 + 프로젝트 설정·인접 코드·테스트 계약 | Playwright (E2E), Context7 (선택 문서 조회) |
+| **구현** | agent-team (활성) | 네이티브 작업자 + 프로젝트 설정·인접 코드·테스트 계약 | Playwright (E2E), Context7 (선택 문서 조회) |
 | **검증** | minos·consistency-audit (활성), code-reviewer (source-only 직접 로드) | 네이티브 테스트·리뷰 작업자 | Playwright (테스트 실행) |
 | **배포** | docker-deploy (source-only 직접 로드) | — | — |
 | **공통** | mnemo·hestia (활성), commit-work·deprecation-and-migration (source-only 직접 로드) | 네이티브 범용 작업자; 보안 감사 시 source-only code-reviewer 계약 | GitHub (PR/이슈) |
@@ -133,7 +129,7 @@ MCP 열의 서버는 통합 설치기가 기본으로 등록하지 않습니다.
 /zeus "할일 관리 앱 만들어줘"
 ```
 
-1. **`/zeus`**: 설명 파싱 → 설계(zephermine) → 구현(agent-team/workpm) → 감리(argos) → Docker → 테스트(minos) → 증거 보고의 **Phase 0~6**을 zero-interaction으로 실행
+1. **`/zeus`**: 설명 파싱 → 설계(zephermine) → 구현(agent-team) → 감리(argos) → Docker → 테스트(minos) → 증거 보고의 **Phase 0~6**을 zero-interaction으로 실행
 
 Hermes, Athena, Clio는 필요할 때 독립 호출하는 진입점이며 Zeus가 암묵적으로 실행하지 않습니다.
 
@@ -180,13 +176,13 @@ Zeus는 원문에서 수량의 단위·변환 시점·환경별 실행 조건을
 | 파일 | 내용 | 다음 Phase에서 소비 |
 |------|------|-------------------|
 | `spec.md` | 설계 스펙 (기능, 비기능, 제약사항) | 아키텍처 검토, 개발자 |
-| `plan.md` | 구현 계획 (섹션 분할 근거) | agent-team, workpm |
+| `plan.md` | 구현 계획 (섹션 분할 근거) | agent-team |
 | `domain-process-analysis.md` | 업무 흐름표 (역할/CRUD/입출력/예외) | 개발자 (API 설계 근거) |
 | `domain-technical-analysis.md` | 기술 스택 매핑 (연동/규제/솔루션) | 아키텍처 검토, 개발자 |
 | `qa-scenarios.md` | QA 테스트 시나리오 | minos |
 | `db-schema.md` | DB 스키마 (ERD + DDL + 설계 근거) | 아키텍처 검토, 개발자, api-spec |
 | `api-spec.md` | API 계약 (화면 데이터 요구 + 페이지네이션·에러 규약 + 엔드포인트) | 프론트/백엔드, minos |
-| `checklist.md` | 완료 기준 계약 (섹션 AC를 ID로 모은 집계본, 구현 중 수정 금지) | 포세이돈·다이달로스·크로노스·아르고스·클리오 |
+| `checklist.md` | 완료 기준 계약 (섹션 AC를 ID로 모은 집계본, 구현 중 수정 금지) | 포세이돈·크로노스·아르고스·클리오 |
 | `checklist-status.md` | 완료 기준 이행 장부 (구현 하네스가 증거와 함께 갱신) | 아르고스·클리오·제우스 |
 | `sections/index.md` | 섹션 의존성 그래프 | agent-team (Wave 계획) |
 
@@ -230,24 +226,20 @@ Zeus는 원문에서 수량의 단위·변환 시점·환경별 실행 조건을
 
 ---
 
-## Phase 2: 구현 — `/agent-team` vs `workpm` vs orchestrator MCP
+## Phase 2: 구현 — `/agent-team`
 
-### 선택 기준
+### 시작 방식
 
-| 기준 | `/agent-team` | `workpm` | orchestrator MCP |
-|------|--------------|-----------|-------------|
-| **AI 엔진** | 현재 CLI의 네이티브 팀/서브에이전트 | 현재 CLI의 네이티브 팀/서브에이전트 | 여러 CLI를 연결하는 MCP |
-| **PM↔Worker** | 런타임 네이티브 통신 | 런타임 네이티브 통신 | 외부 태스크 보드 |
-| **장점** | 젭마인 섹션을 Wave로 빠르게 구현 | 사전 설계 없이 PM이 탐색부터 검증까지 진행 | hard lock, 혼합 CLI, 외부 상태 공유 |
-| **단점** | sections 산출물이 필요 | PM 오버헤드가 있음 | 별도 서버 설정과 태스크 기반 통신 필요 |
-| **적합** | 젭마인 섹션 기반 | 바로 구현할 요청 | 네이티브로 처리하기 어려운 대규모 혼합 작업 |
-| **입력** | sections/index.md | 사용자 지시 | 사용자 지시 |
-| **병렬** | Wave 기반 | PM이 독립 작업만 분배 | 외부 보드에서 분배 |
+| 기준 | 섹션 모드 | 자유 모드 |
+|------|--------------|-----------|
+| **입력** | 젭마인 `sections/index.md` | 사용자 지시 |
+| **먼저 하는 일** | 산출물 검토와 의존성 분석 | 조사 → 제안 → 완료 기준·도면·영향도 확인 |
+| **실행** | Wave 기반 | Wave 기반 |
+| **적합** | 설계를 마친 기능 | 바로 구현할 요청 |
 
-`/agent-team`은 기본 활성 진입점입니다. 다이달로스(`workpm`)는 source-only 모듈이라 기본 설치에서는
-`/workpm`·`/daedalus`가 등록되지 않습니다. “다이달로스로 결제 기능 구현해줘”처럼 이름으로 요청하면
-에이전트가 `SKILLS-CATALOG.md`에서 원본을 찾아 읽습니다. `/daedalus --mcp`를 포함한 slash 호출은
-`--include-source-only-skills`로 설치해 등록한 뒤에 쓸 수 있습니다.
+입력에 따라 모드를 고르므로 사용자는 `/agent-team`만 부르면 됩니다. 예전 다이달로스(`workpm`)는
+자유 모드로 합쳤고, “다이달로스로 …”라고 불러도 포세이돈이 받습니다. Orchestrator MCP 서버와
+`pmworker` 터미널 방식은 8.0.0에서 없앴습니다.
 
 읽기 전용 탐색은 Claude `Explore` / Codex `explorer` / Antigravity `research` / Grok `explore`, 파일 변경과 명령 실행은 Claude `general-purpose` / Codex `worker` / Antigravity Main 또는 명시적으로 정의한 쓰기 에이전트 / Grok `general-purpose`로 매핑합니다.
 
@@ -262,10 +254,10 @@ Zeus는 원문에서 수량의 단위·변환 시점·환경별 실행 조건을
 중단 후에는 기존 실행의 기준점·증거·사용한 재시도 예산을 이어갑니다.
 정본: [검증·재개 프로토콜](../skills/agent-team/references/verification-protocol.md).
 
-WorkPM은 범위가 명확하거나 방향이 이미 선택됐으면 단일 실행안으로 진행합니다. 의미 있는 설계
+자유 모드는 범위가 명확하거나 방향이 이미 선택됐으면 단일 실행안으로 진행합니다. 의미 있는 설계
 선택이 남았을 때만 대안을 비교하며, 이미 허용된 가역적 작업을 다시 승인받지 않습니다. 흐름·분기·
 모듈 경계가 그대로인 국소 수정은 기존 계약과 테스트로 검증하고 새 제안서·도면·사전을 만들지 않습니다.
-상세 기준은 [제안 규모와 진행 판단](../skills/orchestrator/commands/workpm.md#제안-규모와-진행-판단)입니다.
+상세 기준은 [규모와 진행 판단](../skills/zephermine/references/direct-build-guide.md#규모와-진행-판단)입니다.
 
 AI 기능은 젭마인의 [처리 경계와 평가 재현성](../skills/zephermine/references/tripwire-guide.md#처리-경계와-평가-재현성)을
 plan·섹션 AC로 전달합니다. 구현 하네스가 같은 평가를 실행하고 아르고스가 증거를 재확인합니다.
@@ -274,10 +266,10 @@ plan·섹션 AC로 전달합니다. 구현 하네스가 같은 평가를 실행�
 
 ### 실행 중 실행 방식 조정
 
-포세이돈·다이달로스는 실패 증거로 구현 결함·환경 문제·실행 방식 문제를 구분합니다. 구현 결함은
+포세이돈은 실패 증거로 구현 결함·환경 문제·실행 방식 문제를 구분합니다. 구현 결함은
 직접 수정하며, 문맥·작업 분할·도구 순서 변경이 필요할 때만 기존 재시도 예산 안에서 가설 하나를
-비교합니다. 정본은 orchestrator의 [실행 방식 비교](../skills/orchestrator/references/execution-adjustment.md)이며,
-네이티브·메인 순차·MCP 경로가 공유합니다. 이 문서를 읽는 것으로 MCP 서버를 선택하지 않습니다.
+비교합니다. 정본은 젭마인의 [실행 방식 비교](../skills/zephermine/references/execution-adjustment.md)이며,
+네이티브 위임과 메인 순차 실행이 공유합니다.
 
 기준점과 후보의 시작 코드·입력·환경·검증 기준을 맞추고 실제 산출물을 비교합니다. 조건이 다르면
 과제 복구와 방식 개선을 분리해 `recovered + unverified`로 기록할 수 있습니다. 비교 결과는 기존
@@ -302,18 +294,6 @@ activity log에 남기며 완료 권한은 기존 통합 게이트에 있습니�
 - `migrations/**`, `*.sql` → 실제 DB 종류·schema·migration 설정·실행 계획
 - `*.py` → 네이티브 범용 teammate + 프로젝트 `pyproject.toml`·테스트
 - 매칭 안 됨 → 별도 가이드 없는 네이티브 범용 teammate
-
-### `workpm` / 명시적 MCP 모드 사용 시 리소스
-
-| 종류 | 이름 | 역할 |
-|------|------|------|
-| **source-only 모듈** | workpm | 네이티브 PM 흐름, 역할 분배, 검증. 이름으로 요청하면 카탈로그에서 직접 로드 |
-| **source-only 모듈** | orchestrator | 공통 PM·실행 방식 비교 계약. MCP를 선택한 경우에만 태스크 보드·파일 락 사용 |
-| **커맨드** | workpm | PM 모드 (현재 CLI의 네이티브 작업자, 없으면 메인 순차 실행) |
-| **커맨드** | workpm-mcp | hard lock·외부 태스크 보드·혼합 CLI가 필요할 때의 MCP 정책 모드 |
-| **커맨드** | pmworker | 명시적 MCP 모드 Worker (Claude/Codex/Antigravity) |
-| **MCP** | orchestrator | PM/Worker 간 통신, 태스크 상태 관리 |
-| **외부 AI** | Codex/Antigravity CLI | 사용자가 혼합 CLI 실행을 선택했을 때만 명시 provider로 배정 |
 
 ---
 
@@ -570,7 +550,7 @@ Docker 배포 환경 만들어줘
 ## 관련 문서
 
 설계 단계에서는 AI가 기존 코드·문서와 도메인 조사 결과를 먼저 검토하고, 근거·권장안·제약을
-제시한다. 젭마인의 질문 예산과 기존 답변은 단계·재개 사이에 이어지며, 다이달로스도 공통
+제시한다. 젭마인의 질문 예산과 기존 답변은 단계·재개 사이에 이어지며, 포세이돈의 자유 모드도
 제안 절차에서 같은 원칙을 따른다. 사용자가 모르는 내부 사실은 가정으로 확정하지 않고,
 그 사실에 의존하지 않는 승인된 작업은 계속한다.
 
@@ -588,7 +568,6 @@ Docker 배포 환경 만들어줘
 | [skills/zeus/](../skills/zeus/) | 제우스 Phase 0~6 전자동 파이프라인 (파싱→설계→구현→감리→Docker→테스트→증거 보고) |
 | [skills/zephermine/](../skills/zephermine/) | 젭마인 설계 스킬 |
 | [skills/agent-team/](../skills/agent-team/) | 5-CLI 네이티브 역할 기반 병렬 실행 |
-| [skills/orchestrator/](../skills/orchestrator/) | hard lock·외부 보드·cross-CLI용 MCP 정책 레이어 |
 | [skills/minos/](../skills/minos/) | QA 자동 테스트 + Healer |
 | [skills/docker-deploy/](../skills/docker-deploy/) | Docker 배포 환경 생성 |
 

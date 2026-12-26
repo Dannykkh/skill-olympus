@@ -30,11 +30,6 @@ function extractFrontmatterDescription(filePath) {
   return catalogText(content.match(/^#\s+(.+)$/m)?.[1] || "");
 }
 
-// These modules have executable runtimes that must survive a dormant-library
-// refresh. They stay outside CLI skill discovery while keeping dependency
-// caches such as node_modules across source updates.
-const EXECUTABLE_RUNTIME_MODULES = new Set(["orchestrator"]);
-
 // Mnemo adapters share executable assets, without registering another skill or
 // maintaining per-runtime source copies. Bundle these at the existing sync point.
 function copyMnemoSupportFiles(sourceDir, destDir) {
@@ -100,87 +95,6 @@ function validateSkillSourceLibrary(sourceRoot, skillFiles) {
   }
 
   return copied;
-}
-
-function syncExecutableRuntimeModule(destHome, name, skillMd) {
-  if (!EXECUTABLE_RUNTIME_MODULES.has(name)) return null;
-
-  const runtimeRoot = path.join(path.resolve(destHome), ".olympus", "runtime-modules");
-  const destDir = path.join(runtimeRoot, name);
-  const nonce = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const stagingDir = path.join(runtimeRoot, `.${name}.staging-${nonce}`);
-  const backupDir = path.join(runtimeRoot, `.${name}.backup-${nonce}`);
-  const srcDir = path.dirname(skillMd);
-  const relativeCache = path.join("mcp-server", "node_modules");
-  let movedExisting = false;
-  let movedCache = false;
-  let committed = false;
-
-  fs.mkdirSync(runtimeRoot, { recursive: true });
-  try {
-    fs.cpSync(srcDir, stagingDir, {
-      recursive: true,
-      force: true,
-      filter: (src) => !src.split(path.sep).includes("node_modules"),
-    });
-    if (!fs.existsSync(path.join(stagingDir, "SKILL.md"))) {
-      throw new Error(`Executable runtime module is incomplete: ${stagingDir}`);
-    }
-
-    if (fs.existsSync(destDir)) {
-      fs.renameSync(destDir, backupDir);
-      movedExisting = true;
-      const previousCache = path.join(backupDir, relativeCache);
-      if (fs.existsSync(previousCache)) {
-        const nextCache = path.join(stagingDir, relativeCache);
-        fs.mkdirSync(path.dirname(nextCache), { recursive: true });
-        fs.renameSync(previousCache, nextCache);
-        movedCache = true;
-      }
-    }
-
-    fs.renameSync(stagingDir, destDir);
-    committed = true;
-    if (movedExisting) {
-      try {
-        fs.rmSync(backupDir, {
-          recursive: true,
-          force: true,
-          maxRetries: 3,
-          retryDelay: 50,
-        });
-      } catch (error) {
-        console.warn(
-          `[skill-catalog] stale runtime-module backup retained: ${backupDir} (${error.message})`,
-        );
-      }
-      movedExisting = false;
-    }
-    return destDir;
-  } catch (error) {
-    if (committed && fs.existsSync(destDir)) {
-      fs.rmSync(destDir, { recursive: true, force: true });
-      committed = false;
-    }
-    if (movedExisting && fs.existsSync(backupDir)) {
-      if (movedCache) {
-        const stagedCache = path.join(stagingDir, relativeCache);
-        const backupCache = path.join(backupDir, relativeCache);
-        if (fs.existsSync(stagedCache)) {
-          fs.mkdirSync(path.dirname(backupCache), { recursive: true });
-          fs.renameSync(stagedCache, backupCache);
-        }
-      }
-      fs.renameSync(backupDir, destDir);
-      movedExisting = false;
-    }
-    throw error;
-  } finally {
-    fs.rmSync(stagingDir, { recursive: true, force: true });
-    if (!committed && movedExisting && fs.existsSync(backupDir) && !fs.existsSync(destDir)) {
-      fs.renameSync(backupDir, destDir);
-    }
-  }
 }
 
 function syncSkillSourceLibrary(destHome, skillFiles, libraryHome = destHome) {
@@ -249,9 +163,6 @@ function syncSkillSourceLibrary(destHome, skillFiles, libraryHome = destHome) {
       }
       movedExisting = false;
     }
-    for (const [name, skillMd] of skillFiles.entries()) {
-      syncExecutableRuntimeModule(destHome, name, skillMd);
-    }
     return copied;
   } finally {
     fs.rmSync(stagingRoot, { recursive: true, force: true });
@@ -319,7 +230,6 @@ module.exports = {
   copyMnemoSupportFiles,
   collectSkillFiles,
   generateSkillsCatalog,
-  syncExecutableRuntimeModule,
   syncSkillSourceLibrary,
   writeSkillsCatalog,
 };

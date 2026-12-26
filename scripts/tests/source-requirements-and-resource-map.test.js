@@ -135,9 +135,7 @@ test("build harness reports list non-reflected source rows next to the proved co
   assert.match(read("agent-team", "SKILL.md"), /📄 원문 추적 \(checklist\.md\)/);
   assert.match(read("agent-team-codex", "SKILL.md"), /반영 아닌 원문 행\(부분 반영·제외·미결 ID\)/);
   assert.match(read("clio", "SKILL.md"), /원문 추적: +\{반영 a/);
-  for (const file of ["workpm.md", "workpm-mcp.md"]) {
-    assert.match(read("orchestrator", "commands", file), /`## 원문 추적`이 있으면 반영 아닌 원문 행/, file);
-  }
+  assert.match(read("zephermine", "references", "direct-build-guide.md"), /`## 원문 추적`이 있으면 반영 아닌 원문 행/);
 });
 
 test("the benchmark guide owns resource composition: candidate review, mapping table, paired-capture verdicts", () => {

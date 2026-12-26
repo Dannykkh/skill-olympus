@@ -48,12 +48,9 @@ test("zephermine runs Step 17A and carries mcp-spec into sections", () => {
   assert.match(sections, /MCP 도구가 `mcp-spec\.md`와 일치함/);
 });
 
-// 설계 없이 구현하는 다이달로스 경로는 mcp-spec.md를 거치지 않으므로 규약 정본을 직접
+// 설계 없이 구현하는 포세이돈 자유 모드는 mcp-spec.md를 거치지 않으므로 규약 정본을 직접
 // 가리키지 않으면 검토 없이 열린 도구·DB 직접 접근 도구가 다시 생긴다.
-for (const file of [
-  "skills/orchestrator/commands/workpm.md",
-  "skills/orchestrator/commands/workpm-mcp.md",
-]) {
+for (const file of ["skills/zephermine/references/direct-build-guide.md"]) {
   test(`${file} fixes and reviews the MCP conventions`, () => {
     const text = read(file);
     assert.match(text, /\*\*MCP 규약 고정\*\*/);
@@ -85,7 +82,7 @@ test("mcp-spec-guide keeps per-tool definitions as default and records Code Mode
 });
 
 // 이리스는 API·MCP만 따로 다루는 진입점이다. 규약을 복사하면 젭마인 가이드와 어긋나므로
-// 두 가이드를 정본으로 읽고, 전체 감리·폭넓은 구현은 아르고스·다이달로스로 넘긴다.
+// 두 가이드를 정본으로 읽고, 전체 감리·폭넓은 구현은 아르고스·포세이돈으로 넘긴다.
 test("iris reads the zephermine guides as the single source and hands off broader work", () => {
   const skill = read("skills/iris/SKILL.md");
   assert.match(skill, /^name: iris$/m);
@@ -93,9 +90,8 @@ test("iris reads the zephermine guides as the single source and hands off broade
   assert.match(skill, /skills\/zephermine\/references\/mcp-spec-guide\.md/);
   assert.match(skill, /`NOT RUN`/);
   assert.match(skill, /`\/argos`/);
-  // 다이달로스는 source-only라 slash가 아니라 이름과 모듈명으로 넘긴다.
-  assert.match(skill, /다이달로스\(source-only `workpm`\)/);
-  assert.doesNotMatch(skill, /`\/daedalus`/);
+  assert.match(skill, /`\/agent-team`\(포세이돈\)/);
+  assert.doesNotMatch(skill, /workpm|다이달로스/);
   assert.match(skill, /`api-tester`/);
   assert.doesNotMatch(skill, /\*\*노출은 기본으로 꺼짐\.\*\*/);
 });

@@ -13,22 +13,16 @@ function fixture(t) {
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const config = path.join(home, "custom config");
   const plugin = path.join(config, "plugins", "olympus-mcp.js");
-  const runtime = path.join(home, ".claude/.olympus/runtime-modules/orchestrator/mcp-server/dist/index.js");
-  fs.mkdirSync(path.dirname(runtime), { recursive: true });
-  fs.writeFileSync(runtime, "");
-  const sqlite = path.resolve(path.dirname(runtime), "../node_modules/better-sqlite3/index.js");
-  fs.mkdirSync(path.dirname(sqlite), { recursive: true });
-  fs.writeFileSync(sqlite, 'module.exports = class { constructor(file) { if (file !== ":memory:") throw Error(); } close() {} };');
   fs.mkdirSync(config);
   const run = (...args) => spawnSync(process.execPath, [installer, ...args], {
     env: isolatedHomeEnv(home, { OPENCODE_CONFIG_DIR: config }),
     cwd: home, encoding: "utf8", windowsHide: true,
   });
-  return { config, plugin, runtime, sqlite, run };
+  return { config, plugin, run };
 }
 
 test("OpenCode applies MCP defaults only for missing names and leaves the user's JSONC untouched", async (t) => {
-  const { config, plugin, runtime, run } = fixture(t);
+  const { config, plugin, run } = fixture(t);
   const file = path.join(config, "opencode.jsonc");
   const original = '{\r\n // prefer project settings\r\n "mcp": {"playwright": {"enabled":false}},\r\n}\r\n';
   fs.writeFileSync(file, original);
@@ -46,18 +40,12 @@ test("OpenCode applies MCP defaults only for missing names and leaves the user's
   await hooks.config(fresh);
   assert.deepEqual(fresh.mcp, {
     playwright: { type: "local", command: ["npx", "-y", "@playwright/mcp@latest"] },
-    orchestrator: { type: "local", command: ["node", runtime], environment: { ORCHESTRATOR_WORKER_ID: "pm" } },
   });
   const merged = { mcp: { playwright: { enabled: false }, custom: { type: "remote", url: "https://example.org" } } };
   await hooks.config(merged);
   assert.deepEqual(merged.mcp.playwright, { enabled: false });
-  assert.deepEqual(merged.mcp.orchestrator, fresh.mcp.orchestrator);
-  merged.mcp.orchestrator = { type: "local", command: ["custom"] };
-  await hooks.config(merged);
-  assert.deepEqual(merged.mcp.orchestrator.command, ["custom"]);
+  assert.deepEqual(Object.keys(merged.mcp), ["playwright", "custom"]);
   assert.equal(merged.mcp.custom.url, "https://example.org");
-  fs.unlinkSync(runtime);
-  assert.equal(run("--check").status, 1);
   assert.equal(run("--uninstall").status, 0);
   assert.equal(run("--uninstall").status, 0);
   assert.equal(fs.existsSync(plugin), false);
@@ -80,28 +68,11 @@ test("OpenCode preserves foreign and edited MCP plugins on registration, check a
   }
 });
 
-test("OpenCode rejects implicit registration and a missing runtime before creating the plugin", (t) => {
-  const { plugin, runtime, run } = fixture(t);
+test("OpenCode rejects implicit registration before creating the plugin", (t) => {
+  const { plugin, run } = fixture(t);
   assert.equal(run().status, 1);
   assert.equal(run("--register", "--uninstall").status, 1);
-  fs.unlinkSync(runtime);
-  const result = run("--register");
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /runtime missing/);
   assert.equal(fs.existsSync(path.dirname(plugin)), false);
-});
-
-test("OpenCode check reports a stale native SQLite dependency without changing the shared runtime", (t) => {
-  const { sqlite, plugin, run } = fixture(t);
-  assert.equal(run("--register").status, 0);
-  const original = fs.readFileSync(plugin);
-  const broken = 'module.exports = class { constructor() { throw Error("invalid ABI"); } };';
-  fs.writeFileSync(sqlite, broken);
-  const result = run("--check");
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /better-sqlite3.*ABI/);
-  assert.equal(fs.readFileSync(sqlite, "utf8"), broken);
-  assert.deepEqual(fs.readFileSync(plugin), original);
 });
 
 test("OpenCode refuses to write through a linked plugins directory", (t) => {

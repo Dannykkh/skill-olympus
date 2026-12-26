@@ -91,7 +91,7 @@ test("OpenClaw and Hermes expose only the 21 portable entry points by default", 
     assert.deepEqual(selection.skillNames, DEFAULT_COMMON_RUNTIME_SKILLS);
     assert.equal(selection.skillNames.length, 21);
     assert.equal(selection.runtimeExcludedNames.length, 6);
-    assert.equal(selection.defaultDisabledNames.length, 79);
+    assert.equal(selection.defaultDisabledNames.length, 77);
   }
 });
 
@@ -131,12 +131,12 @@ for (const runtime of ["openclaw", "hermes"]) {
 
       const catalog = fs.readFileSync(path.join(home, "SKILLS-CATALOG.md"), "utf8");
       assert.match(catalog, /기본 활성 스킬: 21개/);
-      // 로컬 전용 deploymonitor는 git에 추적되지 않으므로 clean clone에서는 source-only가 79개다.
+      // 로컬 전용 deploymonitor는 git에 추적되지 않으므로 clean clone에서는 source-only가 77개다.
       const sourceOnlyCount = fs.existsSync(
         path.join(__dirname, "..", "..", "skills", "deploymonitor", "SKILL.md"),
       )
-        ? 80
-        : 79;
+        ? 78
+        : 77;
       assert.match(catalog, new RegExp(`source-only 스킬: ${sourceOnlyCount}개`));
 
       const managedSkill = path.join(home, "skills", "api-tester", "SKILL.md");
@@ -285,12 +285,6 @@ for (const [installer, available] of [["install.bat", process.platform === "win3
     const devin = path.join(home, ".config", "devin");
     for (const dir of [bin, opencode, path.join(home, ".grok"), path.join(devin, "cli")]) {
       fs.mkdirSync(dir, { recursive: true });
-    }
-    // The copied runtime ships dist/index.js. Seed the dependency cache so no network is used.
-    for (const pkg of ["@modelcontextprotocol/sdk", "better-sqlite3"]) {
-      const dir = path.join(claude, ".olympus/runtime-modules/orchestrator/mcp-server/node_modules", pkg);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, "package.json"), "{}\n");
     }
     for (const [cmd, status] of [["jq", 0], ["npm", 97]]) {
       if (batch) fs.writeFileSync(path.join(bin, cmd + ".cmd"), `@exit /b ${status}\r\n`);

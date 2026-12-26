@@ -255,7 +255,7 @@ See [mcp-spec-guide.md](references/mcp-spec-guide.md)
 
 See [flow-diagrams-guide.md](references/flow-diagrams-guide.md)
 
-> **⚠️ 이 단계는 건너뛸 수 없습니다.** 공정 도면이 없으면 다이달로스(workpm)가 기준선 없이 시공하게 됩니다.
+> **⚠️ 이 단계는 건너뛸 수 없습니다.** 공정 도면이 없으면 포세이돈이 기준선 없이 시공하게 됩니다.
 
 Step 18 진입 시 위 resolver로 `flow-verifier`와 `mermaid-diagrams`의 정확한 `SKILL.md`를
 모두 읽습니다. plan 모드와 Mermaid 문법 계약을 직접 적용하며 등록 스킬이나 slash command를
@@ -354,3 +354,5 @@ Step 26에서 구현 후 별도 감리 `/argos`를 포함한 선택지를 안내
 | [section-index.md](references/section-index.md) | Step 19 SECTION_MANIFEST 형식, 의존성 그래프 |
 | [section-splitting.md](references/section-splitting.md) | Step 20 섹션 파일 완전 자립형 형식 |
 | [operation-qa-guide.md](references/operation-qa-guide.md) | Step 21-22 운영/QA 시나리오 구조 |
+| [direct-build-guide.md](references/direct-build-guide.md) | 젭마인 단계가 아님 — 설계 없이 시작하는 포세이돈 자유 모드의 조사·제안·기준선 절차 |
+| [execution-adjustment.md](references/execution-adjustment.md) | 젭마인 단계가 아님 — 구현 하네스가 재시도할 때 실행 방식을 비교하는 계약 |

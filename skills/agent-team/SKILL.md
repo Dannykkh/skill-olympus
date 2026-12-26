@@ -3,7 +3,8 @@ name: agent-team
 description: >
   zephermine 섹션 기반 네이티브 멀티에이전트 오케스트레이션. 의존성 분석, Wave 그룹핑,
   파일 소유권 분리, 병렬 구현과 통합 검증을 수행한다. Claude, Codex, Antigravity, Grok, OpenCode의
-  내장 탐색자·작업자를 사용하며 /agent-team 또는 /poseidon으로 실행한다. Antigravity의
+  내장 탐색자·작업자를 사용하며 /agent-team 또는 /poseidon으로 실행한다. 설계 산출물이 없으면 조사·제안부터
+  시작하고, 다이달로스·workpm으로 부른 요청도 여기서 처리한다. Antigravity의
   일반 장기 팀 작업은 가용하면 /teamwork-preview를 우선하고, 이 스킬은 Olympus Wave·소유권·검증 계약이 필요할 때 사용한다.
 ---
 
@@ -20,16 +21,17 @@ Zeus의 자동 결정 규칙을 적용합니다. 승인을 추정하거나 필�
 해결할 수 없는 작업은 `BLOCKED`, 실행하지 못한 검사는 `NOT RUN`으로 구분해 근거·재개 조건을
 activity log에 남기고 독립 작업을 계속합니다. 단독 호출은 기존 확인 절차를 따릅니다.
 
-## 다이달로스 vs 포세이돈
+## 시작 방식
 
-| 상황 | 사용할 도구 |
+| 상황 | 모드 |
 |------|-----------|
-| **젭마인 없이** 바로 구현 시작 | **다이달로스** (source-only `workpm`, 이름으로 요청) — 직접 리서치 → 제안 → 구현 |
-| **젭마인 산출물**(sections/) 기반 구현 | **포세이돈** (`/agent-team` 또는 `/poseidon`) — 섹션 파싱 → Wave → 구현 |
+| **젭마인 산출물**(sections/)이 있음 | 섹션 모드 — 섹션 파싱 → Wave → 구현 |
+| **젭마인 없이** 바로 구현 시작 | 자유 모드 — 조사 → 제안 → Wave → 구현 |
+
+예전 다이달로스(`workpm`)는 포세이돈으로 합쳤습니다. 다이달로스·workpm으로 부르면 이 스킬이 받고, 산출물이
+없으면 자유 모드로 시작합니다.
 
 ## Lead(PM) 핵심 원칙
-
-> 다이달로스의 PM 철학을 포세이돈 Lead에도 적용합니다.
 
 ### 1. 업무 분장 — Lead는 작업 경계와 통합을 소유한다
 
@@ -83,8 +85,8 @@ teammate가 "완료"라고 보고해도 Lead가 직접 체크리스트를 대조
 
 ## CLI별 실행 모드
 
-> **native-first 원칙** (learned/020): 실행 엔진은 각 CLI의 네이티브 멀티에이전트에 위임하고,
-> orchestrator MCP는 네이티브가 없는 구버전 CLI의 폴백 + hard file-lock 정책 레이어로만 남긴다.
+> **native-first 원칙** (learned/020): 실행 엔진은 각 CLI의 네이티브 멀티에이전트에 위임한다.
+> 네이티브 위임이 없으면 메인 컨텍스트가 같은 계약을 순차 실행한다.
 
 ### Antigravity `/teamwork-preview` 경계
 
@@ -106,12 +108,12 @@ teammate가 "완료"라고 보고해도 Lead가 직접 체크리스트를 대조
 
 역할명은 **의미 계약**입니다. 읽기 전용 역할에는 파일 생성을 지시하지 않고, 구현 역할에는 담당 파일·검증 명령·완료 보고 형식을 함께 전달합니다. CLI별 도구 이름이나 인자 스키마가 달라지면 현재 런타임이 노출한 도구를 사용하며, 이 문서의 예시 이름을 억지로 호출하지 않습니다.
 
-네이티브 위임이 없거나 실패하면 같은 Wave의 독립 작업을 메인 컨텍스트에서 순차 실행합니다. hard file lock, 외부 task ledger, 크로스-CLI 혼합이 실제로 필요할 때만 `workpm-mcp`를 선택합니다.
+네이티브 위임이 없거나 실패하면 같은 Wave의 독립 작업을 메인 컨텍스트에서 순차 실행합니다. 같은 파일을 여러 작업이 고쳐야 하면 한 작업자에게 묶거나 순차 배정해 충돌을 막습니다.
 
 ## Source-only internal module resolution (mandatory)
 
-`code-reviewer`와 조건부 `orchestrator`는 포세이돈이 내부 정책으로 읽는 source-only
-모듈입니다. 등록된 스킬이나 slash command로 호출하지 않습니다.
+`code-reviewer`와 자유 모드의 조건부 `flow-verifier`·`domain-dictionary`는 포세이돈이 내부 정책으로 읽는
+source-only 모듈입니다. 등록된 스킬이나 slash command로 호출하지 않습니다.
 
 각 선택된 모듈을 다음 순서로 해석하고 처음 확인된 exact `SKILL.md` 파일 하나를 읽습니다.
 
@@ -124,15 +126,13 @@ teammate가 "완료"라고 보고해도 Lead가 직접 체크리스트를 대조
    `~/.gemini/antigravity-cli/skills/.olympus/SKILLS-CATALOG.md`)에서 정확한 모듈명 행을 찾습니다. 행이 하나일 때만
    `읽을 경로`의 절대 `SKILL.md`를 읽고, 누락·중복 행은 fail-closed입니다. 기본 경로가
    `.olympus/source-skills` 아래여도 조합하거나 추측하지 않습니다.
-4. `module_root`는 읽은 `SKILL.md`의 부모입니다. `references/`, `scripts/`, `commands/`는
+4. `module_root`는 읽은 `SKILL.md`의 부모입니다. `references/`, `scripts/`는
    모두 이 루트에서 해석합니다.
 5. `code_reviewer_root`는 기본적으로 Step 5 코드 리뷰 분기에서 해석합니다. 신뢰성 계약이 필요한
    작업 배정 시에는 먼저 해석하여 `references/reliability-contract.md`만 선행 로드합니다.
    선행 참조 누락은 `NOT RUN`으로 기록하며, 전체 코드 리뷰와 그 폴백은 기존 Step 5에서 수행합니다.
-   실행 방식 변경 가설이 있으면
-   `orchestrator_root`를 해석해 `${orchestrator_root}/references/execution-adjustment.md`만 읽습니다.
-   hard file lock, 외부 task ledger, 크로스-CLI 혼합이 실제로 필요해 MCP 분기를 선택한 뒤에만
-   `${orchestrator_root}/commands/workpm-mcp.md`를 읽고 MCP 도구를 사용합니다.
+6. `flow-verifier`와 `domain-dictionary`는 자유 모드에서 젭마인 `references/direct-build-guide.md`가 요구할 때만
+   해석합니다. 읽지 못하면 그 문서의 대체 절차를 수행하고 `NOT RUN`을 기록합니다.
 
 이 exact 파일 읽기는 내부 모듈 로드입니다. 런타임 Skill 목록/레지스트리를 근거로 호출하거나
 모듈 이름을 slash command로 실행하지 않습니다.
@@ -142,12 +142,10 @@ code-reviewer를 읽지 못해도 원래 worktree·index 기준점과 기존 unt
 표현할 수 없거나 엔진이 없으면 `native review: NOT RUN`으로 남기고 읽기 전용 작업자가 같은
 patch·파일 범위의 bounded 항목을 점검합니다(위임 불가면 메인 순차 검토).
 모든 모듈 누락 경로는 `policy module: NOT RUN (bounded fallback)`, 게이트 `DEGRADED`이며
-source module PASS를 주장하지 않습니다. MCP 분기를 선택했는데 orchestrator/MCP를 읽지 못하면 편집을 직렬화할 수 있는 범위만 메인 순차
-경로로 축소하고 `MCP: NOT RUN`을 기록합니다. hard lock이 필수이면 해당 Wave는 `BLOCKED`입니다.
-누락된 모듈을 조용히 PASS 처리하지 않습니다.
+source module PASS를 주장하지 않습니다. 누락된 모듈을 조용히 PASS 처리하지 않습니다.
 
-실행 방식 비교 문서만 읽는 경로는 `MCP: NOT SELECTED`입니다. 그 문서를 읽지 못하면
-`adjustment: not-run (module unavailable)`을 남기고 기존 구현 수정·검증을 수행합니다.
+실행 방식 변경 가설이 있으면 젭마인 `references/execution-adjustment.md`를 읽습니다. 읽지 못하면
+`adjustment: not-run (reference unavailable)`을 남기고 기존 구현 수정·검증을 수행합니다.
 
 ### CLI 감지 방법
 
@@ -157,7 +155,6 @@ Phase 0 시작 시 제품명보다 현재 도구 레지스트리를 우선합니
 2. 병렬 위임과 상태 회수가 모두 가능하면 네이티브 Wave 실행을 사용합니다.
 3. 위임만 가능하고 병렬·중간 메시지가 보장되지 않으면 bounded sub-wave 또는 순차 위임으로 축소합니다.
 4. 위임 도구가 없으면 메인 컨텍스트 순차 실행으로 계속합니다.
-5. 병렬성이 필수이고 네이티브 경로가 없을 때만 `workpm-mcp`를 제안합니다.
 
 ## Prerequisites
 
@@ -190,8 +187,7 @@ Phase 0 시작 시 제품명보다 현재 도구 레지스트리를 우선합니
 3. **실패 시**: 실패 명령·출력·부분 변경으로 원인 판별 → 구현 결함 수정·환경 복구 또는 아래 실행 방식 비교 → 재실행 (최대 3회; 더 작은 기존 상한 우선)
 4. **반복 실패**: 근거를 다시 확인하고 남은 상한 안에서만 재시도. 소진하면 미완료 보고하며 작업자 교체로 횟수를 초기화하지 않음
 
-문맥·작업 분할·도구 순서가 원인이라는 근거가 있으면 위 resolver로 `orchestrator_root`를 정하고
-`${orchestrator_root}/references/execution-adjustment.md`를 읽습니다. Lead가 현재 태스크의 변경
+문맥·작업 분할·도구 순서가 원인이라는 근거가 있으면 젭마인 `references/execution-adjustment.md`를 읽습니다. Lead가 현재 태스크의 변경
 가설·같은 조건의 재실행·채택을 소유합니다. 단순 구현 결함이나 정상 Wave에는 비교를 추가하지 않습니다.
 
 ### 에러 복구 전략
@@ -246,7 +242,7 @@ teammate 생성 시 이 팀명을 사용하세요.
 모드 판별 후 표시:
 ```
 [섹션 모드] 순서: 산출물 검토 → Parse → Wave Plan → Tasks → Execute → Review → Verify(반복) → Activity Log → Report
-[자유 모드] 순서: Analyze → Wave Plan → Tasks → Execute → Review → Verify(반복) → Report
+[자유 모드] 순서: 조사·제안 → Wave Plan → Tasks → Execute → Review → Verify(반복) → Report
 ```
 
 ### 2. Determine Mode
@@ -278,7 +274,7 @@ teammate 생성 시 이 팀명을 사용하세요.
 
 #### 자유 모드 Setup
 1. 사용자 지시에서 작업 목표 추출
-2. 관련 코드베이스 탐색 (Glob, Grep, Read)
+2. 젭마인 `references/direct-build-guide.md`를 읽고 조사·제안·공정 기준선을 정한다. 국소 수정이면 그 문서의 `규모와 진행 판단`에 따라 줄인다. planning_dir에 `api-spec.md`·`mcp-spec.md`만 있어도 그 명세를 규약으로 쓴다. 문서를 읽지 못하면 `direct-build-guide: NOT RUN`을 남기고 관련 코드 탐색과 아래 3~8을 수행한다
 3. 작업을 독립적인 태스크로 분해 (파일/모듈/기능 단위)
 4. 각 태스크의 의존성 판별 → Wave 그룹핑
 5. 구현 컨텍스트 매칭 ([expert-matching.md](references/expert-matching.md) 참조)
@@ -458,10 +454,7 @@ See [verification-protocol.md](references/verification-protocol.md)
 모든 Wave 완료 후:
 1. `conversations/{YYYY-MM-DD}-team-poseidon.md` 읽기
 2. teammate별 활동 통계 집계 (기록 수, 에러 수, 파일 수)
-3. source-only `orchestrator` 모듈과 MCP command를 성공적으로 읽고 실제 폴백을 시작한 경우에만
-   `orchestrator_get_activity_log`로 JSONL 로그 확인. 선택하지 않았거나 로드 실패면
-   `MCP: NOT SELECTED`/`NOT RUN`으로 기록
-4. 요약을 Final Report에 포함
+3. 요약을 Final Report에 포함
 
 ### Step 8: Final Report
 
@@ -474,7 +467,7 @@ See [verification-protocol.md](references/verification-protocol.md)
 📐 도면 매칭: K개 노드 중 J개 구현 (YY%)
 ⏱️ 총 Wave: W개 | 검증 루프: R회
 트립와이어: {Wave별 판정 — 계속/초기 신호/수정/중단 검토, 발동 지표·값 | NOT APPLICABLE}
-내부 모듈: code-reviewer {LOADED|NOT RUN} | orchestrator MCP {NOT SELECTED|LOADED|NOT RUN}
+내부 모듈: code-reviewer {LOADED|NOT RUN}
 
 섹션별 결과:
   ✅ section-01-foundation — 체크 3/3, 파일 3개
@@ -487,22 +480,6 @@ Lead 의사결정 로그: conversations/{date}-team-poseidon.md
 실패 섹션의 재시도·메인 순차 폴백은 남은 동일 실패 예산 안에서만 수행합니다. 최종 보고 단계가
 추가 시도권을 만들지 않습니다. 상한을 소진하면 미완료와 실패 근거를 보고합니다. Zeus 호출도
 같은 상한을 따르며, 실패 섹션을 성공으로 표시하지 않습니다.
-
----
-
-## vs orchestrator
-
-| 측면 | agent-team (이 스킬) | orchestrator (기존) |
-|------|---------------------|---------------------|
-| 설치 | 불필요 (4-CLI 네이티브 내장 — 구버전만 env var) | MCP 서버 빌드 필요 |
-| 지원 CLI | Claude + Codex + Antigravity + Grok (네이티브) | 네이티브 멀티에이전트가 없는 구버전 CLI |
-| 파일 충돌 방지 | 소유권 규칙 (soft) | MCP lock_file (hard) |
-| 태스크 관리 | CLI별 네이티브 도구 | orchestrator MCP 도구 |
-| 사용 조건 | zephermine 섹션 또는 자유 모드 | 폴백 또는 hard lock 필요 시 |
-
-**공존 원칙 (native-first):** 실행은 항상 네이티브 우선. orchestrator는
-① 네이티브 멀티에이전트가 없는 구버전 CLI 폴백, ② hard file lock·크로스 CLI task ledger가
-꼭 필요한 대규모 동시 편집 — 이 두 경우에만 정책 레이어로 사용.
 
 ---
 
@@ -531,7 +508,7 @@ Step {N} complete: {summary}
 | 컨텍스트 압축·한도 대응 | 실행 ID에 연결한 로그를 갱신하고 네이티브 재개. 실제 세션 교체가 필요할 때만 작업자를 안전하게 중단하고 로그 절대경로·다음 행동을 인계 |
 | Codex spawn 실패 | 현재 세션의 multi-agent 가용성·thread cap·sandbox를 확인 → 범위를 줄여 재시도; 승인 우회 금지 |
 | Codex wait 타임아웃 | 시간 경과만으로 중단하지 않고 위 상태 변화 확인 절차 적용 |
-| Antigravity 에이전트 미인식 | TUI `/agents`와 현재 도구 목록으로 확인 → `invoke_subagent`가 없으면 Wave 내 메인 컨텍스트 순차 실행; hard lock 등이 필수일 때만 source-only resolver를 거친 orchestrator MCP 분기 |
+| Antigravity 에이전트 미인식 | TUI `/agents`와 현재 도구 목록으로 확인 → `invoke_subagent`가 없으면 Wave 내 메인 컨텍스트 순차 실행 |
 | spawn_subagent 실패 (Grok) | `grok inspect --json`으로 네이티브 서브에이전트 레지스트리 확인 → 재spawn 1회 → 실패 시 사용자 보고 |
 | 재시도 후에도 실패 | 남은 동일 실패 예산이 있으면 메인 순차 실행, 소진했으면 추가 실행 없이 미완료 보고 |
 

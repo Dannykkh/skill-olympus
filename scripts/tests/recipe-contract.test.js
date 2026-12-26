@@ -106,8 +106,7 @@ for (const file of [
   "skills/design-plan/SKILL.md",
   "skills/frontend-design/SKILL.md",
   "skills/zephermine/references/section-splitting.md",
-  "skills/orchestrator/commands/workpm.md",
-  "skills/orchestrator/commands/workpm-mcp.md",
+  "skills/zephermine/references/direct-build-guide.md",
 ]) {
   test(`${file} reads the recipe library and records provenance`, () => {
     const text = read(file);

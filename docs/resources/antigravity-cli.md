@@ -36,7 +36,7 @@ Antigravity는 Agent Skills만 읽는 런타임이 아니라 다음 workflow를 
 | `/goal` | 유한 작업을 완료까지 지속 | Chronos의 실제 테스트 게이트, Critical→Low 사이클, PARK/Owner Brief, 감사 로그가 필요할 때 |
 | `/plan` | 가벼운 구현 계획과 검토 | Zephermine의 저장형 spec, domain dictionary, API/DB, flow, sections, operation/QA 묶음이 필요할 때 |
 | `/grill-me` | 요구사항을 집중 질문으로 좁힘 | 인터뷰 결과를 위 설계 묶음과 downstream 구현 계약으로 연결할 때 |
-| `/teamwork-preview` | 일반 장기·다중 에이전트 작업 | 플랜·가용성 확인 후 Poseidon/WorkPM의 Wave, 파일 소유권, 장부, 자재·테스트 게이트가 필요할 때 |
+| `/teamwork-preview` | 일반 장기·다중 에이전트 작업 | 플랜·가용성 확인 후 Poseidon의 Wave, 파일 소유권, 장부, 자재·테스트 게이트가 필요할 때 |
 | `/learn` | 현재 대화의 교정·선호를 Rules 또는 Skill로 정리 | 프로젝트의 여러 세션 raw 관찰을 Mnemo가 cluster/rebuild하고 skill-evolve가 대조 검증할 때 |
 | `/schedule` | 타이머, cron, 반복 실행·모니터링 | 유한한 FIND→FIX→VERIFY 완료 계약은 Chronos. `/schedule`은 `/goal`이나 heartbeat 대체물이 아님 |
 | `/browser` | 샌드박스 브라우저 조사와 화면 관찰 | Minos의 재실행 가능한 Playwright 판정 또는 Aphrodite의 Experience Contract·렌더 비평이 필요할 때 |
@@ -68,23 +68,23 @@ Claude Code 스킬을 그대로 복사했다고 모두 동작하는 것은 아�
 `scripts/`, `references/`, `assets/`는 실제로 로드한 `SKILL.md`의 부모인 `module_root`에서
 해석해야 합니다.
 
-공개 스킬 106개의 기본 Antigravity 분류는 다음과 같습니다.
+공개 스킬 104개의 기본 Antigravity 분류는 다음과 같습니다.
 
 | 분류 | 개수 | 의미 |
 |------|-----:|------|
 | 기본 활성 | 23 | 글로벌 slash/자동 탐색 표면에 설치하며 Antigravity 역할·훅 분기를 정적으로 확인 |
-| source-only | 79 | 카탈로그에서 정확한 경로로 읽을 수 있지만 기본 slash 명령이나 개별 실행 인증은 아님 |
+| source-only | 77 | 카탈로그에서 정확한 경로로 읽을 수 있지만 기본 slash 명령이나 개별 실행 인증은 아님 |
 | 런타임 제외 | 4 | 다른 CLI 전용 어댑터라 Antigravity 홈에 설치하지 않음 |
 
 기본 활성 23개는 `agent-team`, `antigravity-mnemo`, `api-tester`, `argos`, `atlas`,
 `auto-continue-loop`, `biz-strategy`, `ceo`, `clio`, `consistency-audit`, `design-plan`, `explain`, `hestia`, `iris`,
 `ko-en-translator`, `minos`, `recipe`, `release-notes`, `seo-audit`, `themis`, `video-maker`,
-`zephermine`, `zeus`입니다. 다이달로스(`workpm`)는 source-only입니다. 이름으로 요청하면 카탈로그 경로로 읽습니다.
+`zephermine`, `zeus`입니다.
 
 직접 제외하는 네 스킬은 `agent-team-codex`, `codex-mnemo`, `grok-mnemo`, `mnemo`입니다.
 Antigravity에서는 각각 공통 `agent-team`과 `antigravity-mnemo`가 대응합니다.
 
-공개 106개와 로컬 전용 `deploymonitor`를 합친 canonical `SKILL.md` 107개는 현재 공통 Agent
+공개 104개와 로컬 전용 `deploymonitor`를 합친 canonical `SKILL.md` 105개는 현재 공통 Agent
 Skills frontmatter 검증을 통과합니다. 이 저장소의 보수적 교집합은 필수 `name`·`description`과
 선택 `license`·flat-string `metadata`입니다. 상위 표준의 `compatibility`와 실험적 `allowed-tools`는
 현재 네 런타임 검증기가 같은 형식으로 받아들이지 않으므로 공통 원본에서 사용하지 않습니다. 마이그레이션 전에는 22개가 Claude 확장 필드, 구형

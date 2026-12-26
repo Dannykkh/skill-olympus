@@ -138,8 +138,7 @@ Wave 2+ 실행 시, 선행 섹션의 결과를 teammate에게 전달:
 ## 실패 처리
 
 Lead는 실패 명령·출력·부분 변경을 확인해 구현 결함과 환경·실행 방식 문제를 구분한다.
-문맥·작업 분할·도구 순서의 변경이 필요하면 상위 SKILL.md의 resolver로 `orchestrator_root`를 정하고
-`${orchestrator_root}/references/execution-adjustment.md`를 읽는다. 아래 재위임도 같은 태스크의
+문맥·작업 분할·도구 순서의 변경이 필요하면 젭마인 `references/execution-adjustment.md`를 읽는다. 아래 재위임도 같은 태스크의
 기존 재시도 상한에 포함하며, 작업자 교체·범위 축소로 횟수를 초기화하지 않는다.
 
 | 상황 | 대응 |

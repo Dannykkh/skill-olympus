@@ -24,7 +24,6 @@ The Program's hooks automatically record the following **to your local disk only
 | Conversation content | Your full prompts and full AI responses, every turn | `<project>/conversations/*.md` |
 | Tool usage logs | First 80 characters of shell commands, file paths, fetched URLs, web search queries, tool inputs/outputs (up to 3,000 chars each), session IDs, timestamps | `<project>/conversations/*-toollog.md`, `<project>/memory/{gotchas,learned}/observations.jsonl` |
 | Workspace metadata | Git branch, recent commits, modified file lists, absolute project paths | `<project>/docs/handoffs/*.md` |
-| Orchestration records | Task prompts, activity logs, worker IDs | `<project>/.orchestrator/orchestrator.db` |
 | Integration settings | GitHub username, Jira project key, Slack channel name (entered by you) | skill-local `config.json` |
 
 **Not processed** (verified by full-code audit): name, email address, phone number, photos, precise geolocation, government identifiers, payment data, biometric data, special categories of data under Art. 9, device/hardware identifiers. There is **no telemetry or analytics**.
@@ -68,7 +67,7 @@ If GDPR applies, you have the rights of access, rectification, erasure, restrict
 
 - **Access / Portability**: open or copy the files listed in §1 (already in machine-readable formats).
 - **Rectification**: edit those files.
-- **Erasure**: delete `conversations/`, `memory/`, `docs/handoffs/`, `docs/chronos/`, `.orchestrator/` (or run `orchestrator_reset` for the task database). Uninstalling (`install.bat --uninstall`) stops future recording but does **not** delete already-saved data.
+- **Erasure**: delete `conversations/`, `memory/`, `docs/handoffs/`, `docs/chronos/`, `.orchestrator/` (task records left by versions before 8.0.0). Uninstalling (`install.bat --uninstall`) stops future recording but does **not** delete already-saved data.
 - **Objection / Restriction**: set the environment variable `MNEMO_DISABLE=1` — all automatic recording stops immediately (or uninstall the hooks entirely).
 - **Withdraw consent**: set `MNEMO_DISABLE=1`; already-saved files remain until you delete them (see Erasure above).
 - **Complaint**: you may lodge a complaint with your national supervisory authority (Art. 77). List: https://edpb.europa.eu/about-edpb/about-edpb/members_en

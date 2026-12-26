@@ -25,7 +25,7 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 |------|-----------|
 | 기존·새 프로그램에 REST API나 MCP만 설계·구현·점검 | **/iris** |
 | 새 제품 전체 설계 (인터뷰·DB·화면·QA까지) | `/zephermine` — Step 17·17A가 같은 명세를 만든다 |
-| API·MCP 밖의 기능(화면·배치 등)까지 함께 구현 | 다이달로스(source-only `workpm`) — 이름으로 요청하며, 같은 명세 폴더를 규약으로 읽는다 |
+| API·MCP 밖의 기능(화면·배치 등)까지 함께 구현 | `/agent-team`(포세이돈) — 자유 모드가 같은 명세 폴더를 규약으로 읽는다 |
 | 설계 산출물 전체(spec·QA·도면 포함) 대비 감리 | `/argos` — Phase 3·3A가 같은 명세를 대조한다 |
 | 프론트↔백엔드 실제 연동 (CORS·JWT·프록시·업로드) | `api-tester` |
 
@@ -45,7 +45,7 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 ### 1. 대상 파악
 
 - **할 일을 정한다.** 기본은 명세 → 구현 → 점검입니다. “명세만”이면 2단계까지, “점검만”·“확인만”·“수정하지 마”·`--check`는 4단계만 읽기 전용으로 수행하고 파일을 만들거나 고치지 않습니다.
-- **명세 폴더를 정한다.** 사용자가 준 경로 → `docs/plan/*/` 중 `api-spec.md`나 `mcp-spec.md`가 있고 대상 기능과 맞는 폴더 → 없으면 `docs/plan/<기능-이름>/`을 새로 씁니다. 젭마인·다이달로스·아르고스가 같은 폴더(planning_dir)를 읽습니다. 후보가 여럿이고 고를 근거가 없을 때만 묻습니다.
+- **명세 폴더를 정한다.** 사용자가 준 경로 → `docs/plan/*/` 중 `api-spec.md`나 `mcp-spec.md`가 있고 대상 기능과 맞는 폴더 → 없으면 `docs/plan/<기능-이름>/`을 새로 씁니다. 젭마인·포세이돈·아르고스가 같은 폴더(planning_dir)를 읽습니다. 후보가 여럿이고 고를 근거가 없을 때만 묻습니다.
 - **현재 코드를 읽는다.** `codemap/index.md`가 있으면 먼저 봅니다. 라우터·컨트롤러·핸들러, 인증·권한 미들웨어, 공통 에러 처리, OpenAPI 문서, MCP SDK 의존성과 서버 진입점, DB 스키마·마이그레이션을 찾아 `file:line`으로 적어 둡니다.
 - 결과로 REST 유무, MCP 유무, 명세 유무를 정리합니다.
 
@@ -65,7 +65,7 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 - **MCP**는 `mcp-spec-guide.md`의 `## Conventions`와 `## 구현 중 도구 추가/변경 규칙`을 따릅니다. 도구 스키마는 가능하면 구현된 엔드포인트 스키마나 내부 명령의 타입에서 생성합니다.
 - **Code Mode를 골랐다면** Cloudflare Workers에서는 Agents SDK의 `@cloudflare/codemode`(OpenAPI 문서가 있으면 `openApiMcpServer()`, 기존 MCP 서버를 감싸면 `codeMcpServer()`)를 씁니다. Workers가 아니면 외부 네트워크를 막고 시간·메모리 한도를 거는 격리 샌드박스를 따로 정해야 하므로, 그 선택을 막는 수단과 함께 확인받습니다.
 - **동작을 확인하는 테스트를 추가한다.** 프로젝트 테스트 도구로 목록 크기 상한과 허용 안 된 정렬의 400, 권한 없는 호출의 거부, 공통 에러 형식을 확인합니다. MCP는 `tools/list` 결과가 명세의 도구와 같은지, 권한 없는 사용자의 도구 호출이 거부되는지, 실행 에러가 `isError: true`와 모델용 문구로 오는지를 확인합니다.
-- 화면·배치처럼 API·MCP 밖까지 바꿔야 하면 그 부분은 같은 명세 폴더를 다이달로스(source-only `workpm`)에 넘깁니다. 다이달로스는 planning_dir의 `api-spec.md`·`mcp-spec.md`를 그 작업의 규약으로 읽습니다.
+- 화면·배치처럼 API·MCP 밖까지 바꿔야 하면 그 부분은 같은 명세 폴더를 `/agent-team`(포세이돈)에 넘깁니다. 포세이돈은 planning_dir의 `api-spec.md`·`mcp-spec.md`를 그 작업의 규약으로 읽습니다.
 
 ### 4. 점검
 
@@ -88,6 +88,6 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 | `skills/zephermine/references/api-spec-guide.md` | REST 명세 형식·규약·대응 검사 (정본) |
 | `skills/zephermine/references/mcp-spec-guide.md` | MCP 명세 형식·규약·Code Mode 기준·대응 검사 (정본) |
 | `skills/zephermine/SKILL.md` | 제품 전체 설계에서 같은 명세를 만드는 Step 17·17A |
-| `skills/orchestrator/commands/workpm.md` | API·MCP 밖까지 걸친 구현을 넘길 다이달로스 경로 (Phase 1 API·MCP 규약 고정) |
+| `skills/zephermine/references/direct-build-guide.md` | API·MCP 밖까지 걸친 구현을 포세이돈에 넘길 때 쓰는 절차 (API·MCP 규약 고정) |
 | `skills/argos/SKILL.md` | 설계 산출물 전체 대비 감리 (Phase 3 API·3A MCP) |
 | `skills/api-tester/SKILL.md` | 프론트↔백엔드 실제 연동 테스트 |

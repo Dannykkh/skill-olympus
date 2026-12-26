@@ -59,7 +59,6 @@ const DROPPED_INTERNAL_MODULES = Object.freeze([
   "memory-compact",
   "memory-distill",
   "mermaid-diagrams",
-  "orchestrator",
   "pdf",
   "ui-ux-auditor",
   "web-design-guidelines",
@@ -113,15 +112,14 @@ const HARNESS_CONTRACTS = Object.freeze({
     "flow-verifier",
     "mermaid-diagrams",
   ],
-  "skills/zeus/SKILL.md": ["docker-deploy", "orchestrator"],
-  "skills/workpm/SKILL.md": ["orchestrator"],
+  "skills/zeus/SKILL.md": ["docker-deploy"],
   "skills/auto-continue-loop/SKILL.md": [
     "code-reviewer",
     "flow-verifier",
     "ui-ux-auditor",
   ],
-  "skills/agent-team/SKILL.md": ["code-reviewer", "orchestrator"],
-  "skills/agent-team-codex/SKILL.md": ["code-reviewer", "orchestrator"],
+  "skills/agent-team/SKILL.md": ["code-reviewer", "domain-dictionary", "flow-verifier"],
+  "skills/agent-team-codex/SKILL.md": ["code-reviewer", "domain-dictionary", "flow-verifier"],
 });
 
 const HARD_REFERENCE_ROOTS = Object.freeze({
@@ -153,11 +151,7 @@ const HARD_REFERENCE_ROOTS = Object.freeze({
   "skills/zeus/references/docker-setup.md": ["docker_deploy_root"],
   "skills/zeus/references/phase-transitions.md": ["docker_deploy_root"],
   "skills/zeus/references/final-report-format.md": [],
-  "skills/agent-team/references/artifacts-review.md": ["orchestrator_root"],
   "skills/agent-team/references/expert-matching.md": ["code_reviewer_root"],
-  "skills/agent-team/references/teammate-context-template.md": [
-    "orchestrator_root",
-  ],
 });
 
 const MEMORY_TEMPLATES = Object.freeze([
@@ -249,7 +243,7 @@ function stripNonOperationalContracts(source) {
     .replace(/^## (?:Related Files|관련 파일)[\s\S]*?(?=^## |\s*$)/gm, "");
 }
 
-test("entry-point default deny keeps 21 common entry points, six adapters, and 79 public source-only modules", () => {
+test("entry-point default deny keeps 21 common entry points, six adapters, and 77 public source-only modules", () => {
   assert.deepEqual(DEFAULT_COMMON_RUNTIME_SKILLS, EXPECTED_COMMON_RUNTIME_SKILLS);
   assert.deepEqual(
     DEFAULT_RUNTIME_SKILL_ALLOWLIST.filter(
@@ -260,7 +254,7 @@ test("entry-point default deny keeps 21 common entry points, six adapters, and 7
   assert.equal(DEFAULT_RUNTIME_SKILL_ALLOWLIST.length, 27);
 
   const allSkills = allRepoSkillNames();
-  assert.equal(allSkills.length, 106, "public repository skill inventory changed; revisit policy counts");
+  assert.equal(allSkills.length, 104, "public repository skill inventory changed; revisit policy counts");
 
   for (const runtime of ["claude", "codex", "antigravity", "grok", "opencode", "openclaw", "hermes"]) {
     const selection = selectRuntimeSkills(
@@ -269,13 +263,11 @@ test("entry-point default deny keeps 21 common entry points, six adapters, and 7
     );
     const skillsOnly = runtime === "openclaw" || runtime === "hermes";
     const expectedActiveCount = skillsOnly ? 21 : runtime === "claude" ? 24 : 23;
-    const expectedAvailableCount = skillsOnly ? 100 : runtime === "claude" ? 103 : 102;
+    const expectedAvailableCount = skillsOnly ? 98 : runtime === "claude" ? 101 : 100;
 
     assert.equal(selection.skillNames.length, expectedActiveCount, `${runtime} active count`);
-    assert.equal(selection.defaultDisabledNames.length, 79, `${runtime} source-only count`);
+    assert.equal(selection.defaultDisabledNames.length, 77, `${runtime} source-only count`);
     assert.ok(selection.defaultDisabledNames.includes("llm-provider-setup"));
-    // 다이달로스는 지우지 않고 source-only로 남긴다. 카탈로그 경로로 계속 읽을 수 있어야 한다.
-    assert.ok(selection.defaultDisabledNames.includes("workpm"), `${runtime} must publish workpm as source-only`);
     assert.equal(
       selection.skillNames.length + selection.defaultDisabledNames.length,
       expectedAvailableCount,
@@ -308,8 +300,8 @@ test("all canonical skills use portable Agent Skills frontmatter", () => {
   const expectedEntries = fs.existsSync(
     path.join(repoRoot, "skills", "deploymonitor", "SKILL.md"),
   )
-    ? 107
-    : 106;
+    ? 105
+    : 104;
   assert.equal(
     entries.length,
     expectedEntries,
@@ -383,7 +375,7 @@ test("cross-CLI authoring rules and Antigravity compatibility boundaries stay ex
 
   const antigravityDocs = readRepoFile("docs/resources/antigravity-cli.md");
   assert.match(antigravityDocs, /기본 활성 \| 23/);
-  assert.match(antigravityDocs, /source-only \| 79/);
+  assert.match(antigravityDocs, /source-only \| 77/);
   assert.match(antigravityDocs, /런타임 제외 \| 4/);
   assert.match(antigravityDocs, /실제 `agy` 세션 검증/);
 
@@ -399,10 +391,6 @@ test("cross-CLI authoring rules and Antigravity compatibility boundaries stay ex
   assert.doesNotMatch(
     readRepoFile("skills/jira/references/mcp.md"),
     /~\/\.claude\/skills\/jira/,
-  );
-  assert.match(
-    readRepoFile("skills/orchestrator/SKILL.md"),
-    /~\/\.gemini\/antigravity-cli\/\.olympus\/runtime-modules\/orchestrator/,
   );
   assert.doesNotMatch(readRepoFile("QUICK-REFERENCE.md"), /codebase_investigator|\bgeneralist\b/);
 });
@@ -449,9 +437,12 @@ test("Antigravity native workflows own their basic jobs while Olympus skills doc
   const agentTeam = readRepoFile("skills/agent-team/SKILL.md");
   assert.match(agentTeam, /`\/teamwork-preview`[\s\S]*Wave[\s\S]*파일 소유권/);
   assert.match(agentTeam, /프로그램적으로 호출.*가정하지 않습니다/s);
-  const workpm = readRepoFile("skills/workpm/SKILL.md");
-  assert.match(workpm, /`\/teamwork-preview`[\s\S]*리서치→제안→도면→구현→검증/);
-  assert.match(workpm, /중첩 PM을 만들지 않습니다/);
+  // 다이달로스를 합친 뒤에도 설계 없이 시작하는 절차와 옛 이름은 두 판 모두에 남아야 한다.
+  for (const name of ["agent-team", "agent-team-codex"]) {
+    const skill = readRepoFile(`skills/${name}/SKILL.md`);
+    assert.match(skill, /`references\/direct-build-guide\.md`/, name);
+    assert.match(skill.split("---")[1], /다이달로스·workpm/, `${name} description`);
+  }
 
   const zephermine = readRepoFile("skills/zephermine/SKILL.md");
   assert.match(zephermine, /`\/plan`[\s\S]*`\/grill-me`/);

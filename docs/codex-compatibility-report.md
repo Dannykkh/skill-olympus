@@ -1,21 +1,21 @@
 # Codex Compatibility Report
 
-- Generated: 2026-12-14
+- Generated: 2026-12-27
 - Project: `claude-code-agent-customizations`
-- Codex CLI: `codex-cli 0.177.3`
+- Codex CLI: `codex-cli 0.180.0`
 
 ## Inventory
 
-- Local skill sources (including untracked): 108
-- Repo root hooks (.ps1/.sh/.js): 21
-- Managed sync skills: 24
-- Mirrored skill sources outside the active manifest: 80
-- Managed sync root hooks: 21
+- Local skill sources (including untracked): 105
+- Repo root hooks (.ps1/.sh/.js): 23
+- Managed sync skills: 23
+- Mirrored skill sources outside the active manifest: 78
+- Managed sync root hooks: 23
 - Managed Codex notify hooks: 6
-- Top-level skill directories with SKILL.md (including unmanaged): 38
+- Top-level skill directories with SKILL.md (including unmanaged): 37
 - Installed Codex agent source files (.md): 0
 - Installed Codex agent files (.toml): 0
-- Installed Codex hooks (total files): 42
+- Installed Codex hooks (total files): 44
 
 ## Working Well
 
@@ -39,29 +39,23 @@
 - context7 MCP present: yes
 - playwright MCP present: yes
 - chrome-devtools MCP present: no
-- orchestrator MCP present: yes
 - windows sandbox elevated: yes
 - codex hook bridge installed: yes
-- orchestrator entry point: `index.js`
-- orchestrator target: managed Codex runtime mirror
-- orchestrator managed install fresh: yes
-- orchestrator tracks current source: yes
 
 ## Gaps
 
 1. No Olympus custom agents ship. Codex controls native delegation. Installed .toml files: 0.
 2. Codex supports [native hooks](https://learn.chatgpt.com/docs/hooks), including `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`.
    The Olympus `notify -> save-turn -> codex-hook-bridge` path runs after the turn. It cannot block a write in advance.
-3. The configured `orchestrator` path matches this repository or its synchronized runtime mirror.
-4. 0 Codex-installed skills contain high-risk markers (vendor-only question tools, removed Claude team lifecycle calls, or non-portable question parameters).
-   Additional review markers: 8 installed skills, 17 sources outside the active manifest. Check catalog availability before using a source-only module.
+3. 0 Codex-installed skills contain high-risk markers (vendor-only question tools, removed Claude team lifecycle calls, or non-portable question parameters).
+   Additional review markers: 7 installed skills, 16 sources outside the active manifest. Check catalog availability before using a source-only module.
 
 ## Compatibility Classification
 
 - The audit scans every Markdown file under each skill directory, not only `SKILL.md`.
 - Codex-installed skills with high-risk markers: 0
-- Codex-installed skills with review markers: 8
-- Sources outside the active manifest with markers: 17
+- Codex-installed skills with review markers: 7
+- Sources outside the active manifest with markers: 16
 
 ### Installed Skills Needing Runtime Adapters
 
@@ -72,8 +66,8 @@
 | Skill | Reason | Markers |
 |---|---|---|
 | `agent-md-refactor` | outside the active manifest | claude_doc (skills/agent-md-refactor/SKILL.md:3, skills/agent-md-refactor/SKILL.md:9) |
-| `agent-team` | outside the active manifest | claude_path (skills/agent-team/SKILL.md:119, skills/agent-team/SKILL.md:122); claude_team_coordination (skills/agent-team/commands/agent-team.md:5, skills/agent-team/commands/agent-team.md:6) |
-| `antigravity-mnemo` | outside the active manifest | claude_hooks (skills/antigravity-mnemo/SKILL.md:5, skills/antigravity-mnemo/SKILL.md:42); claude_path (skills/antigravity-mnemo/templates/gemini-md-rules.md:141) |
+| `agent-team` | outside the active manifest | claude_path (skills/agent-team/SKILL.md:122, skills/agent-team/SKILL.md:125); claude_team_coordination (skills/agent-team/commands/agent-team.md:5, skills/agent-team/commands/agent-team.md:6) |
+| `antigravity-mnemo` | outside the active manifest | claude_hooks (skills/antigravity-mnemo/SKILL.md:5, skills/antigravity-mnemo/SKILL.md:42); claude_path (skills/antigravity-mnemo/templates/gemini-md-rules.md:140) |
 | `command-creator` | outside the active manifest | claude_command_path (skills/command-creator/references/best-practices.md:428, skills/command-creator/SKILL.md:10); claude_path (skills/command-creator/references/best-practices.md:428, skills/command-creator/SKILL.md:10) |
 | `daily-meeting-update` | outside the active manifest | claude_path (skills/daily-meeting-update/SKILL.md:144) |
 | `devin-mnemo` | outside the active manifest | claude_hooks (skills/devin-mnemo/SKILL.md:16) |
@@ -83,7 +77,6 @@
 | `memory-compact` | outside the active manifest | claude_path (skills/memory-compact/SKILL.md:5); claude_doc (skills/memory-compact/SKILL.md:127) |
 | `memory-distill` | outside the active manifest | claude_hooks (skills/memory-distill/SKILL.md:215, skills/memory-distill/SKILL.md:216); claude_doc (skills/memory-distill/SKILL.md:183) |
 | `mnemo` | outside the active manifest | claude_hooks (skills/mnemo/docs/memory-system.md:15, skills/mnemo/docs/memory-system.md:25); claude_memory_path (skills/mnemo/references/project-storage.md:39); claude_path (skills/mnemo/docs/memory-hygiene.md:26, skills/mnemo/docs/memory-hygiene.md:58); claude_doc (skills/mnemo/docs/memory-system.md:46, skills/mnemo/docs/memory-system.md:57) |
-| `orchestrator` | outside the active manifest | claude_hooks (skills/orchestrator/docs/orchestrator-guide.md:170); claude_path (skills/orchestrator/docs/orchestrator-guide.md:155, skills/orchestrator/mcp-server/README.md:75); claude_team_coordination (skills/orchestrator/commands/workpm.md:25, skills/orchestrator/commands/workpm.md:26) |
 | `plugin-forge` | outside the active manifest | claude_hooks (skills/plugin-forge/references/plugin-structure.md:91); claude_path (skills/plugin-forge/references/marketplace-schema.md:119) |
 | `project-gotchas` | outside the active manifest | claude_hooks (skills/project-gotchas/SKILL.md:167, skills/project-gotchas/SKILL.md:169); claude_doc (skills/project-gotchas/SKILL.md:112, skills/project-gotchas/SKILL.md:155) |
 | `supabase-postgres-best-practices` | outside the active manifest | claude_doc (skills/supabase-postgres-best-practices/AGENTS.md:3, skills/supabase-postgres-best-practices/AGENTS.md:15) |

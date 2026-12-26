@@ -80,7 +80,7 @@ Which sections can run in parallel:
 | section-04-order | order-process.mmd | CreateOrder → ValidateStock → CalcPrice |
 ```
 
-> 이 매핑은 workpm이 태스크별로 도면 노드를 배분하고 공정 점검하는 데 사용됩니다.
+> 이 매핑은 포세이돈이 태스크별로 도면 노드를 배분하고 공정 점검하는 데 사용됩니다.
 
 ### Section Summaries
 

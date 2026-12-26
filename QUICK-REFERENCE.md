@@ -2,7 +2,7 @@
 
 > 이 문서 하나만 읽으면 필요한 스킬/에이전트/MCP를 찾아 설치할 수 있습니다.
 >
-> Olympus 공개 추적 스킬 소스 106개는 기본 allowlist 합집합 27개(사용자 진입점 21개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나뉩니다. 호환 어댑터를 고르면 Claude는 활성 24개, Codex/Antigravity는 활성 23개이며 Grok과 OpenCode는 Claude의 24개를 공유합니다. 내부 전용 `deploymonitor`는 로컬에만 있습니다. 활성 하네스는 필요한 내부 모듈을 카탈로그에서 직접 읽고, 표의 나머지 로컬 스킬도 `SKILLS-CATALOG.md`의 source-only 경로에서 명시 요청합니다. 사용자 정의 에이전트는 기본 등록하지 않습니다.
+> Olympus 공개 추적 스킬 소스 104개는 기본 allowlist 합집합 27개(사용자 진입점 21개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 77개로 나뉩니다. 호환 어댑터를 고르면 Claude는 활성 24개, Codex/Antigravity는 활성 23개이며 Grok과 OpenCode는 Claude의 24개를 공유합니다. 내부 전용 `deploymonitor`는 로컬에만 있습니다. 활성 하네스는 필요한 내부 모듈을 카탈로그에서 직접 읽고, 표의 나머지 로컬 스킬도 `SKILLS-CATALOG.md`의 source-only 경로에서 명시 요청합니다. 사용자 정의 에이전트는 기본 등록하지 않습니다.
 >
 > **호출 규칙** 아래 표는 요청에 쓰는 이름과 별칭을 함께 표시합니다. CLI가 미등록 명령을 먼저 처리하면 별칭을 문장 안에서 요청하거나 실제 등록명을 사용하세요. Grok의 내장 명령과 겹치면 `grok inspect --json`의 `invocableAs`를 확인합니다. source-only 항목은 자연어로 기능을 요청하면 LLM이나 활성 하네스가 카탈로그의 현재 `SKILL.md`를 직접 읽어 적용합니다. source-only 이름을 `/name`으로 입력하는 방식은 `--include-source-only-skills`로 활성 등록한 환경에서만 보장됩니다. 표의 “opt-in 시 `/name`” 표기도 모두 이 조건을 뜻합니다.
 
@@ -36,7 +36,7 @@
 
 `estimate`, `okr`는 기본 source-only입니다. 각각 “견적서 만들어줘”, “OKR 정리해줘”처럼 자연어로 요청하면 카탈로그 원본을 직접 읽습니다. `/estimate`, `/okr` 메뉴가 필요할 때만 `--include-source-only-skills`로 활성화합니다.
 
-다이달로스(`workpm`)도 기본 source-only입니다. “다이달로스로 결제 기능 구현해줘”처럼 이름으로 요청하면 에이전트가 `SKILLS-CATALOG.md`에서 원본을 찾아 읽습니다. `/workpm`, `/daedalus`(`/daedalus --mcp` 포함)는 `--include-source-only-skills`로 등록한 뒤에 쓸 수 있습니다.
+설계 없이 바로 구현하려면 `/agent-team "결제 기능 구현해줘"`처럼 요청합니다. 예전 다이달로스(`workpm`)는 포세이돈으로 합쳤으므로 “다이달로스로 …”라고 불러도 포세이돈이 받습니다.
 
 ---
 
@@ -268,7 +268,7 @@ claude plugin install voltagent-qa-sec
 
 | 경로 | 설명 |
 |------|------|
-| `skills/zeus/` | 전자동 7단계 — 설명 파싱→젭마인→agent-team/workpm→아르고스→Docker→미노스→증거 보고 (`/zeus`; Hermes/Athena/Clio는 암묵 호출하지 않음) |
+| `skills/zeus/` | 전자동 7단계 — 설명 파싱→젭마인→agent-team→아르고스→Docker→미노스→증거 보고 (`/zeus`; Hermes/Athena/Clio는 암묵 호출하지 않음) |
 | `skills/zephermine/` | 저장형 설계 자동화 — Antigravity의 가벼운 `/plan`·`/grill-me`보다 큰 spec(시스템 역할 표)→API/DB→역할 레인 flow→RBAC·QA→기능 모듈 sections(Module Contract + 하네스) 묶음 |
 | `skills/domain-dictionary/` | 도메인 용어사전(DDD Ubiquitous Language) — 영-한 매핑, 동의어/이의어/과부하 탐지, zephermine 자동 호출 |
 | `skills/minos/` | QA 시나리오 → Playwright 테스트 + fix-until-pass 루프. `/browser` 관찰은 Playwright로 재현한 뒤 판정 증거로 승격 |

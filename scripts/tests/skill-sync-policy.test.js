@@ -108,75 +108,12 @@ function readAllTextFiles(root) {
   return chunks.join("\n");
 }
 
-function runOrchestratorInstallerFixture(hookSource) {
-  const tempRoot = makeTempHome(`ccc-orchestrator-${hookSource}-`);
-  const fakeUserRoot = path.join(tempRoot, "user");
-  const sourceDir = path.join(tempRoot, "source-library", "orchestrator");
-  const targetProject = path.join(tempRoot, "target-project");
-  const runtimeModule = path.join(
-    fakeUserRoot,
-    ".claude",
-    ".olympus",
-    "runtime-modules",
-    "orchestrator",
-  );
-  fs.mkdirSync(targetProject, { recursive: true });
-  fs.mkdirSync(sourceDir, { recursive: true });
-  fs.copyFileSync(
-    path.join(repoRoot, "skills", "orchestrator", "install.js"),
-    path.join(sourceDir, "install.js"),
-  );
-  writeFixtureFile(sourceDir, path.join("commands", "workpm.md"), "workpm");
-  writeFixtureFile(sourceDir, path.join("commands", "pmworker.md"), "pmworker");
-  writeFixtureFile(runtimeModule, path.join("mcp-server", "package.json"), "{}");
-  writeFixtureFile(runtimeModule, path.join("mcp-server", "node_modules", ".keep"), "");
-  writeFixtureFile(runtimeModule, path.join("mcp-server", "dist", "index.js"), "// runtime");
-  writeFixtureFile(runtimeModule, path.join("mcp-server", "scripts", "spawn-worker.ps1"), "# runtime");
-  writeFixtureFile(runtimeModule, path.join("mcp-server", "scripts", "spawn-worker.sh"), "# runtime");
-
-  const expectedHook = `${hookSource}-hook`;
-  if (hookSource === "repo") {
-    writeFixtureFile(tempRoot, path.join("hooks", "orchestrator-detector.js"), expectedHook);
-  } else if (hookSource === "global") {
-    writeFixtureFile(
-      path.join(fakeUserRoot, ".claude"),
-      path.join("hooks", "orchestrator-detector.js"),
-      expectedHook,
-    );
-  }
-
-  const installer = path.join(sourceDir, "install.js");
-  const bootstrap = [
-    `require("node:os").homedir = () => ${JSON.stringify(fakeUserRoot)};`,
-    `process.argv = [process.execPath, ${JSON.stringify(installer)}, ${JSON.stringify(targetProject)}];`,
-    `require(${JSON.stringify(installer)});`,
-  ].join("\n");
-  const result = spawnSync(process.execPath, ["-e", bootstrap], {
-    cwd: tempRoot,
-    encoding: "utf8",
-    timeout: 30000,
-  });
-  return { result, fakeUserRoot, runtimeModule, sourceDir, targetProject, expectedHook };
-}
-
 test("dormant skill source replacement validates staging and preserves the previous library on failure", () => {
   const tempHome = makeTempHome("ccc-source-library-test-");
   const sourceRoot = path.join(tempHome, ".olympus", "source-skills");
   const previousSkill = path.join(sourceRoot, "previous", "SKILL.md");
   fs.mkdirSync(path.dirname(previousSkill), { recursive: true });
   fs.writeFileSync(previousSkill, "previous-library", "utf8");
-  const cachedOrchestratorDependency = path.join(
-    tempHome,
-    ".olympus",
-    "runtime-modules",
-    "orchestrator",
-    "mcp-server",
-    "node_modules",
-    ".olympus-cache-sentinel",
-  );
-  fs.mkdirSync(path.dirname(cachedOrchestratorDependency), { recursive: true });
-  fs.writeFileSync(cachedOrchestratorDependency, "preserve-mcp-cache", "utf8");
-
   const missingSkill = path.join(tempHome, "missing", "SKILL.md");
   assert.throws(
     () => syncSkillSourceLibrary(tempHome, new Map([["broken", missingSkill]])),
@@ -194,22 +131,10 @@ test("dormant skill source replacement validates staging and preserves the previ
   fs.mkdirSync(path.dirname(nestedDependency), { recursive: true });
   fs.writeFileSync(validSkill, "---\nname: replacement\n---\n", "utf8");
   fs.writeFileSync(nestedDependency, "{}", "utf8");
-  const orchestratorSkill = path.join(tempHome, "input", "orchestrator", "SKILL.md");
-  const orchestratorDist = path.join(
-    path.dirname(orchestratorSkill),
-    "mcp-server",
-    "dist",
-    "index.js",
-  );
-  fs.mkdirSync(path.dirname(orchestratorDist), { recursive: true });
-  fs.writeFileSync(orchestratorSkill, "---\nname: orchestrator\n---\n", "utf8");
-  fs.writeFileSync(orchestratorDist, "// compiled orchestrator", "utf8");
-
   const copied = syncSkillSourceLibrary(
     tempHome,
     new Map([
       ["replacement", validSkill],
-      ["orchestrator", orchestratorSkill],
     ]),
   );
   assert.equal(fs.existsSync(previousSkill), false);
@@ -221,11 +146,6 @@ test("dormant skill source replacement validates staging and preserves the previ
   assert.equal(
     fs.existsSync(path.join(sourceRoot, "replacement", "node_modules")),
     false,
-  );
-  assert.equal(
-    fs.readFileSync(cachedOrchestratorDependency, "utf8"),
-    "preserve-mcp-cache",
-    "atomic source replacement discarded the installed orchestrator MCP cache",
   );
   assert.deepEqual(
     fs
@@ -697,33 +617,11 @@ test("installers stop when a required policy sync fails", () => {
   assert.match(windowsInstaller, /Grok compatibility skill sync failed:[\s\S]{0,100}exit \/b 1/);
 });
 
-test("installers and the Codex audit resolve orchestrator MCP from the non-discovery runtime mirror", () => {
-  const cases = [
-    ["install.sh", /\.olympus\/runtime-modules\/orchestrator/],
-    ["install.bat", /\.olympus\/runtime-modules\/orchestrator/],
-    [
-      "skills/orchestrator/install.js",
-      /path\.join\(\s*globalClaudeDir,\s*"\.olympus",\s*"runtime-modules",\s*"orchestrator"/,
-    ],
-    [
-      "scripts/audit-codex-compatibility.js",
-      /path\.join\(\s*codexHome,\s*"\.olympus",\s*"runtime-modules",\s*"orchestrator"/,
-    ],
-  ];
-  for (const [relativePath, runtimePathPattern] of cases) {
-    const source = fs
-      .readFileSync(path.join(repoRoot, relativePath), "utf8")
-      .replace(/\\/g, "/");
-    assert.match(
-      source,
-      runtimePathPattern,
-      `${relativePath} does not resolve the orchestrator runtime mirror`,
-    );
-    assert.doesNotMatch(
-      source,
-      /(?:^|[\/"'])skills\/orchestrator\/mcp-server/,
-      `${relativePath} still assumes orchestrator is registered in active skills`,
-    );
+test("installers retire the removed orchestrator before recording the install", () => {
+  for (const relativePath of ["install.sh", "install.bat"]) {
+    const source = fs.readFileSync(path.join(repoRoot, relativePath), "utf8");
+    assert.match(source, /retire-orchestrator\.js[^\n]*\n[^\n]*install-state\.js"? finish/, relativePath);
+    assert.doesNotMatch(source, /mcp add[^\n]*orchestrator|npm install/, relativePath);
   }
 });
 
@@ -735,60 +633,7 @@ test("Antigravity installers manage MCP through the global config adapter", () =
       /install-mcp-antigravity\.js/,
       `${relativePath} does not invoke the Antigravity MCP adapter`,
     );
-    assert.match(source, /install-mcp-antigravity\.js[\s\S]*--orchestrator/);
     assert.doesNotMatch(source, /gemini\s+mcp/);
-  }
-});
-
-test("orchestrator direct installer uses the runtime mirror and bounded hook fallbacks", () => {
-  for (const hookSource of ["repo", "global", "none"]) {
-    const fixture = runOrchestratorInstallerFixture(hookSource);
-    assert.equal(
-      fixture.result.status,
-      0,
-      `${hookSource} fixture failed\nstdout:\n${fixture.result.stdout}\nstderr:\n${fixture.result.stderr}`,
-    );
-
-    const settingsPath = path.join(
-      fixture.targetProject,
-      ".claude",
-      "settings.local.json",
-    );
-    const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
-    assert.equal(
-      settings.mcpServers.orchestrator.args[0],
-      path
-        .join(fixture.runtimeModule, "mcp-server", "dist", "index.js")
-        .replace(/\\/g, "/"),
-    );
-    assert.equal(
-      fs.existsSync(
-        path.join(fixture.targetProject, ".claude", "commands", "workpm.md"),
-      ),
-      true,
-    );
-
-    const installedHook = path.join(
-      fixture.targetProject,
-      "hooks",
-      "orchestrator-detector.js",
-    );
-    const hookEntries = settings.hooks?.UserPromptSubmit || [];
-    if (hookSource === "none") {
-      assert.equal(fs.existsSync(installedHook), false);
-      assert.equal(hookEntries.length, 0);
-      assert.match(fixture.result.stderr, /explicit workpm invocation remains available/);
-    } else {
-      assert.equal(fs.readFileSync(installedHook, "utf8"), fixture.expectedHook);
-      assert.equal(
-        hookEntries.some((entry) =>
-          entry.hooks?.some((hook) =>
-            hook.command?.includes("orchestrator-detector.js"),
-          ),
-        ),
-        true,
-      );
-    }
   }
 });
 

@@ -4,22 +4,13 @@
 // Register at config-load time. OpenCode merges project and global JSON/JSONC
 // before running the hook, so even a project-level { enabled: false } wins.
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { opencodeConfigDir, read, digest, atomicWrite } = require("./scripts/install-state");
 const { config: playwright } = require("./mcp-configs/playwright.json");
 
-const runtime = path.join(os.homedir(), ".claude", ".olympus", "runtime-modules",
-  "orchestrator", "mcp-server", "dist", "index.js");
-
 function pluginSource() {
   const servers = {
     playwright: { type: "local", command: [playwright.command, ...playwright.args] },
-    orchestrator: {
-      type: "local",
-      command: ["node", runtime],
-      environment: { ORCHESTRATOR_WORKER_ID: "pm" },
-    },
   };
   return `export default async function OlympusMcp() {
   return {
@@ -56,9 +47,6 @@ function run(mode) {
     console.log("OpenCode Olympus MCP plugin absent. Existing server settings preserved.");
     return;
   }
-  if (!fs.statSync(runtime, { throwIfNoEntry: false })?.isFile()) {
-    throw new Error(`Orchestrator runtime missing: ${runtime}`);
-  }
   const body = pluginSource();
   const expected = Buffer.from(marker + digest(body) + "\n" + body);
   if (!current?.equals(expected)) {
@@ -70,17 +58,9 @@ function run(mode) {
     }
   }
   if (mode === "--check") {
-    // A previous install can have all expected files but target another Node ABI.
-    const server = path.resolve(path.dirname(runtime), "..");
-    try {
-      const Database = require(path.join(server, "node_modules", "better-sqlite3"));
-      new Database(":memory:").close();
-    } catch {
-      throw new Error(`Cannot load better-sqlite3 with Node ${process.version} (ABI ${process.versions.modules}) in ${server}. Check the Node version used to build Orchestrator.`);
-    }
-    console.log("OpenCode MCP plugin and local SQLite dependency verified. Server connections were not tested.");
+    console.log("OpenCode MCP plugin verified. Server connections were not tested.");
   } else {
-    console.log("OpenCode MCP plugin installed. Existing Playwright and Orchestrator settings take precedence.");
+    console.log("OpenCode MCP plugin installed. Existing Playwright settings take precedence.");
   }
 }
 

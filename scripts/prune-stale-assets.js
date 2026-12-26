@@ -92,6 +92,21 @@ const STALE_SKILL_DIRS = [
   "workpm-mcp",
 ];
 
+// v8.0.0에서 포세이돈(agent-team)으로 합친 스킬. 흔한 이름이라 사용자가 만든 동명 스킬일 수 있어
+// 우리 배포본인지 본문으로 확인한 뒤에만 옮긴다.
+const RETIRED_SKILL_MARKERS = {
+  orchestrator: /workpm|\/daedalus/i,
+  workpm: /Daedalus|다이달로스/i,
+};
+
+function isRetiredSkill(skillDir, marker) {
+  try {
+    return marker.test(fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8"));
+  } catch {
+    return false;
+  }
+}
+
 function timestamp(date = new Date()) {
   const pad = (value) => String(value).padStart(2, "0");
   return [
@@ -173,6 +188,13 @@ function pruneStaleAssets(rootDir, options = {}) {
   const skillsDir = path.join(root, "skills");
   for (const name of STALE_SKILL_DIRS) {
     const movedTo = moveToBackup(path.join(skillsDir, name), backupRoot, "skills");
+    if (movedTo) moved.push({ kind: "skill", name, path: movedTo });
+  }
+
+  for (const [name, marker] of Object.entries(RETIRED_SKILL_MARKERS)) {
+    const skillDir = path.join(skillsDir, name);
+    if (!isRetiredSkill(skillDir, marker)) continue;
+    const movedTo = moveToBackup(skillDir, backupRoot, "skills");
     if (movedTo) moved.push({ kind: "skill", name, path: movedTo });
   }
 

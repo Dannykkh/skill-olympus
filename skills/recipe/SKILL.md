@@ -94,7 +94,7 @@ LLM은 설명만 보고는 정확히 재현하지 못하고, 코드만 보고는
 | design-plan (아프로디테) | Phase 0-1 기존 자산 확인 — `ui` 레시피 |
 | frontend-design | 레시피 우선 단계 — 내장 스타일 레시피보다 내 `ui` 레시피를 먼저 |
 | zephermine (젭마인) | 섹션 작성 — 맞는 레시피를 섹션에 `recipe: <id>@<version>`과 경로로 참조(복사하지 않음) |
-| workpm (다이달로스) | Phase 1 리서치 — 기존 구현 탐색과 함께 라이브러리 검색 |
+| agent-team (포세이돈) | 자유 모드 조사 — 기존 구현 탐색과 함께 라이브러리 검색 |
 
 라이브러리가 없으면 이 단계들은 조용히 건너뛴다.
 
@@ -115,5 +115,5 @@ LLM은 설명만 보고는 정확히 재현하지 못하고, 코드만 보고는
 | `skills/design-plan/SKILL.md` | Phase 0-1에서 `ui` 레시피 확인 |
 | `skills/frontend-design/SKILL.md` | 레시피 우선 단계에서 내 `ui` 레시피 확인 |
 | `skills/zephermine/references/section-splitting.md` | 섹션에 레시피 참조 |
-| `skills/orchestrator/commands/workpm.md` | Phase 1 리서치에서 레시피 검색 |
+| `skills/zephermine/references/direct-build-guide.md` | 포세이돈 자유 모드 조사에서 레시피 검색 |
 | `scripts/tests/recipe-contract.test.js` | 도구 동작과 연결 지점 계약 테스트 |

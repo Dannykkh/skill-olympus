@@ -58,7 +58,7 @@
 | `/mnemo`, 므네모, mnemo | `mnemo` |
 | `/video-maker`, 비디오메이커, 영상 제작 요청 | `video-maker` |
 
-`/loop`는 Chronos 별칭으로 사용하지 않는다. 영상 요청은 `video-maker`로 진입하며 HyperFrames 번들은 필요한 내부 모듈로 읽는다. 다이달로스(`workpm`)는 source-only이므로 이름으로 요청받으면 카탈로그의 '읽을 경로'로 읽는다.
+`/loop`는 Chronos 별칭으로 사용하지 않는다. 영상 요청은 `video-maker`로 진입하며 HyperFrames 번들은 필요한 내부 모듈로 읽는다. 다이달로스(`workpm`)로 부르면 `agent-team`(포세이돈)으로 처리한다.
 
 ## 위임
 

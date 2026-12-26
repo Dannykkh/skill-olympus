@@ -22,7 +22,7 @@
 - 섹션: N개, 에러: N건
 
 ## Phase 2: Implementation — ✅ / ❌
-- 실제 경로: {agent-team 계열 또는 workpm, 전환 시 둘 다} · {활동 로그 경로}
+- 배정 방식: {agent-team 병렬 / 순차 / 메인 폴백, 전환 시 모두} · {활동 로그 경로}
 - 섹션: N개, Wave: {적용 시 N개}
 - 완료 기준: {checklist-status.md 경로}, M/N proved (XX%), {남은 AC ID}
 - 생성 파일: N개
@@ -104,7 +104,7 @@ Phase 6 시작 전 아래를 확인한다. `없으면`의 후속 실행은 원�
 | # | 증거 | 없으면 |
 |---|------|--------|
 | 1 | 현재 실행의 `artifacts.plan`과 [Phase 1 → 2 전환 조건](phase-transitions.md#phase-1--phase-2-planning--implementation)의 `SECTION_MANIFEST` 전체·Step 23 대조 결과 | 같은 실행의 원본을 복원하고 누락·무효 부분만 보완 |
-| 2 | `zeus-log.md`에 실제 구현 경로(agent-team 계열 또는 workpm)와 `checklist-status.md`의 proved 비율·남은 AC ID | 기존 활동 로그와 장부에서 복원 후 미완료 AC만 Phase 2 재개 |
+| 2 | `zeus-log.md`에 agent-team 실행 기록(배정 방식 포함)과 `checklist-status.md`의 proved 비율·남은 AC ID | 기존 활동 로그와 장부에서 복원 후 미완료 AC만 Phase 2 재개 |
 | 3 | `zeus-log.md`에 argos 실행 기록(최소 정적 분석) | Phase 3 실행 |
 | 4 | `zeus-log.md`에 서버 실행 시도 기록 | Phase 4 실행 |
 | 5 | minos 실행 시도와 Step 7 결과: 최종 등급·자동 테스트 수치 또는 NOT RUN·탐색 QA·미해결/미실행 범위 | 남은 예산 안에서 Phase 5 재개; 실행 불가이면 그 결과를 기록 |

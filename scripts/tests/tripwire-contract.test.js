@@ -62,8 +62,7 @@ const BUILD_HARNESSES = [
   "skills/agent-team/SKILL.md",
   "skills/agent-team-codex/SKILL.md",
   "skills/auto-continue-loop/SKILL.md",
-  "skills/orchestrator/commands/workpm.md",
-  "skills/orchestrator/commands/workpm-mcp.md",
+  "skills/zephermine/references/direct-build-guide.md",
   "skills/zeus/SKILL.md",
 ];
 
@@ -75,11 +74,9 @@ test("every build harness judges build-time tripwires through the shared guide",
   }
   assert.match(read("skills/agent-team/SKILL.md"), /### Step 5A: Tripwire Check \(Wave 경계 판정\)/);
   assert.match(read("skills/agent-team-codex/SKILL.md"), /\*\*Wave 경계 트립와이어 판정\*\*/);
-  for (const file of ["skills/orchestrator/commands/workpm.md", "skills/orchestrator/commands/workpm-mcp.md"]) {
-    const text = read(file);
-    assert.match(text, /\*\*트립와이어 고정\*\*/, `${file} does not fix tripwires in Phase 1`);
-    assert.match(text, /\*\*위험 가정 먼저\*\*/, `${file} does not run the risky assumption first`);
-  }
+  const direct = read("skills/zephermine/references/direct-build-guide.md");
+  assert.match(direct, /\*\*트립와이어 고정\*\*/, "free mode does not fix tripwires before building");
+  assert.match(direct, /\*\*위험 가정 먼저\*\*/, "free mode does not run the risky assumption first");
 });
 
 // 크로노스는 종료 방법이 둘뿐이다. 트립와이어는 새 종료 방법이 아니라 기존 주차로 루프를 끝낸다.

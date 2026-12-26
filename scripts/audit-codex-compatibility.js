@@ -118,12 +118,6 @@ const adaptedCodexSkillNames = new Set([
   "codex-mnemo",
 ]);
 
-function normalizePath(p) {
-  return String(p || "")
-    .replace(/\\/g, "/")
-    .toLowerCase();
-}
-
 function readText(filePath) {
   try {
     return fs.readFileSync(filePath, "utf8");
@@ -301,18 +295,6 @@ function safeExists(targetPath) {
   }
 }
 
-function filesMatch(src, dest) {
-  try {
-    const srcStat = fs.statSync(src);
-    const destStat = fs.statSync(dest);
-    if (!srcStat.isFile() || !destStat.isFile()) return false;
-    if (srcStat.size !== destStat.size) return false;
-    return fs.readFileSync(src).equals(fs.readFileSync(dest));
-  } catch {
-    return false;
-  }
-}
-
 function quoteSh(value) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
 }
@@ -388,22 +370,6 @@ function getKstDate() {
   }
 }
 
-function getTomlSection(content, sectionName) {
-  const lines = content.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex((line) => line.trim() === `[${sectionName}]`);
-  if (start < 0) return "";
-
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i += 1) {
-    if (/^\s*\[/.test(lines[i])) {
-      end = i;
-      break;
-    }
-  }
-
-  return lines.slice(start, end).join("\n");
-}
-
 // Read global, sectioned or dotted booleans only. Profiles, CLI overrides and
 // the effective runtime policy cannot be determined from this file alone.
 function subagentSettings(content) {
@@ -440,52 +406,6 @@ function parseTomlAudit(manifest = {}) {
   const content = readText(codexConfigPath);
   const notifyArgs = readNotifyArgs(content);
   const target = notifyTarget(notifyArgs);
-  const orchestratorSection = getTomlSection(
-    content,
-    "mcp_servers.orchestrator",
-  );
-  const orchestratorEnvSection = getTomlSection(
-    content,
-    "mcp_servers.orchestrator.env",
-  );
-
-  const pathMatch = orchestratorSection.match(/args\s*=\s*\["([^"]+)"/);
-  const projectRootMatch = orchestratorEnvSection.match(
-    /ORCHESTRATOR_PROJECT_ROOT\s*=\s*"([^"]+)"/,
-  );
-
-  const orchestratorPath = pathMatch ? pathMatch[1] : "";
-  const orchestratorProjectRoot = projectRootMatch ? projectRootMatch[1] : "";
-
-  const repoNorm = normalizePath(repoRoot);
-  const orchestratorPathNorm = normalizePath(orchestratorPath);
-  const orchestratorRootNorm = normalizePath(orchestratorProjectRoot);
-  const codexOrchestratorRootNorm = normalizePath(
-    path.join(codexHome, ".olympus", "runtime-modules", "orchestrator"),
-  );
-  const repoOrchestratorServer = path.join(
-    repoRoot,
-    "skills",
-    "orchestrator",
-    "mcp-server",
-    "dist",
-    "index.js",
-  );
-  const managedSkills = new Set(
-    Array.isArray(manifest.managedSkills) ? manifest.managedSkills : [],
-  );
-  const orchestratorTracksManagedInstall =
-    Boolean(orchestratorPathNorm) &&
-    Boolean(codexOrchestratorRootNorm) &&
-    orchestratorPathNorm.startsWith(codexOrchestratorRootNorm) &&
-    fs.existsSync(path.join(codexHome, ".olympus", "runtime-modules", "orchestrator", "SKILL.md"));
-  const orchestratorManagedInstallFresh =
-    orchestratorTracksManagedInstall &&
-    filesMatch(repoOrchestratorServer, path.normalize(orchestratorPath));
-  const orchestratorTracksCurrentSource =
-    (Boolean(orchestratorPathNorm) && orchestratorPathNorm.includes(repoNorm)) ||
-    orchestratorManagedInstallFresh;
-
   return {
     hasConfig: Boolean(content),
     hasNotify: /(?:^|\n)notify\s*=/.test(content),
@@ -498,22 +418,12 @@ function parseTomlAudit(manifest = {}) {
     hasContext7: /\[mcp_servers\.context7\]/.test(content),
     hasPlaywright: /\[mcp_servers\.playwright\]/.test(content),
     hasChromeDevtools: /\[mcp_servers\.chrome-devtools\]/.test(content),
-    hasOrchestrator: /\[mcp_servers\.orchestrator\]/.test(content),
     windowsSandboxElevated: /\[windows\][\s\S]*sandbox\s*=\s*"elevated"/.test(
       content,
     ),
     hasHookBridgeInstalled: safeExists(
       path.join(codexHooksDir, "codex-hook-bridge.js"),
     ),
-    orchestratorPath,
-    orchestratorProjectRoot,
-    orchestratorTracksRepo:
-      Boolean(orchestratorPathNorm) && orchestratorPathNorm.includes(repoNorm),
-    orchestratorRootTracksRepo:
-      Boolean(orchestratorRootNorm) && orchestratorRootNorm.includes(repoNorm),
-    orchestratorTracksManagedInstall,
-    orchestratorManagedInstallFresh,
-    orchestratorTracksCurrentSource,
   };
 }
 
@@ -668,44 +578,10 @@ function buildMarkdown() {
     `- chrome-devtools MCP present: ${tomlAudit.hasChromeDevtools ? "yes" : "no"}`,
   );
   lines.push(
-    `- orchestrator MCP present: ${tomlAudit.hasOrchestrator ? "yes" : "no"}`,
-  );
-  lines.push(
     `- windows sandbox elevated: ${tomlAudit.windowsSandboxElevated ? "yes" : "no"}`,
   );
   lines.push(
     `- codex hook bridge installed: ${tomlAudit.hasHookBridgeInstalled ? "yes" : "no"}`,
-  );
-  if (tomlAudit.orchestratorPath) {
-    lines.push(`- orchestrator entry point: \`${path.win32.basename(tomlAudit.orchestratorPath)}\``);
-  }
-  if (tomlAudit.orchestratorProjectRoot) {
-    lines.push(
-      `- orchestrator project root: \`${tomlAudit.orchestratorProjectRoot}\``,
-    );
-  }
-  lines.push(
-    `- orchestrator target: ${
-      tomlAudit.orchestratorTracksRepo
-        ? "current repo"
-        : tomlAudit.orchestratorTracksManagedInstall
-          ? "managed Codex runtime mirror"
-          : "external"
-    }`,
-  );
-  if (tomlAudit.orchestratorTracksManagedInstall) {
-    lines.push(
-      `- orchestrator managed install fresh: ${
-        tomlAudit.orchestratorManagedInstallFresh ? "yes" : "no"
-      }`,
-    );
-  }
-  lines.push(
-    `- orchestrator tracks current source: ${
-      tomlAudit.orchestratorTracksCurrentSource
-        ? "yes"
-        : "no"
-    }`,
   );
   lines.push("");
   lines.push("## Gaps");
@@ -725,20 +601,8 @@ function buildMarkdown() {
   lines.push(
     "   The Olympus `notify -> save-turn -> codex-hook-bridge` path runs after the turn. It cannot block a write in advance.",
   );
-  if (!tomlAudit.orchestratorTracksCurrentSource) {
-    lines.push(
-      "3. This audit could not match the `orchestrator` MCP entry to the current source.",
-    );
-    lines.push(
-      "   Re-run `node scripts/sync-codex-assets.js` or re-register the MCP entry from this repo before relying on local orchestrator changes.",
-    );
-  } else {
-    lines.push(
-      "3. The configured `orchestrator` path matches this repository or its synchronized runtime mirror.",
-    );
-  }
   lines.push(
-    `4. ${highInstalledSkillFlags.length} Codex-installed skills contain high-risk markers (vendor-only question tools, removed Claude team lifecycle calls, or non-portable question parameters).`,
+    `3. ${highInstalledSkillFlags.length} Codex-installed skills contain high-risk markers (vendor-only question tools, removed Claude team lifecycle calls, or non-portable question parameters).`,
   );
   lines.push(
     `   Additional review markers: ${reviewInstalledSkillFlags.length} installed skills, ${excludedSkillFlags.length} sources outside the active manifest. Check catalog availability before using a source-only module.`,

@@ -256,9 +256,6 @@ Job ID: {job_id}
   # Team Activity Log — YYYY-MM-DD
   ```
 - 기존 파일이 있으면 Lead가 **Edit 도구로 끝에 추가**
-- Lead가 전역 카탈로그에서 `orchestrator_root`와
-  `${orchestrator_root}/commands/workpm-mcp.md`를 성공적으로 로드하고 실제 MCP 폴백을 시작한
-  경우에만 `orchestrator_log_activity`도 병행 호출. 모듈 로드 실패 시 `MCP: NOT RUN`으로 기록
 
 ## 컨텍스트 크기 관리
 

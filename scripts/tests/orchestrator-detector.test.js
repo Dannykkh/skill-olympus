@@ -25,26 +25,20 @@ test("explicit commands and aliases point at the requested skill, without overri
       "/zeus 로그인 없이 일정 관리 앱 만들어줘", "/zeus Build a help center without a database",
       "이 작업은 /zeus 로그인 기능 만들어줘", "제우스로 로그인 추가",
     ],
-    "agent-team": ["/agent-team", "agent-team docs/plan/my-feature", "/poseidon", "팀 실행", "에이전트 팀 실행", "이 작업을 포세이돈으로 진행해줘"],
-    workpm: ["/workpm", "workpm 으로 구현", "/daedalus", "다이달로스 실행", "지금 workpm 실행해줘", "이번에는 다이달로스로 해줘"],
+    "agent-team": ["/agent-team", "agent-team docs/plan/my-feature", "/poseidon", "팀 실행", "에이전트 팀 실행", "이 작업을 포세이돈으로 진행해줘",
+      // 다이달로스는 포세이돈으로 합쳤다. 예전 이름으로 불러도 포세이돈이 받는다.
+      "/workpm", "workpm 으로 구현", "/daedalus", "다이달로스 실행", "지금 workpm 실행해줘", "이번에는 다이달로스로 해줘"],
   })) {
     for (const prompt of prompts) {
       const context = submit(prompt);
       assert.ok(context.includes(`skills/${skill}/SKILL.md`), prompt);
       assert.doesNotMatch(context, /ACTIVATED|NEVER|AskUserQuestion|Start now|에러 시|without stopping/i);
-      assert.doesNotMatch(context, /commands\/(?:workpm-mcp|pmworker)\.md/);
     }
   }
 });
 
-test("MCP and worker aliases resolve the correct source-only command via workpm", () => {
-  for (const prompt of ["/workpm-mcp", "workpm --mcp", "/daedalus --mcp", "다이달로스 --mcp", "/pmworker", "pmworker"]) {
-    const context = submit(prompt);
-    const command = prompt.includes("pmworker") ? "pmworker" : "workpm-mcp";
-    assert.ok(context.includes("skills/workpm/SKILL.md"), prompt);
-    assert.ok(context.includes(`commands/${command}.md`), prompt);
-    assert.ok(context.includes("orchestrator_root"), prompt);
-  }
+test("removed MCP and worker commands no longer route anywhere", () => {
+  for (const prompt of ["/workpm-mcp", "/pmworker", "pmworker"]) assert.equal(submit(prompt), "", prompt);
 });
 
 test("mentions, examples, refusals and native commands produce no additional context", () => {

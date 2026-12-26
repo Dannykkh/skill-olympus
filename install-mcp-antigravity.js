@@ -13,13 +13,7 @@ const argv = process.argv.slice(2);
 const isList = argv.includes("--list");
 const isAll = argv.includes("--all");
 const isUninstall = argv.includes("--uninstall");
-const orchestratorIndex = argv.indexOf("--orchestrator");
-const orchestratorPath = orchestratorIndex >= 0 ? argv[orchestratorIndex + 1] : null;
-const requestedNames = argv.filter((arg, index) => {
-  if (arg.startsWith("--")) return false;
-  if (orchestratorIndex >= 0 && index === orchestratorIndex + 1) return false;
-  return true;
-});
+const requestedNames = argv.filter((arg) => !arg.startsWith("--"));
 
 const repoRoot = __dirname;
 const configsDir = path.join(repoRoot, "mcp-configs");
@@ -164,7 +158,6 @@ function printUsage() {
   console.log("  node install-mcp-antigravity.js --list");
   console.log("  node install-mcp-antigravity.js --all");
   console.log("  node install-mcp-antigravity.js context7 playwright");
-  console.log("  node install-mcp-antigravity.js --orchestrator <dist/index.js>");
   console.log("  node install-mcp-antigravity.js --uninstall [name ...]");
 }
 
@@ -207,16 +200,7 @@ try {
     }
   }
   for (const definition of selected) installOne(definition.name, definition.config, state);
-  if (orchestratorPath) {
-    const distPath = path.resolve(orchestratorPath).replace(/\\/g, "/");
-    if (!fs.existsSync(path.resolve(orchestratorPath))) throw new Error(`orchestrator entry point not found: ${orchestratorPath}`);
-    installOne("orchestrator", {
-      command: "node",
-      args: [distPath],
-      env: { ORCHESTRATOR_WORKER_ID: "pm" },
-    }, state);
-  }
-  if (selected.length === 0 && !orchestratorPath && requestedNames.length === 0) {
+  if (selected.length === 0 && requestedNames.length === 0) {
     printUsage();
     process.exit(0);
   }

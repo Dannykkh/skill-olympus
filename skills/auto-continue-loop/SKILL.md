@@ -250,7 +250,7 @@ plan.md에 트립와이어가 없으면 이 단계는 없다(지킬 전략 결�
 
 **설계 산출물에 완료 기준 계약이 있으면 그것을 쓴다.** 스코프(또는 인자로 받은 planning_dir)에 젭마인
 섹션 AC 또는 `checklist.md`가 있으면 가이드의 `시작·재개·완료 전 대조`에 따라 현재 manifest와 집계본을 확인합니다. 누락된 유효 AC는 `missing`으로 복원하고 승인된 삭제는 집계에서 제외합니다. 상태는
-`checklist-status.md` 장부에 기록한다(있으면 이어서 씀). 포세이돈·다이달로스와 같은 장부이므로 다른 하네스가
+`checklist-status.md` 장부에 기록한다(있으면 이어서 씀). 포세이돈과 같은 장부이므로 다른 하네스가
 남긴 진행을 이어받을 수 있다. 형식·증거 규칙은 젭마인 `references/acceptance-checklist-guide.md`이고,
 상태 어휘는 아래 4상태와 같다. 사이클의 FIND는 `contradicted` → `missing` → `weak` 순으로 AC를 고른다.
 

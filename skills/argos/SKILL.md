@@ -570,8 +570,7 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 |------|------|------|
 | zephermine | 설계 산출물 생성 | 검증 대상 (spec, api-spec, qa-scenarios, flow-diagrams) |
 | flow-verifier (source-only module) | 프로세스 도면 검증 | Phase 5에서 `MODULE_SKILL` 직접 읽기 |
-| agent-team (포세이돈) | 구현 수행 | 검증 전 선행 단계 (젭마인 산출물 기반) |
-| daedalus (다이달로스) | 구현 수행 | 검증 전 선행 단계 (젭마인 없이 직접 진행) |
+| agent-team (포세이돈) | 구현 수행 | 검증 전 선행 단계 (젭마인 산출물 기반 또는 자유 모드) |
 | minos | Playwright 실사 테스트 | 검증 후 후행 단계 |
 | code-reviewer (source-only module) | 코드 품질·보안 감사 계약 | Phase 7에서 `MODULE_ROOT` 참조 직접 읽기. 별도 보고서가 이미 있으면 발견만 병합 |
 | systematic-debugging (source-only module) | 실패 증거 기반 수리 | 승인된 자동 수정에 진입할 때만 `MODULE_SKILL`의 Harness Integration 적용 |

@@ -24,7 +24,7 @@ if "!SHOW_HELP!"=="1" (
     echo   --uninstall                        Remove managed assets
     echo   --include-source-only-skills       Register optional source-only skills
     echo   --include-broad-coding-skills      Register legacy broad coding skills
-    echo   --register-mcp                     Also register Playwright and Orchestrator MCP servers
+    echo   --register-mcp                     Also register the Playwright MCP server
     echo                                      Default: not registered. A registered stdio MCP server
     echo                                      starts with every CLI session.
     echo   --help, -h                         Show this help without changing files
@@ -49,7 +49,6 @@ set "HAS_CLAUDE_CLI=0"
 set "JQ_MISSING=0"
 set "CLAUDE_MCP_RESULT=not-run"
 set "CLAUDE_MCP_FAILED=0"
-set "CLAUDE_ORCH_RESULT=not-run"
 set "CODEX_MNEMO_RESULT=not-run"
 set "CODEX_SYNC_RESULT=not-run"
 set "CODEX_MCP_RESULT=not-run"
@@ -59,7 +58,6 @@ set "CODEX_ORCH_RESULT=not-run"
 set "ANTIGRAVITY_MNEMO_RESULT=not-run"
 set "ANTIGRAVITY_SYNC_RESULT=not-run"
 set "ANTIGRAVITY_MCP_RESULT=not-run"
-set "ANTIGRAVITY_ORCH_RESULT=not-run"
 set "ANTIGRAVITY_HOOKS_RESULT=not-run"
 set "GROK_MNEMO_RESULT=not-run"
 set "OPENCODE_MCP_FAILED=0"
@@ -73,7 +71,6 @@ set "INCLUDE_BROAD_CODING_SKILLS=0"
 set "SOURCE_ONLY_SKILL_FLAG="
 REM MCP registration is opt-in (--register-mcp). A registered stdio MCP server is started
 REM by the CLI at every session start, so one server costs a process per open session.
-REM The orchestrator runtime is still built so it can be registered or passed per session later.
 set "REGISTER_MCP=0"
 set "MCP_NOT_REQUESTED=Not registered - pass --register-mcp to register"
 
@@ -496,15 +493,13 @@ set "HAS_ALL_BUNDLES=0"
 set "HAS_ZEPHERMINE=0"
 set "HAS_AGENT_TEAM=0"
 set "HAS_MNEMO=0"
-set "HAS_ORCHESTRATOR=0"
 set "HAS_MCP=0"
 echo ,!BUNDLES!, | findstr /i ",zephermine," >nul && set "HAS_ZEPHERMINE=1"
 echo ,!BUNDLES!, | findstr /i ",agent-team," >nul && set "HAS_AGENT_TEAM=1"
 echo ,!BUNDLES!, | findstr /i ",mnemo," >nul && set "HAS_MNEMO=1"
-echo ,!BUNDLES!, | findstr /i ",orchestrator," >nul && set "HAS_ORCHESTRATOR=1"
 echo ,!BUNDLES!, | findstr /i ",mcp," >nul && set "HAS_MCP=1"
-REM All 5 bundles selected = all
-if "!HAS_ZEPHERMINE!!HAS_AGENT_TEAM!!HAS_MNEMO!!HAS_ORCHESTRATOR!!HAS_MCP!"=="11111" set "HAS_ALL_BUNDLES=1"
+REM All 4 bundles selected = all
+if "!HAS_ZEPHERMINE!!HAS_AGENT_TEAM!!HAS_MNEMO!!HAS_MCP!"=="1111" set "HAS_ALL_BUNDLES=1"
 
 echo   LLM: !LLMS!
 echo   Bundles: !BUNDLES!
@@ -561,7 +556,7 @@ if exist "%SCRIPT_DIR%scripts\prune-stale-assets.js" (
 
 REM OpenCode reads the same skill tree without Claude settings or hooks.
 :sync_shared_skills
-echo [1/7] Installing Skills... (global) [core]
+echo [1/6] Installing Skills... (global) [core]
 if exist "%SCRIPT_DIR%scripts\sync-claude-skills.js" (
     node "%SCRIPT_DIR%scripts\sync-claude-skills.js" "%CLAUDE_DIR%" !SOURCE_ONLY_SKILL_FLAG!
     if !errorlevel! equ 0 (
@@ -580,11 +575,11 @@ if "!HAS_CLAUDE!"=="0" goto :after_claude_assets
 REM Custom agents: none ship. prune-stale-assets above moved any legacy
 REM Olympus agent copies to a backup folder.
 echo.
-echo [2/7] Agents: none ship (legacy copies moved to backup) [core]
+echo [2/6] Agents: none ship (legacy copies moved to backup) [core]
 
 REM Install Hooks (global, always installed for mnemo)
 echo.
-echo [3/7] Installing Hooks... (global) [mnemo required]
+echo [3/6] Installing Hooks... (global) [mnemo required]
 set "NEED_HOOKS=1"
 if "!NEED_HOOKS!"=="1" (
     node "%SCRIPT_DIR%scripts\safe-copy.js" mkdir "%CLAUDE_DIR%\hooks"
@@ -617,11 +612,11 @@ if "!NEED_HOOKS!"=="1" (
 goto :after_claude_assets
 
 :skip_claude_assets
-echo [1/7] Skipping Claude global skills install... (Claude not selected)
+echo [1/6] Skipping Claude global skills install... (Claude not selected)
 echo.
-echo [2/7] Agents: none ship (Claude not selected)
+echo [2/6] Agents: none ship (Claude not selected)
 echo.
-echo [3/7] Skipping Claude global hooks install... (Claude not selected)
+echo [3/6] Skipping Claude global hooks install... (Claude not selected)
 
 :after_claude_assets
 
@@ -630,9 +625,9 @@ set "SAVE_CLAUDECODE=!CLAUDECODE!"
 set "CLAUDECODE="
 
 REM ============================================
-REM   Phase 1: Claude (settings.json + CLAUDE.md + MCP + Orchestrator)
+REM   Phase 1: Claude (settings.json + CLAUDE.md + MCP)
 REM ============================================
-if "!HAS_CLAUDE!"=="0" if "!HAS_OPENCODE!"=="1" goto :shared_runtime
+if "!HAS_CLAUDE!"=="0" if "!HAS_OPENCODE!"=="1" goto :phase_opencode
 if "!HAS_CLAUDE!"=="0" goto :phase_codex
 
 REM MCP registration needs the claude CLI ("claude mcp add"). Decide by PATH, not by
@@ -641,17 +636,17 @@ where claude >nul 2>nul && set "HAS_CLAUDE_CLI=1"
 
 REM Hook config for settings.json (component-based filtering)
 echo.
-echo [4/7] Configuring settings.json hooks... (Claude)
+echo [4/6] Configuring settings.json hooks... (Claude)
 node "%SCRIPT_DIR%install-hooks-config.js" "%CLAUDE_DIR%/hooks" "%CLAUDE_DIR%\settings.json" --windows --components !BUNDLES! --llms !LLMS! || exit /b 1
 
 REM Install CLAUDE.md long-term memory rules (mnemo: required)
 echo.
-echo [5/7] Installing CLAUDE.md memory rules... - Claude [required]
+echo [5/6] Installing CLAUDE.md memory rules... - Claude [required]
 node "%SCRIPT_DIR%install-claude-md.js" "%CLAUDE_DIR%\CLAUDE.md" "%SCRIPT_DIR%skills\mnemo\templates\claude-md-rules.md"
 
 REM Register the default MCP servers (opt-in: --register-mcp)
 echo.
-echo [6/7] MCP servers... - Claude default stable set [opt-in: --register-mcp]
+echo [6/6] MCP servers... - Claude default stable set [opt-in: --register-mcp]
 if "!REGISTER_MCP!"=="0" (
     set "CLAUDE_MCP_RESULT=!MCP_NOT_REQUESTED!"
     echo       !CLAUDE_MCP_RESULT!
@@ -674,60 +669,6 @@ if "!REGISTER_MCP!"=="0" (
 ) else (
     set "CLAUDE_MCP_RESULT=Skip: claude CLI not found"
     echo       !CLAUDE_MCP_RESULT!
-)
-
-REM Build once for Claude and OpenCode. Each CLI registers independently.
-:shared_runtime
-echo.
-echo [7/7] Preparing shared Orchestrator MCP runtime... [build required, registration opt-in]
-if "!HAS_CLAUDE!!HAS_OPENCODE!" neq "00" (
-    REM The source-only module library sits outside discovery, but the MCP runtime uses it directly.
-    set "ORCH_DIR=%CLAUDE_DIR%\.olympus\runtime-modules\orchestrator\mcp-server"
-    set "ORCH_DIST=!ORCH_DIR!\dist\index.js"
-    set "ORCH_SDK=!ORCH_DIR!\node_modules\@modelcontextprotocol\sdk\package.json"
-    set "ORCH_SQLITE=!ORCH_DIR!\node_modules\better-sqlite3\package.json"
-    set "NEED_ORCH_BUILD=0"
-    if not exist "!ORCH_DIST!" set "NEED_ORCH_BUILD=1"
-    if not exist "!ORCH_SDK!" set "NEED_ORCH_BUILD=1"
-    if not exist "!ORCH_SQLITE!" set "NEED_ORCH_BUILD=1"
-    if "!NEED_ORCH_BUILD!"=="1" (
-        echo       Installing MCP server dependencies...
-        cd /d "!ORCH_DIR!" && call npm install >nul 2>nul && call npm run build >nul 2>nul
-        cd /d "%SCRIPT_DIR%"
-    )
-    set "ORCH_READY=1"
-    if not exist "!ORCH_DIST!" set "ORCH_READY=0"
-    if not exist "!ORCH_SDK!" set "ORCH_READY=0"
-    if not exist "!ORCH_SQLITE!" set "ORCH_READY=0"
-    if "!HAS_CLAUDE!"=="0" goto :phase_opencode
-    if "!ORCH_READY!"=="1" (
-        REM Build regardless of CLI presence - installing Claude Code later and re-running
-        REM then only needs the registration step. Registration itself requires the claude CLI.
-        if "!REGISTER_MCP!"=="0" (
-            REM Leave any existing registration alone: remove + add would also drop the
-            REM user's own changes to that entry.
-            set "CLAUDE_ORCH_RESULT=Built. !MCP_NOT_REQUESTED!"
-        ) else if "!HAS_CLAUDE_CLI!"=="1" (
-            REM "call" is required - if claude on PATH is the npm shim (claude.cmd),
-            REM calling it without call never returns and install.bat ends here
-            REM (the Codex/Antigravity phases would never run).
-            call claude mcp remove orchestrator -s user >nul 2>nul
-            call claude mcp add orchestrator --scope user -- node "!ORCH_DIST:\=/!" >nul 2>nul
-            if errorlevel 1 (
-                set "CLAUDE_ORCH_RESULT=Register failed"
-                set "CLAUDE_MCP_FAILED=1"
-            ) else (
-                set "CLAUDE_ORCH_RESULT=Registered"
-            )
-        ) else (
-            set "CLAUDE_ORCH_RESULT=Skip: claude CLI not found"
-        )
-    ) else (
-        set "CLAUDE_ORCH_RESULT=Skip: dependencies/build failed"
-        if "!REGISTER_MCP!"=="1" if "!HAS_CLAUDE_CLI!"=="1" set "CLAUDE_MCP_FAILED=1"
-        echo       [WARN] Run manually: cd /d "!ORCH_DIR!" ^&^& npm install ^&^& npm run build
-    )
-    echo       !CLAUDE_ORCH_RESULT!
 )
 
 REM Mnemo healthcheck + auto-repair on failure (Claude)
@@ -755,14 +696,8 @@ if "!HAS_OPENCODE!"=="1" (
     node "%SCRIPT_DIR%scripts\install-opencode.js" || exit /b 1
     set "OPENCODE_MCP_RESULT=!MCP_NOT_REQUESTED!"
     if "!REGISTER_MCP!"=="1" (
-        if "!ORCH_READY!"=="1" (
-            node "%SCRIPT_DIR%install-mcp-opencode.js" --register
-            if !errorlevel! equ 0 (set "OPENCODE_MCP_RESULT=Registered") else (set "OPENCODE_MCP_FAILED=1")
-        ) else (
-            set "OPENCODE_MCP_FAILED=1"
-        )
-    ) else if "!ORCH_READY!"=="0" (
-        echo       [WARN] OpenCode Orchestrator build failed
+        node "%SCRIPT_DIR%install-mcp-opencode.js" --register
+        if !errorlevel! equ 0 (set "OPENCODE_MCP_RESULT=Registered") else (set "OPENCODE_MCP_FAILED=1")
     )
 )
 
@@ -843,50 +778,6 @@ if 1==1 (
     echo       MCP: !CODEX_MCP_RESULT!, Codex subagents: !CODEX_MULTI_AGENT_RESULT!
 )
 
-REM Codex Orchestrator MCP runtime (build required, registration opt-in)
-echo.
-echo   Preparing Codex Orchestrator MCP runtime... [build required, registration opt-in]
-if 1==1 (
-    set "CODEX_ORCH_DIR=!CODEX_DIR!\.olympus\runtime-modules\orchestrator\mcp-server"
-    set "CODEX_ORCH_DIST=!CODEX_ORCH_DIR!\dist\index.js"
-    set "CODEX_ORCH_SDK=!CODEX_ORCH_DIR!\node_modules\@modelcontextprotocol\sdk\package.json"
-    set "CODEX_ORCH_SQLITE=!CODEX_ORCH_DIR!\node_modules\better-sqlite3\package.json"
-    set "NEED_CODEX_ORCH_BUILD=0"
-    if not exist "!CODEX_ORCH_DIST!" set "NEED_CODEX_ORCH_BUILD=1"
-    if not exist "!CODEX_ORCH_SDK!" set "NEED_CODEX_ORCH_BUILD=1"
-    if not exist "!CODEX_ORCH_SQLITE!" set "NEED_CODEX_ORCH_BUILD=1"
-    if "!NEED_CODEX_ORCH_BUILD!"=="1" (
-        echo       Installing MCP server dependencies...
-        cd /d "!CODEX_ORCH_DIR!" && call npm install >nul 2>nul && call npm run build >nul 2>nul
-        cd /d "%SCRIPT_DIR%"
-    )
-    set "CODEX_ORCH_READY=1"
-    if not exist "!CODEX_ORCH_DIST!" set "CODEX_ORCH_READY=0"
-    if not exist "!CODEX_ORCH_SDK!" set "CODEX_ORCH_READY=0"
-    if not exist "!CODEX_ORCH_SQLITE!" set "CODEX_ORCH_READY=0"
-    where codex >nul 2>nul
-    if !errorlevel! neq 0 (
-        set "CODEX_ORCH_RESULT=Skip: codex CLI not found"
-    ) else if "!CODEX_ORCH_READY!"=="0" (
-        set "CODEX_ORCH_RESULT=Skip: dependencies/build failed"
-        if "!REGISTER_MCP!"=="1" set "CODEX_MCP_FAILED=1"
-        echo       [WARN] Run manually: cd /d "!CODEX_ORCH_DIR!" ^&^& npm install ^&^& npm run build
-    ) else if "!REGISTER_MCP!"=="0" (
-        REM Leave the user's existing entry alone unless registration was requested.
-        set "CODEX_ORCH_RESULT=Built. !MCP_NOT_REQUESTED!"
-    ) else (
-        set "CODEX_ORCH_DIST_NORM=!CODEX_ORCH_DIST:\=/!"
-        call codex mcp add --env ORCHESTRATOR_WORKER_ID=pm orchestrator -- node "!CODEX_ORCH_DIST_NORM!" >nul 2>nul
-        if !errorlevel! equ 0 (
-            set "CODEX_ORCH_RESULT=Registered"
-        ) else (
-            set "CODEX_ORCH_RESULT=Register failed"
-            set "CODEX_MCP_FAILED=1"
-        )
-    )
-    echo       !CODEX_ORCH_RESULT!
-)
-
 REM ============================================
 REM   Phase 3: Google Antigravity
 REM ============================================
@@ -960,40 +851,6 @@ if "!REGISTER_MCP!"=="0" (
 ) else (
     set "ANTIGRAVITY_MCP_RESULT=Skip: no installer"
 )
-
-echo.
-echo   Preparing Antigravity Orchestrator MCP runtime... [build required, registration opt-in]
-set "ANTIGRAVITY_ORCH_DIR=!ANTIGRAVITY_ROOT!\antigravity-cli\.olympus\runtime-modules\orchestrator\mcp-server"
-set "ANTIGRAVITY_ORCH_DIST=!ANTIGRAVITY_ORCH_DIR!\dist\index.js"
-set "ANTIGRAVITY_ORCH_SDK=!ANTIGRAVITY_ORCH_DIR!\node_modules\@modelcontextprotocol\sdk\package.json"
-set "ANTIGRAVITY_ORCH_SQLITE=!ANTIGRAVITY_ORCH_DIR!\node_modules\better-sqlite3\package.json"
-set "NEED_ANTIGRAVITY_ORCH_BUILD=0"
-if not exist "!ANTIGRAVITY_ORCH_DIST!" set "NEED_ANTIGRAVITY_ORCH_BUILD=1"
-if not exist "!ANTIGRAVITY_ORCH_SDK!" set "NEED_ANTIGRAVITY_ORCH_BUILD=1"
-if not exist "!ANTIGRAVITY_ORCH_SQLITE!" set "NEED_ANTIGRAVITY_ORCH_BUILD=1"
-if "!NEED_ANTIGRAVITY_ORCH_BUILD!"=="1" (
-    echo       Installing MCP server dependencies...
-    cd /d "!ANTIGRAVITY_ORCH_DIR!" && call npm install >nul 2>nul && call npm run build >nul 2>nul
-    cd /d "%SCRIPT_DIR%"
-)
-set "ANTIGRAVITY_ORCH_READY=1"
-if not exist "!ANTIGRAVITY_ORCH_DIST!" set "ANTIGRAVITY_ORCH_READY=0"
-if not exist "!ANTIGRAVITY_ORCH_SDK!" set "ANTIGRAVITY_ORCH_READY=0"
-if not exist "!ANTIGRAVITY_ORCH_SQLITE!" set "ANTIGRAVITY_ORCH_READY=0"
-if "!ANTIGRAVITY_ORCH_READY!"=="0" (
-    set "ANTIGRAVITY_ORCH_RESULT=Skip: dependencies/build failed"
-    echo       [WARN] Run manually: cd /d "!ANTIGRAVITY_ORCH_DIR!" ^&^& npm install ^&^& npm run build
-) else if "!REGISTER_MCP!"=="0" (
-    set "ANTIGRAVITY_ORCH_RESULT=Built. !MCP_NOT_REQUESTED!"
-) else (
-    node "%SCRIPT_DIR%install-mcp-antigravity.js" --orchestrator "!ANTIGRAVITY_ORCH_DIST!"
-    if !errorlevel! equ 0 (
-        set "ANTIGRAVITY_ORCH_RESULT=Registered"
-    ) else (
-        set "ANTIGRAVITY_ORCH_RESULT=Register failed"
-    )
-)
-echo       !ANTIGRAVITY_ORCH_RESULT!
 
 REM ============================================
 REM   Grok Build
@@ -1086,6 +943,8 @@ if !errorlevel! equ 0 (
 )
 
 :install_done
+REM Remove the retired Orchestrator runtime and the registration that points to it.
+node "%SCRIPT_DIR%scripts\retire-orchestrator.js" !LLMS!
 node "%SCRIPT_DIR%scripts\install-state.js" finish "!INSTALL_SNAPSHOT!"
 if errorlevel 1 exit /b 1
 node "%SCRIPT_DIR%scripts\verify-install.js" "!INSTALL_SNAPSHOT!"
@@ -1097,11 +956,11 @@ REM Restore CLAUDECODE env var
 set "CLAUDECODE=!SAVE_CLAUDECODE!"
 
 if "!CLAUDE_MCP_FAILED!"=="1" (
-    echo [ERROR] Requested Claude MCP registration did not complete. Playwright: !CLAUDE_MCP_RESULT!, Orchestrator: !CLAUDE_ORCH_RESULT! 1>&2
+    echo [ERROR] Requested Claude MCP registration did not complete. Playwright: !CLAUDE_MCP_RESULT! 1>&2
     exit /b 1
 )
 if "!CODEX_MCP_FAILED!"=="1" (
-    echo [ERROR] Requested Codex MCP registration did not complete. MCP: !CODEX_MCP_RESULT!, Orchestrator: !CODEX_ORCH_RESULT! 1>&2
+    echo [ERROR] Requested Codex MCP registration did not complete. MCP: !CODEX_MCP_RESULT! 1>&2
     exit /b 1
 )
 if "!OPENCODE_MCP_FAILED!"=="1" (
@@ -1123,7 +982,6 @@ if "!HAS_CLAUDE!"=="1" (
     echo   - Catalog: %CLAUDE_DIR%\SKILLS-CATALOG.md
     echo   - CLAUDE.md memory rules registered
     echo   - MCP: !CLAUDE_MCP_RESULT!
-    echo   - Orchestrator: !CLAUDE_ORCH_RESULT!
 )
 if "!HAS_CODEX!"=="1" (
     echo   [Codex]
@@ -1131,7 +989,6 @@ if "!HAS_CODEX!"=="1" (
     echo   - Skills/Hooks: !CODEX_SYNC_RESULT!
     echo   - MCP: !CODEX_MCP_RESULT!
     echo   - Codex subagents: !CODEX_MULTI_AGENT_RESULT!
-    echo   - Orchestrator: !CODEX_ORCH_RESULT!
 )
 if "!HAS_ANTIGRAVITY!"=="1" (
     echo   [Antigravity]
@@ -1139,7 +996,6 @@ if "!HAS_ANTIGRAVITY!"=="1" (
     echo   - Skills/Hooks: !ANTIGRAVITY_SYNC_RESULT!
     echo   - Hooks: !ANTIGRAVITY_HOOKS_RESULT!
     echo   - MCP: !ANTIGRAVITY_MCP_RESULT!
-    echo   - Orchestrator: !ANTIGRAVITY_ORCH_RESULT!
 )
 if "!HAS_GROK!"=="1" if exist "%USERPROFILE%\.grok" (
     echo   [Grok]

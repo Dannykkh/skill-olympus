@@ -173,7 +173,7 @@ Claude 통합 설치기와 Mnemo 단독 설치기는 `skills/mnemo/scripts/claud
 |save-response.sh|Stop|세션 종료|Assistant 응답을 대화 파일에 저장|
 |save-tool-use.sh|PostToolUse|Claude는 기존 미기록 12종을 실행 전에 제외|편집·명령·MCP 등 사용 로그와 gotchas/learned 관찰, 편집 관련 결정 안내|
 |reconcile-conversations.sh|SessionStart|세션 시작|Claude·Codex·Antigravity·Grok 원본 세션 기준으로 저장 훅이 놓친 턴을 backfill (멱등)|
-|orchestrator-detector.js|UserPromptSubmit|Zeus·Agent Team·WorkPM 명시 호출|실행 의도일 때만 해당 정본 경로 안내|
+|orchestrator-detector.js|UserPromptSubmit|Zeus·Agent Team 명시 호출|실행 의도일 때만 해당 정본 경로 안내|
 |loop-stop.sh|Stop|Chronos 루프 활성 시|세션 종료 가로채서 프롬프트 재투입 (자동 반복)|
 
 ### 3-Layer Architecture

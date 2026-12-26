@@ -17,7 +17,6 @@ The Program's hooks automatically record the following **to your local disk only
 | Conversation content | Your full prompts and full AI responses, every turn | `<project>/conversations/*.md` |
 | Tool usage logs | First 80 characters of shell commands, file paths, fetched URLs, web search queries, tool inputs/outputs (up to 3,000 chars each), session IDs, timestamps | `<project>/conversations/*-toollog.md`, `<project>/memory/{gotchas,learned}/observations.jsonl` |
 | Workspace metadata | Git branch, recent commits, modified file lists, absolute project paths | `<project>/docs/handoffs/*.md` |
-| Orchestration records | Task prompts, activity logs, worker IDs | `<project>/.orchestrator/orchestrator.db` |
 | Integration settings | GitHub username, Jira project key, Slack channel name (entered by you) | skill-local `config.json` |
 
 **We do NOT collect** (verified by full-code audit): your name, email address, phone number, photos, precise geolocation, government identifiers, payment information, biometric data, or device/hardware identifiers. There is **no telemetry or analytics** of any kind.
@@ -66,7 +65,7 @@ Because all data resides on your own device in plain text (Markdown/JSONL/SQLite
 
 - **Access/Know**: open the files listed in §1.
 - **Correct**: edit those files.
-- **Delete**: remove `conversations/`, `memory/`, `docs/handoffs/`, `docs/chronos/`, `.orchestrator/` (or run the `orchestrator_reset` tool for the task database). Note: uninstalling (`install.bat --uninstall`) removes the recording hooks but does **not** delete already-saved data.
+- **Delete**: remove `conversations/`, `memory/`, `docs/handoffs/`, `docs/chronos/`, `.orchestrator/` (task records left by versions before 8.0.0). Note: uninstalling (`install.bat --uninstall`) removes the recording hooks but does **not** delete already-saved data.
 - **Stop collection (opt-out)**: set the environment variable `MNEMO_DISABLE=1` — all automatic recording (conversations, tool logs, backfill) stops immediately; already-saved files remain until you delete them.
 - California residents may also have rights to opt out of sale/sharing (not applicable — see §4) and to limit use of sensitive personal information (none is collected).
 - We will not discriminate against you for exercising any privacy right.

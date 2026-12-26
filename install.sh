@@ -16,7 +16,7 @@ show_help() {
     echo "  --uninstall                        Remove managed assets"
     echo "  --include-source-only-skills       Register optional source-only skills"
     echo "  --include-broad-coding-skills      Register legacy broad coding skills"
-    echo "  --register-mcp                     Also register Playwright and Orchestrator MCP servers"
+    echo "  --register-mcp                     Also register the Playwright MCP server"
     echo "                                     Default: not registered. A registered stdio MCP server"
     echo "                                     starts with every CLI session."
     echo "  --help, -h                         Show this help without changing files"
@@ -45,7 +45,6 @@ CODEX_ORCH_RESULT="미실행"
 ANTIGRAVITY_MNEMO_RESULT="미실행"
 ANTIGRAVITY_SYNC_RESULT="미실행"
 ANTIGRAVITY_MCP_RESULT="미실행"
-ANTIGRAVITY_ORCH_RESULT="미실행"
 ANTIGRAVITY_HOOKS_RESULT="미실행"
 GROK_MNEMO_RESULT="미실행"
 OPENCODE_MCP_FAILED=0
@@ -57,13 +56,11 @@ HAS_CLAUDE_CLI=0
 JQ_MISSING=0
 CLAUDE_MCP_RESULT="미실행"
 CLAUDE_MCP_FAILED=0
-CLAUDE_ORCH_RESULT="미실행"
 INCLUDE_SOURCE_ONLY_SKILLS=0
 INCLUDE_BROAD_CODING_SKILLS=0
 SOURCE_ONLY_SKILL_FLAG=""
 # MCP 등록은 선택(--register-mcp)이다. 등록된 stdio MCP 서버는 CLI가 세션을 시작할 때마다
-# 띄우므로, 서버 하나가 열린 세션 수만큼 프로세스를 만든다. Orchestrator 런타임 빌드는
-# 그대로 해 둔다 - 나중에 등록하거나 세션별로 넘겨 쓸 수 있도록.
+# 띄우므로, 서버 하나가 열린 세션 수만큼 프로세스를 만든다.
 REGISTER_MCP=0
 MCP_NOT_REQUESTED="등록 안 함(--register-mcp 로 등록)"
 
@@ -446,11 +443,10 @@ if [ "$HAS_OPENCODE" = "0" ] || [ "$HAS_CLAUDE$HAS_CODEX$HAS_ANTIGRAVITY$HAS_GRO
 HAS_ZEPHERMINE=0;  has_bundle "zephermine"  && HAS_ZEPHERMINE=1
 HAS_AGENT_TEAM=0;  has_bundle "agent-team"  && HAS_AGENT_TEAM=1
 HAS_MNEMO=0;        has_bundle "mnemo"       && HAS_MNEMO=1
-HAS_ORCHESTRATOR=0; has_bundle "orchestrator" && HAS_ORCHESTRATOR=1
 HAS_MCP=0;          has_bundle "mcp"          && HAS_MCP=1
 
 HAS_ALL_BUNDLES=0
-if [ "$HAS_ZEPHERMINE$HAS_AGENT_TEAM$HAS_MNEMO$HAS_ORCHESTRATOR$HAS_MCP" = "11111" ]; then
+if [ "$HAS_ZEPHERMINE$HAS_AGENT_TEAM$HAS_MNEMO$HAS_MCP" = "1111" ]; then
     HAS_ALL_BUNDLES=1
 fi
 
@@ -498,25 +494,25 @@ fi
 # OpenCode는 Claude 호환 스킬을 직접 찾는다. Claude 설정과 훅은 별도로 처리한다.
 if [ "$HAS_CLAUDE" = "1" ] || [ "$HAS_OPENCODE" = "1" ]; then
     # Skills 설치 (기본 거부 런타임 정책)
-    echo "[1/7] Skills 설치 중... (글로벌) [코어]"
+    echo "[1/6] Skills 설치 중... (글로벌) [코어]"
     if ! node "$SCRIPT_DIR/scripts/sync-claude-skills.js" "$CLAUDE_DIR" $SOURCE_ONLY_SKILL_FLAG; then
         echo "      [오류] Skill 동기화 실패"
         exit 1
     fi
     echo "      완료!"
 else
-    echo "[1/7] Claude 글로벌 Skills 설치 건너뜀... (Claude 미선택)"
+    echo "[1/6] Claude 글로벌 Skills 설치 건너뜀... (Claude 미선택)"
 fi
 
 if [ "$HAS_CLAUDE" = "1" ]; then
     # 사용자 정의 에이전트는 배포하지 않는다. 옛 Olympus 에이전트 사본은 위의
     # prune-stale-assets가 백업 폴더로 옮겼다.
     echo ""
-    echo "[2/7] Agents: 배포하지 않음 (옛 사본은 백업으로 이동) [코어]"
+    echo "[2/6] Agents: 배포하지 않음 (옛 사본은 백업으로 이동) [코어]"
 
     # Hooks 설치 (mnemo 필수이므로 항상 설치)
     echo ""
-    echo "[3/7] Hooks 설치 중... (글로벌) [mnemo 필수]"
+    echo "[3/6] Hooks 설치 중... (글로벌) [mnemo 필수]"
     NEED_HOOKS=1
     if [ "$NEED_HOOKS" = "1" ] && [ -d "$SCRIPT_DIR/hooks" ]; then
         mkdir -p "$CLAUDE_DIR/hooks"
@@ -549,9 +545,9 @@ if [ "$HAS_CLAUDE" = "1" ]; then
     fi
 else
     echo ""
-    echo "[2/7] Agents: 배포하지 않음 (Claude 미선택)"
+    echo "[2/6] Agents: 배포하지 않음 (Claude 미선택)"
     echo ""
-    echo "[3/7] Claude 글로벌 Hooks 설치 건너뜀... (Claude 미선택)"
+    echo "[3/6] Claude 글로벌 Hooks 설치 건너뜀... (Claude 미선택)"
 fi
 
 # CLAUDECODE 환경변수 임시 해제 (claude CLI 중첩 세션 방지)
@@ -559,7 +555,7 @@ SAVE_CLAUDECODE="${CLAUDECODE:-}"
 unset CLAUDECODE
 
 # ============================================
-#   Phase 1: Claude (settings.json + CLAUDE.md + MCP + Orchestrator)
+#   Phase 1: Claude (settings.json + CLAUDE.md + MCP)
 # ============================================
 if [ "$HAS_CLAUDE" = "1" ]; then
 
@@ -569,17 +565,17 @@ command -v claude >/dev/null 2>&1 && HAS_CLAUDE_CLI=1
 
 # settings.json 훅 설정 (컴포넌트 기반 필터링)
 echo ""
-echo "[4/7] settings.json 훅 설정 중... (Claude)"
+echo "[4/6] settings.json 훅 설정 중... (Claude)"
 node "$SCRIPT_DIR/install-hooks-config.js" "$CLAUDE_DIR/hooks" "$CLAUDE_DIR/settings.json" --bash --components "$BUNDLES" --llms "$LLMS" || exit 1
 
 # CLAUDE.md 장기기억 규칙 (mnemo: 필수 설치)
 echo ""
-echo "[5/7] CLAUDE.md 장기기억 규칙 설치 중... (Claude) [필수]"
+echo "[5/6] CLAUDE.md 장기기억 규칙 설치 중... (Claude) [필수]"
 node "$SCRIPT_DIR/install-claude-md.js" "$CLAUDE_DIR/CLAUDE.md" "$SCRIPT_DIR/skills/mnemo/templates/claude-md-rules.md"
 
 # 기본 MCP 서버 등록 (선택: --register-mcp)
 echo ""
-echo "[6/7] 기본 MCP 서버... (Claude: playwright) [선택: --register-mcp]"
+echo "[6/6] 기본 MCP 서버... (Claude: playwright) [선택: --register-mcp]"
 if [ "$REGISTER_MCP" = "0" ]; then
     CLAUDE_MCP_RESULT="$MCP_NOT_REQUESTED"
     echo "      $CLAUDE_MCP_RESULT"
@@ -605,44 +601,7 @@ fi
 
 fi # HAS_CLAUDE
 
-# 공용 런타임은 한 번만 빌드하고 MCP 등록은 각 CLI별로 처리한다.
-if [ "$HAS_CLAUDE" = "1" ] || [ "$HAS_OPENCODE" = "1" ]; then
-    echo ""
-    echo "[7/7] Orchestrator MCP 공유 런타임 준비 중... [빌드 필수, 등록 선택]"
-    # source-only 모듈 라이브러리는 스킬 discovery 밖에 있지만 MCP 런타임은 여기서 직접 사용한다.
-    ORCH_MODULE_DIR="$CLAUDE_DIR/.olympus/runtime-modules/orchestrator"
-    ORCH_DIST="$ORCH_MODULE_DIR/mcp-server/dist/index.js"
-    ORCH_SDK="$ORCH_MODULE_DIR/mcp-server/node_modules/@modelcontextprotocol/sdk/package.json"
-    ORCH_SQLITE="$ORCH_MODULE_DIR/mcp-server/node_modules/better-sqlite3/package.json"
-    if [ ! -f "$ORCH_DIST" ] || [ ! -f "$ORCH_SDK" ] || [ ! -f "$ORCH_SQLITE" ]; then
-        echo "      MCP 서버 빌드 중..."
-        (cd "$ORCH_MODULE_DIR/mcp-server" && npm install >/dev/null 2>&1 && npm run build >/dev/null 2>&1)
-    fi
-    ORCH_READY=0
-    if [ -f "$ORCH_DIST" ] && [ -f "$ORCH_SDK" ] && [ -f "$ORCH_SQLITE" ]; then ORCH_READY=1; fi
-fi
-
 if [ "$HAS_CLAUDE" = "1" ]; then
-    if [ "$ORCH_READY" = "1" ]; then
-        if [ "$REGISTER_MCP" = "0" ]; then
-            # 기존 등록은 건드리지 않는다 - remove 후 add 는 사용자가 그 항목에 한 수정도 지운다.
-            CLAUDE_ORCH_RESULT="빌드 완료, $MCP_NOT_REQUESTED"
-        elif [ "$HAS_CLAUDE_CLI" = "1" ]; then
-            claude mcp remove orchestrator -s user >/dev/null 2>&1 || true
-            if claude mcp add orchestrator --scope user -- node "$ORCH_DIST" >/dev/null 2>&1; then
-                CLAUDE_ORCH_RESULT="등록 완료"
-            else
-                CLAUDE_ORCH_RESULT="등록 실패"
-                CLAUDE_MCP_FAILED=1
-            fi
-        else
-            CLAUDE_ORCH_RESULT="스킵(claude CLI 없음)"
-        fi
-    else
-        CLAUDE_ORCH_RESULT="스킵(빌드 실패)"
-        if [ "$REGISTER_MCP" = "1" ] && [ "$HAS_CLAUDE_CLI" = "1" ]; then CLAUDE_MCP_FAILED=1; fi
-    fi
-    echo "      $CLAUDE_ORCH_RESULT"
 
 # Mnemo 헬스체크 + 실패 시 자동 복구 (Claude)
 echo ""
@@ -668,13 +627,11 @@ if [ "$HAS_OPENCODE" = "1" ]; then
     node "$SCRIPT_DIR/scripts/install-opencode.js" || exit 1
     OPENCODE_MCP_RESULT="$MCP_NOT_REQUESTED"
     if [ "$REGISTER_MCP" = "1" ]; then
-        if [ "$ORCH_READY" = "1" ] && node "$SCRIPT_DIR/install-mcp-opencode.js" --register; then
+        if node "$SCRIPT_DIR/install-mcp-opencode.js" --register; then
             OPENCODE_MCP_RESULT="등록 완료"
         else
             OPENCODE_MCP_FAILED=1
         fi
-    elif [ "$ORCH_READY" = "0" ]; then
-        echo "      [경고] OpenCode Orchestrator 빌드 실패"
     fi
 fi
 
@@ -751,39 +708,6 @@ if true; then
     echo "      MCP: $CODEX_MCP_RESULT, Codex subagents: $CODEX_MULTI_AGENT_RESULT"
 fi
 
-# Codex Orchestrator MCP 런타임 빌드(필수), 등록은 --register-mcp 일 때만
-echo ""
-echo "  Codex Orchestrator MCP 런타임 준비 중... [빌드 필수, 등록 선택]"
-if true; then
-    CODEX_ORCH_MODULE_DIR="$CODEX_DIR/.olympus/runtime-modules/orchestrator"
-    CODEX_ORCH_DIST="$CODEX_ORCH_MODULE_DIR/mcp-server/dist/index.js"
-    CODEX_ORCH_SDK="$CODEX_ORCH_MODULE_DIR/mcp-server/node_modules/@modelcontextprotocol/sdk/package.json"
-    CODEX_ORCH_SQLITE="$CODEX_ORCH_MODULE_DIR/mcp-server/node_modules/better-sqlite3/package.json"
-    if [ ! -f "$CODEX_ORCH_DIST" ] || [ ! -f "$CODEX_ORCH_SDK" ] || [ ! -f "$CODEX_ORCH_SQLITE" ]; then
-        echo "      MCP 서버 빌드 중..."
-        (cd "$CODEX_ORCH_MODULE_DIR/mcp-server" && npm install >/dev/null 2>&1 && npm run build >/dev/null 2>&1)
-    fi
-    if command -v codex >/dev/null 2>&1; then
-        if [ ! -f "$CODEX_ORCH_DIST" ] || [ ! -f "$CODEX_ORCH_SDK" ] || [ ! -f "$CODEX_ORCH_SQLITE" ]; then
-            CODEX_ORCH_RESULT="스킵(빌드 실패)"
-            if [ "$REGISTER_MCP" = "1" ]; then CODEX_MCP_FAILED=1; fi
-        elif [ "$REGISTER_MCP" = "0" ]; then
-            # 등록을 요청하지 않았으면 사용자의 기존 항목을 그대로 둔다.
-            CODEX_ORCH_RESULT="빌드 완료, $MCP_NOT_REQUESTED"
-        else
-            if codex mcp add --env "ORCHESTRATOR_WORKER_ID=pm" orchestrator -- node "$CODEX_ORCH_DIST" >/dev/null 2>&1; then
-                CODEX_ORCH_RESULT="등록 완료"
-            else
-                CODEX_ORCH_RESULT="등록 실패"
-                CODEX_MCP_FAILED=1
-            fi
-        fi
-    else
-        CODEX_ORCH_RESULT="스킵(codex CLI 없음)"
-    fi
-    echo "      $CODEX_ORCH_RESULT"
-fi
-
 fi # HAS_CODEX
 
 # ============================================
@@ -854,27 +778,6 @@ elif [ -f "$SCRIPT_DIR/install-mcp-antigravity.js" ]; then
 else
     ANTIGRAVITY_MCP_RESULT="스킵(installer 없음)"
 fi
-
-echo ""
-echo "  Antigravity Orchestrator MCP 런타임 준비 중... [빌드 필수, 등록 선택]"
-ANTIGRAVITY_ORCH_MODULE_DIR="$ANTIGRAVITY_ROOT/antigravity-cli/.olympus/runtime-modules/orchestrator"
-ANTIGRAVITY_ORCH_DIST="$ANTIGRAVITY_ORCH_MODULE_DIR/mcp-server/dist/index.js"
-ANTIGRAVITY_ORCH_SDK="$ANTIGRAVITY_ORCH_MODULE_DIR/mcp-server/node_modules/@modelcontextprotocol/sdk/package.json"
-ANTIGRAVITY_ORCH_SQLITE="$ANTIGRAVITY_ORCH_MODULE_DIR/mcp-server/node_modules/better-sqlite3/package.json"
-if [ ! -f "$ANTIGRAVITY_ORCH_DIST" ] || [ ! -f "$ANTIGRAVITY_ORCH_SDK" ] || [ ! -f "$ANTIGRAVITY_ORCH_SQLITE" ]; then
-    echo "      MCP 서버 빌드 중..."
-    (cd "$ANTIGRAVITY_ORCH_MODULE_DIR/mcp-server" && npm install >/dev/null 2>&1 && npm run build >/dev/null 2>&1)
-fi
-if [ ! -f "$ANTIGRAVITY_ORCH_DIST" ] || [ ! -f "$ANTIGRAVITY_ORCH_SDK" ] || [ ! -f "$ANTIGRAVITY_ORCH_SQLITE" ]; then
-    ANTIGRAVITY_ORCH_RESULT="스킵(빌드 실패)"
-elif [ "$REGISTER_MCP" = "0" ]; then
-    ANTIGRAVITY_ORCH_RESULT="빌드 완료, $MCP_NOT_REQUESTED"
-elif node "$SCRIPT_DIR/install-mcp-antigravity.js" --orchestrator "$ANTIGRAVITY_ORCH_DIST"; then
-    ANTIGRAVITY_ORCH_RESULT="등록 완료"
-else
-    ANTIGRAVITY_ORCH_RESULT="등록 실패"
-fi
-echo "      $ANTIGRAVITY_ORCH_RESULT"
 
 fi # HAS_ANTIGRAVITY
 
@@ -961,6 +864,8 @@ if [ "$HAS_HERMES" = "1" ]; then
     fi
 fi
 
+# 없앤 Orchestrator의 런타임과 그것을 가리키는 등록을 치운다.
+node "$SCRIPT_DIR/scripts/retire-orchestrator.js" "$LLMS"
 node "$SCRIPT_DIR/scripts/install-state.js" finish "$INSTALL_SNAPSHOT" || exit 1
 if ! node "$SCRIPT_DIR/scripts/verify-install.js" "$INSTALL_SNAPSHOT"; then
     echo "[오류] 설치 검증 실패. 백업 디렉터리의 verification.json을 확인하세요."
@@ -973,11 +878,11 @@ if [ -n "$SAVE_CLAUDECODE" ]; then
 fi
 
 if [ "$CLAUDE_MCP_FAILED" = "1" ]; then
-    echo "[오류] 요청한 Claude MCP 등록을 완료하지 못했습니다. Playwright: $CLAUDE_MCP_RESULT, Orchestrator: $CLAUDE_ORCH_RESULT" >&2
+    echo "[오류] 요청한 Claude MCP 등록을 완료하지 못했습니다. Playwright: $CLAUDE_MCP_RESULT" >&2
     exit 1
 fi
 if [ "$CODEX_MCP_FAILED" = "1" ]; then
-    echo "[오류] 요청한 Codex MCP 등록을 완료하지 못했습니다. MCP: $CODEX_MCP_RESULT, Orchestrator: $CODEX_ORCH_RESULT" >&2
+    echo "[오류] 요청한 Codex MCP 등록을 완료하지 못했습니다. MCP: $CODEX_MCP_RESULT" >&2
     exit 1
 fi
 if [ "$OPENCODE_MCP_FAILED" = "1" ]; then
@@ -999,7 +904,6 @@ if [ "$HAS_CLAUDE" = "1" ]; then
     echo "  - Catalog: $CLAUDE_DIR/SKILLS-CATALOG.md"
     echo "  - CLAUDE.md 장기기억 규칙 등록 완료"
     echo "  - MCP: $CLAUDE_MCP_RESULT"
-    echo "  - Orchestrator: $CLAUDE_ORCH_RESULT"
 fi
 if [ "$HAS_CODEX" = "1" ]; then
     echo "  [Codex]"
@@ -1007,7 +911,6 @@ if [ "$HAS_CODEX" = "1" ]; then
     echo "  - Skills/Hooks: $CODEX_SYNC_RESULT"
     echo "  - MCP: $CODEX_MCP_RESULT"
     echo "  - Codex subagents: $CODEX_MULTI_AGENT_RESULT"
-    echo "  - Orchestrator: $CODEX_ORCH_RESULT"
 fi
 if [ "$HAS_ANTIGRAVITY" = "1" ]; then
     echo "  [Antigravity]"
@@ -1015,7 +918,6 @@ if [ "$HAS_ANTIGRAVITY" = "1" ]; then
     echo "  - Skills/Hooks: $ANTIGRAVITY_SYNC_RESULT"
     echo "  - Hooks: $ANTIGRAVITY_HOOKS_RESULT"
     echo "  - MCP: $ANTIGRAVITY_MCP_RESULT"
-    echo "  - Orchestrator: $ANTIGRAVITY_ORCH_RESULT"
 fi
 if [ "$HAS_GROK" = "1" ]; then
     echo "  [Grok]"

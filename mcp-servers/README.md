@@ -624,18 +624,6 @@ pip install -r requirements.txt
 
 ---
 
-## 📦 포함된 커스텀 MCP 서버
-
-### orchestrator (skills/orchestrator/mcp-server/)
-
-PM-Worker 패턴의 멀티AI 오케스트레이션 MCP 서버입니다.
-
-> **참고:** MCP 서버 소스는 `skills/orchestrator/mcp-server/`에 통합되어 있습니다.
-> 설치는 `install.sh`가 자동으로 처리합니다.
-
----
-
-
 ## ⚡ 빠른 설정 (권장 조합)
 
 모든 권장 MCP 서버를 한 번에 설정하려면 다음을 `.claude/settings.local.json`에 추가:

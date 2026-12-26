@@ -58,8 +58,11 @@ function hasComponent(name) {
   return !components || components.includes(name);
 }
 
+// install-select.js가 넘기는 묶음 전체. 개수로 판단하면 묶음을 하나 뺄 때 훅이 조용히 빠진다.
+const CORE_BUNDLES = ["zephermine", "agent-team", "mnemo", "mcp"];
+
 function shouldInclude(name) {
-  return !components || components.includes("all") || components.length >= 5 ||
+  return !components || components.includes("all") || CORE_BUNDLES.every((bundle) => components.includes(bundle)) ||
     name === "orchestrator-detector" || mnemoHooks.some(([, script]) => script === name);
 }
 

@@ -218,17 +218,15 @@ docs/
 
 ---
 
-## workpm 통합
+## 포세이돈 통합
 
-workpm(`/workpm`) PM 모드에서 프로세스 도면(설계도)과 공정 점검(준공 검사)에 활용됩니다.
-
-**workpm 내 동작:**
+포세이돈(`/agent-team`)이 설계 산출물 없이 시작하는 자유 모드에서 도면(설계도)과 준공 확인에 활용됩니다.
 
 ```
-Phase 1:   리서치 & 제안 → 사용자 승인
-Phase 2:   [도면 작성] /flow-verifier plan → .mmd 생성
-Phase 3~4: 영향도 분석 → 구현 (도면의 노드별 태스크 배분)
-Phase 5:   [공정 점검] /flow-verifier verify → 매칭 검증
+조사·제안
+기준선:    [도면 작성] plan 모드 → .mmd 생성, 영향도 분석
+Wave 실행: 도면의 노드별 태스크 배분
+준공 확인: verify 모드 → 매칭 검증
            ├─ FULL MATCH → 최종 보고
            ├─ PARTIAL → 누락 노드 추가 구현 → 재검증
            └─ MISMATCH → 수정 후 재검증
@@ -243,6 +241,5 @@ Phase 5:   [공정 점검] /flow-verifier verify → 매칭 검증
 | `skills/mermaid-diagrams/SKILL.md` | Mermaid 문법 가이드 (다이어그램 생성 시 참조) |
 | 네이티브 읽기 전용 역할 | 독립 흐름의 다이어그램 초안·검증 근거 반환 (파일 쓰기는 메인 소유) |
 | `skills/auto-continue-loop/SKILL.md` | Chronos 루프 (--flow-verify 연동) |
-| `skills/orchestrator/commands/workpm.md` | PM Agent Teams 모드 (Phase 2/5 연동) |
-| `skills/orchestrator/commands/workpm-mcp.md` | PM MCP 모드 (Phase 2/5 연동) |
+| `skills/zephermine/references/direct-build-guide.md` | 포세이돈 자유 모드의 도면 작성과 준공 확인 |
 | `skills/code-reviewer/SKILL.md` | 코드 리뷰 (검증 결과 참조 가능) |

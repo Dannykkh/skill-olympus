@@ -1,6 +1,6 @@
 ---
 name: agent-team-codex
-description: Codex CLI의 내장 default, explorer, worker를 조합해 병렬 구현을 수행한다. zephermine 섹션 모드와 자유 모드를 지원하며 /agent-team, /poseidon, /agent-team-codex로 실행한다.
+description: Codex CLI의 내장 default, explorer, worker를 조합해 병렬 구현을 수행한다. zephermine 섹션 모드와 자유 모드를 지원하며 /agent-team, /poseidon, /agent-team-codex로 실행한다. 다이달로스·workpm으로 부른 요청도 여기서 처리한다.
 ---
 
 # Agent Team Codex
@@ -32,8 +32,8 @@ max_concurrent_threads_per_session = 6
 
 ## Source-only internal module resolution (mandatory)
 
-`code-reviewer`와 조건부 `orchestrator`는 이 하네스가 내부 정책으로 읽는 source-only
-모듈입니다. 등록된 스킬이나 slash command로 호출하지 않습니다.
+`code-reviewer`와 자유 모드의 조건부 `flow-verifier`·`domain-dictionary`는 이 하네스가 내부 정책으로 읽는
+source-only 모듈입니다. 등록된 스킬이나 slash command로 호출하지 않습니다.
 
 각 선택된 모듈을 다음 순서로 해석하고 처음 확인된 exact `SKILL.md` 파일 하나를 읽습니다.
 
@@ -44,15 +44,13 @@ max_concurrent_threads_per_session = 6
    행이 하나일 때만 `읽을 경로`에 적힌 절대 `SKILL.md`를 그대로 읽고, 누락·중복 행은
    fail-closed입니다. 기본 경로가 보통 `.olympus/source-skills` 아래여도 직접 조합하거나
    추측하지 않습니다.
-4. `module_root`는 읽은 `SKILL.md`의 부모입니다. 모듈의 `references/`, `scripts/`,
-   `commands/`는 모두 이 루트에서 해석합니다.
+4. `module_root`는 읽은 `SKILL.md`의 부모입니다. 모듈의 `references/`와
+   `scripts/`는 모두 이 루트에서 해석합니다.
 5. `code_reviewer_root`는 기본적으로 Step 6 코드 리뷰 분기에서 해석합니다. 신뢰성 계약이 필요한
    작업 배정 시에는 먼저 해석하여 `references/reliability-contract.md`만 선행 로드합니다.
    선행 참조 누락은 `NOT RUN`으로 기록하며, 전체 코드 리뷰와 그 폴백은 기존 Step 6에서 수행합니다.
-   실행 방식 변경 가설이 있으면
-   `orchestrator_root`를 해석해 `${orchestrator_root}/references/execution-adjustment.md`만 읽습니다.
-   hard file lock, 외부 ledger, 크로스-CLI 혼합이 실제로 필요해 MCP 분기를 선택한 뒤에만
-   `${orchestrator_root}/commands/workpm-mcp.md`를 읽고 MCP 도구를 사용합니다.
+6. `flow-verifier`와 `domain-dictionary`는 자유 모드에서 젭마인 `references/direct-build-guide.md`가 요구할 때만
+   해석합니다. 읽지 못하면 그 문서의 대체 절차를 수행하고 `NOT RUN`을 기록합니다.
 
 이 exact 파일 읽기는 내부 모듈 로드입니다. 런타임 Skill 목록/레지스트리를 근거로 호출하거나
 모듈 이름을 slash command로 실행하지 않습니다.
@@ -62,12 +60,10 @@ code-reviewer를 읽지 못해도 원래 worktree·index 기준점과 기존 unt
 보강합니다. 표현할 수 없거나 엔진이 없으면 `native review: NOT RUN`으로 남기고 같은 patch·파일
 범위만 explorer가 검토합니다(위임 불가면 메인 순차 검토). 모든 모듈 누락 경로는
 `policy module: NOT RUN (bounded fallback)`, gate `DEGRADED`이며 모듈 PASS를 주장하지 않습니다.
-MCP 분기를 선택했는데 orchestrator/MCP를 읽지 못하면 파일 소유권을 직렬화할 수 있는 경우에만 메인 순차 경로로
-축소하고 `MCP: NOT RUN`을 기록합니다. hard lock이 필수이면 해당 Wave는 `BLOCKED`입니다.
 어느 누락도 PASS로 처리하지 않습니다.
 
-실행 방식 비교 문서만 읽는 경로는 `MCP: NOT SELECTED`입니다. 그 문서를 읽지 못하면
-`adjustment: not-run (module unavailable)`을 남기고 기존 구현 수정·검증을 수행합니다.
+실행 방식 변경 가설이 있으면 젭마인 `references/execution-adjustment.md`를 읽습니다. 읽지 못하면
+`adjustment: not-run (reference unavailable)`을 남기고 기존 구현 수정·검증을 수행합니다.
 
 ## Modes
 
@@ -79,14 +75,11 @@ MCP 분기를 선택했는데 orchestrator/MCP를 읽지 못하면 파일 소유
 ### 2) 자유 모드
 
 - 일반 작업 요청(예: "auth 리팩토링 + 테스트")
-- 파일/모듈 기준으로 태스크를 직접 분해 후 병렬 실행
+- 다이달로스·workpm으로 부른 요청도 산출물이 없으면 이 모드로 시작
+- 젭마인 `references/direct-build-guide.md`로 조사·제안·공정 기준선을 정한 뒤 태스크를 분해해 병렬 실행
 
-### 조건부 MCP 정책 분기
-
-기본 경로는 Codex native agent이며, agent가 없으면 메인 컨텍스트 순차 실행입니다. hard file
-lock, 외부 task ledger, 크로스-CLI 혼합 중 하나가 실제 요구사항일 때만 MCP 분기를 선택하고,
-그때 위 resolver로 `orchestrator` 모듈과 `${orchestrator_root}/commands/workpm-mcp.md`를
-읽습니다. 실행 방식 비교용 reference를 읽어도 MCP 서버·활동 로그 도구는 로드하지 않습니다.
+기본 경로는 Codex native agent이며, agent가 없으면 메인 컨텍스트 순차 실행입니다. 같은 파일을 여러 작업이
+고쳐야 하면 한 worker에게 묶거나 순차 배정합니다.
 
 ## Workflow
 
@@ -123,7 +116,9 @@ AC 증거는 기존 `checklist-status.md`에 두고, 실패별 소진한 재시�
 5. 완료 기준 계약 — 젭마인 `references/acceptance-checklist-guide.md`의 `시작·재개·완료 전 대조`에 따라 섹션 AC·`checklist.md`·`checklist-status.md` 확인
 6. 트립와이어 — `plan.md` `### 트립와이어`의 `구간`이 `구현 중`인 지표와 `위험 가정:` 확인 섹션을 Step 4 Wave 경계 판정 대상으로 등록. 없으면 `Tripwire: NOT APPLICABLE — plan.md에 없음`을 activity log에 남김
 
-**자유 모드에서는 건너뜀.**
+**자유 모드에서는 위 확인 대신** 젭마인 `references/direct-build-guide.md`를 읽고 조사·제안·공정 기준선을 정합니다.
+국소 수정이면 그 문서의 `규모와 진행 판단`에 따라 줄입니다. planning_dir에 `api-spec.md`·`mcp-spec.md`만 있어도 그
+명세를 규약으로 씁니다. 문서를 읽지 못하면 `direct-build-guide: NOT RUN`을 남기고 관련 코드를 탐색한 뒤 Step 1을 수행합니다.
 
 ### Step 1: 작업 분해
 
@@ -174,10 +169,7 @@ Codex 프롬프트에서 자연어로 spawn 지시를 보냅니다.
 
 1. Lead가 기록한 `conversations/{YYYY-MM-DD}-team-poseidon.md` 읽기
 2. 에이전트별 활동 통계: 완료 보고 수, 에러 수, 파일 수
-3. `orchestrator` source module과 MCP command를 성공적으로 읽고 실제 분기를 시작한 경우에만
-   `orchestrator_get_activity_log`로 JSONL 로그도 확인. 그 외에는 `MCP: NOT SELECTED` 또는
-   `MCP: NOT RUN`으로 기록
-4. 요약을 최종 보고에 포함
+3. 요약을 최종 보고에 포함
 
 ### Step 6: 코드 리뷰 게이트
 
@@ -228,7 +220,7 @@ Codex Agent Team 실행 결과
 - 마스터 체크리스트: M/N 통과 (XX%)
 - 주요 변경 파일: ...
 - 테스트 결과: 통과 N / 실패 N
-- 내부 모듈: code-reviewer {LOADED|NOT RUN}, orchestrator MCP {NOT SELECTED|LOADED|NOT RUN}
+- 내부 모듈: code-reviewer {LOADED|NOT RUN}
 - 잔여 리스크: ...
 
 👉 다음 단계 (선택):

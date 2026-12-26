@@ -41,32 +41,6 @@ function writeExecutable(filePath, contents) {
   fs.chmodSync(filePath, 0o755);
 }
 
-function seedOrchestratorRuntime(home) {
-  const serverRoot = path.join(
-    home,
-    ".olympus",
-    "runtime-modules",
-    "orchestrator",
-    "mcp-server",
-  );
-  fs.mkdirSync(path.join(serverRoot, "dist"), { recursive: true });
-  fs.mkdirSync(path.join(serverRoot, "node_modules", "@modelcontextprotocol", "sdk"), {
-    recursive: true,
-  });
-  fs.mkdirSync(path.join(serverRoot, "node_modules", "better-sqlite3"), {
-    recursive: true,
-  });
-  fs.writeFileSync(path.join(serverRoot, "dist", "index.js"), "// fixture\n");
-  fs.writeFileSync(
-    path.join(serverRoot, "node_modules", "@modelcontextprotocol", "sdk", "package.json"),
-    "{}\n",
-  );
-  fs.writeFileSync(
-    path.join(serverRoot, "node_modules", "better-sqlite3", "package.json"),
-    "{}\n",
-  );
-}
-
 function runIsolatedInstaller(bash, args, options = {}) {
   const {
     createGrokHome = false,
@@ -74,7 +48,6 @@ function runIsolatedInstaller(bash, args, options = {}) {
     failVerify = false,
     failCodexMcp = false,
     failOpenCodeMcp = false,
-    failClaudeOrchestrator = false,
     useCodexHomeOverride = false,
   } = options;
   const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), "ccc-install-sh-test-"));
@@ -108,15 +81,13 @@ exit 0
     for (const command of ["agy", "jq"]) {
       writeExecutable(path.join(shimDir, command), "#!/usr/bin/env bash\nexit 0\n");
     }
-    // The installer registers the orchestrator by calling the CLIs directly (`claude mcp add`,
-    // `codex mcp add`), not through the install-mcp*.js adapters, so record those calls too.
+    // Registration must go through the install-mcp*.js adapters, so record direct CLI calls too.
     for (const command of ["claude", "codex"]) {
       writeExecutable(
         path.join(shimDir, command),
         [
           "#!/usr/bin/env bash",
           `printf '%s %s\\n' '${command}' "$*" >> "$CLI_CALLS_FILE"`,
-          ...(command === "claude" && failClaudeOrchestrator ? ['if [[ "$*" == "mcp add orchestrator "* ]]; then exit 42; fi'] : []),
           "exit 0\n",
         ].join("\n"),
       );
@@ -126,9 +97,6 @@ exit 0
       "#!/usr/bin/env bash\necho 'unexpected npm invocation' >&2\nexit 97\n",
     );
 
-    seedOrchestratorRuntime(path.join(tempHome, ".claude"));
-    seedOrchestratorRuntime(codexHome);
-    seedOrchestratorRuntime(path.join(tempHome, ".gemini", "antigravity-cli"));
     if (createGrokHome) fs.mkdirSync(path.join(tempHome, ".grok"), { recursive: true });
     fs.mkdirSync(path.join(tempHome, ".config", "devin"), { recursive: true });
 
@@ -193,14 +161,6 @@ test("OpenCode MCP registration failure stops install.sh from reporting success"
   const output = result.stdout + result.stderr;
   assert.equal(result.status, 1, output);
   assert.match(output, /OpenCode MCP 등록을 완료하지 못했습니다/);
-  assert.doesNotMatch(output, /설치 완료!/);
-});
-
-test("install.sh reports a failed Claude Orchestrator registration", { skip: !bash }, () => {
-  const result = runIsolatedInstaller(bash, ["--llm", "claude", "--register-mcp"], { failClaudeOrchestrator: true });
-  const output = `${result.stdout}\n${result.stderr}`;
-  assert.equal(result.status, 1, output);
-  assert.match(output, /Claude MCP 등록을 완료하지 못했습니다.*Orchestrator: 등록 실패/);
   assert.doesNotMatch(output, /설치 완료!/);
 });
 
@@ -308,6 +268,7 @@ for (const scenario of [
       assert.equal(result.status, 0, output);
       assert.match(output, /LLM: claude,codex,antigravity,grok,opencode/);
       assert.equal(result.nodeCalls.filter((call) => call.includes("sync-claude-skills.js")).length, 1);
+      assert.match(result.nodeCalls.join("\n"), /retire-orchestrator\.js claude,codex,antigravity,grok,opencode/);
       assert.match(result.nodeCalls.join("\n"), /scripts\/install-opencode\.js/);
       assert.match(result.nodeCalls.join("\n"), /devin-mnemo\/install\.js/);
       assert.doesNotMatch(output, /unbound variable/);
@@ -331,7 +292,6 @@ for (const scenario of [
           `The default install called a CLI to change MCP registration:\n${cliMcpCalls.join("\n")}`,
         );
         assert.match(codexSummary[1], /- MCP: 등록 안 함\(--register-mcp 로 등록\)/);
-        assert.match(codexSummary[1], /- Orchestrator: 빌드 완료, 등록 안 함/);
         assert.match(output, /\[안내\] MCP 서버는 등록하지 않았습니다/);
         return;
       }
@@ -342,21 +302,9 @@ for (const scenario of [
           `Missing default Playwright registration: ${adapter}\n${result.mcpCalls.join("\n")}`,
         );
       }
-      assert.ok(
-        result.mcpCalls.some((call) => /\/install-mcp-antigravity\.js --orchestrator /.test(call)),
-        `Missing Antigravity orchestrator registration:\n${result.mcpCalls.join("\n")}`,
-      );
       assert.doesNotMatch(result.mcpCalls.join("\n"), /context7|chrome-devtools/);
       assert.match(result.mcpCalls.join("\n"), /install-mcp-opencode\.js --register/);
-      assert.ok(
-        cliMcpCalls.some((call) => /^claude mcp add orchestrator --scope user /.test(call)),
-        `Missing Claude orchestrator registration:\n${result.cliCalls.join("\n")}`,
-      );
-      assert.ok(
-        cliMcpCalls.some((call) => /^codex mcp add .*\borchestrator\b/.test(call)),
-        `Missing Codex orchestrator registration:\n${result.cliCalls.join("\n")}`,
-      );
-      assert.match(codexSummary[1], /- Orchestrator: 등록 완료/);
+      assert.deepEqual(cliMcpCalls, [], "removed servers must not be registered");
       assert.doesNotMatch(output, /\[안내\] MCP 서버는 등록하지 않았습니다/);
     },
   );

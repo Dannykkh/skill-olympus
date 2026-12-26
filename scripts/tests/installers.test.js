@@ -31,8 +31,8 @@ const installAntigravityMnemo = path.join(repoRoot, "skills", "antigravity-mnemo
 const expectedSourceOnlySkillCount = fs.existsSync(
   path.join(repoRoot, "skills", "deploymonitor", "SKILL.md"),
 )
-  ? 80
-  : 79;
+  ? 78
+  : 77;
 const expectedSourceOnlySkillPattern = new RegExp(
   `source-only 스킬: ${expectedSourceOnlySkillCount}개`,
 );
@@ -77,44 +77,15 @@ function findFileWithContent(root, expectedContent, requiredPathPart = "") {
   return null;
 }
 
-function assertDormantOrchestratorModule(home, runtimeName, libraryHome = home) {
-  const sourceRoot = path.join(
-    libraryHome,
-    ".olympus",
-    "source-skills",
-    "orchestrator",
-  );
-  const runtimeRoot = path.join(
-    home,
-    ".olympus",
-    "runtime-modules",
-    "orchestrator",
-  );
-  assert.equal(
-    fs.existsSync(path.join(sourceRoot, "SKILL.md")),
-    true,
-    `${runtimeName} did not publish the source-only orchestrator entry point`,
-  );
-  assert.equal(
-    fs.existsSync(path.join(sourceRoot, "mcp-server", "dist", "index.js")),
-    true,
-    `${runtimeName} did not publish the source-only orchestrator MCP build`,
-  );
-  assert.equal(
-    fs.existsSync(path.join(runtimeRoot, "SKILL.md")),
-    true,
-    `${runtimeName} did not publish the non-discovery orchestrator runtime mirror`,
-  );
-  assert.equal(
-    fs.existsSync(path.join(runtimeRoot, "mcp-server", "dist", "index.js")),
-    true,
-    `${runtimeName} runtime mirror does not contain the orchestrator MCP build`,
-  );
-  assert.equal(
-    fs.existsSync(path.join(home, "skills", "orchestrator")),
-    false,
-    `${runtimeName} unexpectedly registered orchestrator as an active skill`,
-  );
+// v8.0.0에서 없앤 Orchestrator는 어느 홈에도 배포되지 않고, 옛 설치본의 런타임도 남지 않아야 한다.
+function assertOrchestratorRetired(home, runtimeName, libraryHome = home) {
+  for (const leftover of [
+    path.join(libraryHome, ".olympus", "source-skills", "orchestrator"),
+    path.join(libraryHome, ".olympus", "source-skills", "workpm"),
+    path.join(home, ".olympus", "runtime-modules"),
+    path.join(home, "skills", "orchestrator"),
+    path.join(home, "skills", "workpm"),
+  ]) assert.equal(fs.existsSync(leftover), false, `${runtimeName}: ${leftover}`);
 }
 
 function assertConsistencyAuditInstallation(home, catalog, libraryHome = home) {
@@ -326,7 +297,7 @@ test("codex-only install.bat succeeds without a preexisting .claude directory", 
   assert.match(codexSkillsCatalog, /기본 활성 스킬: 23개/);
   assert.match(codexSkillsCatalog, expectedSourceOnlySkillPattern);
   assert.match(codexSkillsCatalog, /\.olympus\/source-skills\/docx\/SKILL\.md/);
-  assertDormantOrchestratorModule(path.join(tempHome, ".codex"), "Codex");
+  assertOrchestratorRetired(path.join(tempHome, ".codex"), "Codex");
   const grokCompatRules = fs.readFileSync(
     path.join(tempHome, ".claude", "CLAUDE.md"),
     "utf8",
@@ -342,7 +313,7 @@ test("codex-only install.bat succeeds without a preexisting .claude directory", 
   assert.match(grokCompatCatalog, /\.olympus\/source-skills\/docx\/SKILL\.md/);
   assertConsistencyAuditInstallation(path.join(tempHome, ".claude"), grokCompatCatalog);
   assertAtlasInstallation(path.join(tempHome, ".claude"), grokCompatCatalog, "mnemo", "grok-mnemo");
-  assertDormantOrchestratorModule(path.join(tempHome, ".claude"), "Claude/Grok");
+  assertOrchestratorRetired(path.join(tempHome, ".claude"), "Claude/Grok");
   assert.equal(fs.existsSync(path.join(tempHome, ".claude", "agents")), false);
   assert.equal(
     fs.existsSync(path.join(repoRoot, ".agents", "skills", "zephermine", "SKILL.md")),
@@ -511,8 +482,7 @@ test(`Antigravity-only install.bat ${scenario.name}`, () => {
   const googleHome = path.join(tempHome, ".gemini");
   fs.mkdirSync(shimDir, { recursive: true });
   fs.writeFileSync(path.join(shimDir, "agy.cmd"), "@exit /b 0\r\n", "utf8");
-  // Dependency installation is not part of this layout test. A failed optional
-  // orchestrator build must not prevent the core Antigravity assets from landing.
+  // The installer must not need a dependency install.
   fs.writeFileSync(path.join(shimDir, "npm.cmd"), "@exit /b 97\r\n", "utf8");
   const env = isolatedHomeEnv(tempHome, {
     ANTIGRAVITY_HOME: googleHome,
@@ -621,13 +591,30 @@ test(`Antigravity-only install.bat ${scenario.name}`, () => {
 });
 }
 
-// Claude and Codex register the orchestrator by calling the CLI directly, and
+// 묶음 수를 하나 줄였을 때 보호 훅과 반복 훅이 조용히 빠진 적이 있다. 설치기가 실제로 넘기는 묶음으로 확인한다.
+test("the bundles the installer selects configure every Claude hook", () => {
+  const home = makeTempHome("ccc-bundle-hooks-test-");
+  const selected = spawnSync(process.execPath, [path.join(repoRoot, "install-select.js"), "--llm", "claude"], { encoding: "utf8" });
+  assert.equal(selected.status, 0, selected.stderr);
+  const bundles = selected.stdout.trim().split(/\r?\n/)[1];
+  const settingsPath = path.join(home, "settings.json");
+  const result = spawnSync(process.execPath, [
+    path.join(repoRoot, "install-hooks-config.js"), path.join(home, "hooks"), settingsPath,
+    "--bash", "--components", bundles, "--llms", "claude",
+  ], { encoding: "utf8", env: isolatedHomeEnv(home) });
+  assert.equal(result.status, 0, result.stderr);
+  const settings = fs.readFileSync(settingsPath, "utf8");
+  for (const hook of ["check-new-file", "protect-files", "validate-api", "loop-stop", "orchestrator-detector", "save-conversation"]) {
+    assert.ok(settings.includes(hook), `${hook} is missing for bundles ${bundles}`);
+  }
+});
+
 // `mcp remove` + `mcp add` rewrites the entry - on Codex that drops a user's
 // `enabled = false`. A plain reinstall must therefore not call either command.
 for (const scenario of [
   { name: "leaves MCP registration alone by default", extraArgs: "", registersMcp: false },
   {
-    name: "registers the orchestrator with --register-mcp",
+    name: "registers Playwright with --register-mcp",
     extraArgs: " --register-mcp",
     registersMcp: true,
   },
@@ -642,12 +629,6 @@ for (const scenario of [
     extraArgs: " --register-mcp",
     registersMcp: true,
     failClaude: true,
-  },
-  {
-    name: "keeps the existing orchestrator when its registration fails",
-    extraArgs: " --register-mcp",
-    registersMcp: true,
-    failOrchestrator: true,
   },
 ]) {
 test(`Claude and Codex install.bat ${scenario.name}`, () => {
@@ -671,20 +652,18 @@ test(`Claude and Codex install.bat ${scenario.name}`, () => {
           '@if "%1 %2"=="mcp list" echo []',
           '@if "%1 %2"=="mcp get" exit /b 1',
           ...(scenario.failPlaywright ? ['@if "%1 %2 %3"=="mcp add playwright" exit /b 42'] : []),
-          ...(scenario.failOrchestrator ? ['@if "%1 %2 %3"=="mcp add --env" exit /b 42'] : []),
         ] : []),
         '@exit /b 0',
       ].join("\r\n"),
       "utf8",
     );
   }
-  // The runtime is seeded as already built, so a dependency install would be a bug here.
+  // An older install left a built runtime. It must go away without a dependency install.
   fs.writeFileSync(path.join(shimDir, "npm.cmd"), "@exit /b 97\r\n", "utf8");
   for (const home of [path.join(tempHome, ".claude"), codexHome]) {
     const serverRoot = path.join(home, ".olympus", "runtime-modules", "orchestrator", "mcp-server");
     for (const [relativePath, content] of [
       [path.join("dist", "index.js"), "// fixture\n"],
-      [path.join("node_modules", "@modelcontextprotocol", "sdk", "package.json"), "{}\n"],
       [path.join("node_modules", "better-sqlite3", "package.json"), "{}\n"],
     ]) {
       fs.mkdirSync(path.dirname(path.join(serverRoot, relativePath)), { recursive: true });
@@ -710,8 +689,10 @@ test(`Claude and Codex install.bat ${scenario.name}`, () => {
     });
     const output = `${result.stdout || ""}\n${result.stderr || ""}`;
     assert.equal(result.error, undefined, output);
-    assert.equal(result.status, scenario.failClaude || scenario.failPlaywright || scenario.failOrchestrator ? 1 : 0, output);
+    assert.equal(result.status, scenario.failClaude || scenario.failPlaywright ? 1 : 0, output);
     assert.doesNotMatch(output, /was unexpected at this time|not recognized as an internal/i);
+    assertOrchestratorRetired(path.join(tempHome, ".claude"), "Claude");
+    assertOrchestratorRetired(codexHome, "Codex");
 
     const cliCalls = fs.existsSync(callsFile)
       ? fs.readFileSync(callsFile, "utf8").trim().split(/\r?\n/)
@@ -720,26 +701,17 @@ test(`Claude and Codex install.bat ${scenario.name}`, () => {
 
     if (scenario.registersMcp) {
       assert.ok(mcpChanges.some((call) => /^codex mcp add playwright /.test(call)), output);
-      assert.ok(!mcpChanges.some((call) => /^codex mcp remove orchestrator\b/.test(call)), output);
+      assert.ok(!mcpChanges.some((call) => /\borchestrator\b/.test(call)), output);
       if (scenario.failClaude) {
         assert.match(output, /Requested Claude MCP registration did not complete\. Playwright: Install failed/);
         assert.doesNotMatch(output, /Installation complete!/);
         return;
       }
-      if (scenario.failPlaywright || scenario.failOrchestrator) {
-        assert.match(output, scenario.failPlaywright ? /MCP: Install failed/ : /Orchestrator: Register failed/);
+      if (scenario.failPlaywright) {
+        assert.match(output, /MCP: Install failed/);
         assert.doesNotMatch(output, /Installation complete!/);
         return;
       }
-      assert.ok(
-        mcpChanges.some((call) => /^claude mcp add orchestrator --scope user /.test(call)),
-        `Missing Claude orchestrator registration:\n${cliCalls.join("\n")}`,
-      );
-      assert.ok(
-        mcpChanges.some((call) => /^codex mcp add .*\borchestrator\b/.test(call)),
-        `Missing Codex orchestrator registration:\n${cliCalls.join("\n")}`,
-      );
-      assert.match(output, /- Orchestrator: Registered/);
       assert.doesNotMatch(output, /\[NOTE\] MCP servers were not registered/);
     } else {
       assert.deepEqual(
@@ -748,7 +720,6 @@ test(`Claude and Codex install.bat ${scenario.name}`, () => {
         `The default install changed MCP registration:\n${mcpChanges.join("\n")}`,
       );
       assert.match(output, /- MCP: Not registered - pass --register-mcp to register/);
-      assert.match(output, /- Orchestrator: Built\. Not registered - pass --register-mcp to register/);
       assert.match(output, /\[NOTE\] MCP servers were not registered \(default\)/);
     }
   } finally {
@@ -1357,7 +1328,7 @@ test("Claude skill sync installs only the allowlist and catalogs source-only pat
     ),
     true,
   );
-  assertDormantOrchestratorModule(tempHome, "Claude");
+  assertOrchestratorRetired(tempHome, "Claude");
 
   const fullResult = spawnSync(
     process.execPath,
@@ -1407,7 +1378,7 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
   assert.equal(fs.readFileSync(path.join(resources, "SKILLS-CATALOG.md"), "utf8"), skillsCatalog);
   assert.equal(fs.existsSync(path.join(resources, "SKILL.md")), false);
   const dormantRows = skillsCatalog.split("\n").filter(line => line.includes("| source-only |"));
-  assert.ok(dormantRows.length >= 79);
+  assert.ok(dormantRows.length >= 77);
   for (const row of dormantRows) {
     const [, name, , , entry] = row.split("|").map(cell => cell.trim());
     assert.equal(path.normalize(entry), path.join(resources, "source-skills", name, "SKILL.md"));
@@ -1416,7 +1387,7 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
   }
   assertConsistencyAuditInstallation(cliHome, skillsCatalog, skillsHome);
   assertAtlasInstallation(cliHome, skillsCatalog, "antigravity-mnemo");
-  assertDormantOrchestratorModule(cliHome, "Antigravity", skillsHome);
+  assertOrchestratorRetired(cliHome, "Antigravity", skillsHome);
   assert.equal(
     fs.existsSync(path.join(googleHome, "config", "hooks", "antigravity-hook.js")),
     true,

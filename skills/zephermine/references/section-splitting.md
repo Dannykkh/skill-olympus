@@ -172,7 +172,7 @@ AI 기능이 있는 섹션은 plan.md의 처리 경계·모델 출력 검증·�
 
 ## Flow Diagram Nodes
 
-> 이 섹션이 구현하는 프로세스 다이어그램 노드. workpm이 공정 점검 시 이 매핑을 기준으로 검증합니다.
+> 이 섹션이 구현하는 프로세스 다이어그램 노드. 포세이돈이 검증 시 이 매핑을 기준으로 검증합니다.
 > flow-diagrams/가 없는 프로젝트는 이 섹션 생략.
 
 - **Diagram**: `flow-diagrams/{process-name}.mmd`

@@ -31,7 +31,7 @@ Phase 0: Description Parsing ─── 산업군, 기술스택, 기능 추출
 Phase 1: Planning (zephermine) ─ 합성 인터뷰 → 26단계 설계 자동 완료
     │
     ▼
-Phase 2: Implementation ─ 포세이돈 병렬 구현 또는 workpm 순차 구현
+Phase 2: Implementation ─ 포세이돈 구현 (독립 섹션은 병렬, 아니면 순차)
     │
     ▼
 Phase 3: Verification (argos) ─ 설계 대비 준공검사
@@ -73,8 +73,7 @@ Phase 6: Final Report ─────────── docs/zeus/zeus-report.md
 
 ## Source-only internal module resolution (mandatory)
 
-`docker-deploy`와 조건부 `orchestrator`는 Zeus가 내부에서 읽는 source-only 모듈입니다.
-등록된 스킬이나 slash command로 호출하지 않습니다.
+`docker-deploy`는 Zeus가 내부에서 읽는 source-only 모듈입니다. 등록된 스킬이나 slash command로 호출하지 않습니다.
 
 각 모듈을 다음 순서로 해석하고 처음 확인된 exact `SKILL.md` 파일 하나를 읽습니다.
 
@@ -87,12 +86,9 @@ Phase 6: Final Report ─────────── docs/zeus/zeus-report.md
    `~/.gemini/antigravity-cli/skills/.olympus/SKILLS-CATALOG.md`)에서 모듈명과 정확히 일치하는 행을 찾습니다. 행이 정확히
    하나일 때만 `읽을 경로`의 절대 `SKILL.md`를 그대로 읽고, 누락·중복 행은 fail-closed입니다.
    기본 경로가 보통 `.olympus/source-skills` 아래여도 직접 조합하거나 추측하지 않습니다.
-4. `module_root`는 그 `SKILL.md`의 부모입니다. 모듈의 `references/`, `scripts/`,
-   `commands/`는 모두 이 루트를 기준으로 해석합니다.
-5. Phase 4에 도달했을 때만 `docker_deploy_root`를 만듭니다. Phase 2에서 workpm 경로를
-   선택하면 `orchestrator_root`를 만들고 필수 공통 계약 `${orchestrator_root}/commands/workpm.md`를 읽습니다.
-   hard lock·외부 ledger·크로스-CLI 혼합이 필요해 MCP 분기를 선택한 경우에만
-   `${orchestrator_root}/commands/workpm-mcp.md`를 추가로 읽습니다. 선택하지 않은 계약은 로드하지 않습니다.
+4. `module_root`는 그 `SKILL.md`의 부모입니다. 모듈의 `references/`와
+   `scripts/`는 모두 이 루트를 기준으로 해석합니다.
+5. Phase 4에 도달했을 때만 `docker_deploy_root`를 만듭니다. 선택하지 않은 계약은 로드하지 않습니다.
 
 이 exact 파일 읽기는 내부 모듈 로드입니다. 런타임 Skill 목록/레지스트리를 가용성 근거로
 호출하거나 모듈 이름을 slash command로 실행하지 않습니다.
@@ -100,14 +96,12 @@ Phase 6: Final Report ─────────── docs/zeus/zeus-report.md
 Phase 4의 `docker-deploy` 계약은 필수입니다. 카탈로그 행이나 `읽을 경로`, 필요한 reference를
 읽지 못하면 `docs/zeus/zeus-log.md`에 `BLOCKED: docker-deploy source module unavailable`을
 기록하고 dev-server 폴백을 실행합니다. 이 경우 Phase 4 증거는 `weak`이며 전체 결과를
-SUCCESS로 표시하지 않습니다. MCP 분기가 선택됐지만 `orchestrator`를 읽지 못하면 동시 편집을
-직렬화할 수 있는 경우에만 메인 순차 경로로 축소하고 `MCP: NOT RUN`을 기록합니다. hard lock
-자체가 필수이면 Phase 2를 `BLOCKED`로 남깁니다. 어느 경우도 모듈 미발견을 PASS로 기록하지 않습니다.
-workpm 경로의 공통 `commands/workpm.md` 자체를 읽지 못하면 `BLOCKED: workpm source contract unavailable`이며, 메인 순차 폴백으로 필수 계약 누락을 우회하지 않습니다.
+SUCCESS로 표시하지 않습니다. 모듈 미발견을 PASS로 기록하지 않습니다.
+Phase 2의 포세이돈 `SKILL.md` 자체를 읽지 못하면 `BLOCKED: agent-team contract unavailable`이며, 메인 순차 폴백으로 필수 계약 누락을 우회하지 않습니다.
 
 ### CLI Auto-Continue Contract
 
-Zeus는 `zephermine → agent-team/workpm → argos → docker-deploy → minos → report`를 하나의 긴 작업으로 밀어붙이는 스킬입니다. 모델 지시만으로는 중간 보고 후 멈출 수 있으므로, 제품 파이프라인 요청으로 Zeus를 실행할 때는 Phase 0 전에 Chronos 자동 재개 가드를 부트스트랩합니다.
+Zeus는 `zephermine → agent-team → argos → docker-deploy → minos → report`를 하나의 긴 작업으로 밀어붙이는 스킬입니다. 모델 지시만으로는 중간 보고 후 멈출 수 있으므로, 제품 파이프라인 요청으로 Zeus를 실행할 때는 Phase 0 전에 Chronos 자동 재개 가드를 부트스트랩합니다.
 
 **네이티브 /goal과의 관계:** Claude/Codex/Antigravity에는 네이티브 `/goal`이 있고, 크로노스는 이를 1순위 지속성 엔진으로 씁니다. 그러나 `/goal`은 사용자 입력으로만 켜지므로(스킬이 자동 호출 불가), zero-interaction이 원칙인 Zeus는 **사용자 입력이 필요 없는 훅 자동 재개를 기본 엔진으로 유지**합니다. 단:
 - 사용자가 `/zeus` 실행 전에 `/goal`을 이미 설정했다고 밝힌 경우 → goal이 지속성을 담당하므로 **setup-loop 부트스트랩을 생략**합니다 (goal + 훅 이중 Stop 게이트 방지 — 크로노스 `--goal-mode`와 동일한 충돌 방지 원칙)
@@ -162,7 +156,7 @@ bash skills/auto-continue-loop/scripts/setup-loop.sh \
 ### 실행 보장 게이트 (Phase 6 시작 전 필수)
 
 Phase 6 전에는 [Phase별 필수 증거와 누락 처리](references/final-report-format.md#phase-6-진입-조건-필수-체크)를 적용한다.
-Phase 2는 실제 구현 경로(agent-team 계열 또는 workpm)의 장부를 인정하고 Phase 5는 해당 계획의 QA ID와 Minos Step 7 결과를 대조한다.
+Phase 2는 포세이돈(agent-team 계열)의 장부를 인정하고 Phase 5는 해당 계획의 QA ID와 Minos Step 7 결과를 대조한다.
 
 누락 증거가 있어도 독립적으로 진행 가능한 작업과 원래 예산이 남아 있으면 해당 phase를 먼저 실행한다. 초기 상태 충돌이나 필수 전제 부재 등으로 더 진행할 수 없는 경우에는 [비성공 종결 보고 규칙](references/final-report-format.md#phase-6-진입-조건-필수-체크)을 따른다.
 컨텍스트가 부족하여 누락 phase 실행이 불가능하면: `zeus-state.json`의 `currentPhase`를 누락 phase로 설정하고 핸드오프.
@@ -248,7 +242,7 @@ zephermine의 `SKILL.md`와 단계별 참조를 읽고 보조 단계까지 순�
 - Step 11 도메인 결정과 Step 12 전략 비교를 거친다. Step 13은 Zeus 기본값으로 젭마인 `references/external-review.md`의 셀프 리뷰 절차를 적용해 `reviews/runtime-self-review.md`에 남긴다. Step 14~15에서 피드백을 선별·통합하고 역산 점검한다.
 - Step 21 운영 시나리오 → Step 22 QA 시나리오 → Step 22A 완료 기준 집계 → Step 23 최종 대조를 수행한다. Step 25는 후보만 추천하고 설치하지 않는다.
 - argos: 최종 등급을 유지하고 후속 단계 진행 / agent-team: Wave Plan 즉시 실행, 실패 섹션은 원래 남은 예산 안에서 재개
-- agent-team·workpm 트립와이어(plan.md `### 트립와이어`의 `구현 중` 지표): 수정 임계점·중단 검토 조건에 닿아도 멈추지 않고 `[ZEUS-AUTO:taste]`로 지표·값·단계·되돌리는 법(plan.md 행동 표의 할 일)을 결정 장부에 기록한 뒤 계속한다 — 절차 정본: 젭마인 `references/tripwire-guide.md`의 `## 구현 중 판정`
+- agent-team 트립와이어(plan.md `### 트립와이어`의 `구현 중` 지표): 수정 임계점·중단 검토 조건에 닿아도 멈추지 않고 `[ZEUS-AUTO:taste]`로 지표·값·단계·되돌리는 법(plan.md 행동 표의 할 일)을 결정 장부에 기록한 뒤 계속한다 — 절차 정본: 젭마인 `references/tripwire-guide.md`의 `## 구현 중 판정`
 - minos: 전체 시나리오, docker-compose 우선, 없으면 dev server 자동 실행
 
 **Step 6 합성 인터뷰 생성**: 사용자 원문과 확인된 조사 결과를 우선하고, 빈 부분만 Phase 0 파싱 결과와 산업별 프리셋으로 추론한다. CPS Phase C/P/S + Gate 1/2/3 구조로 작성한다.
@@ -262,19 +256,19 @@ zephermine의 `SKILL.md`와 단계별 참조를 읽고 보조 단계까지 순�
 
 ---
 
-## Phase 2: Implementation (포세이돈 / workpm 배정 → 메인 순차 폴백)
+## Phase 2: Implementation (포세이돈 → 메인 순차 폴백)
 
-구현 도구를 자동 선택합니다:
+구현은 포세이돈이 맡고, 배정 방식을 자동 선택합니다:
 
 ```
 Phase 1 전환 조건 확인
     ▼
 독립 섹션 + 네이티브 위임 도구 + 병렬 이득이 있는가?
-  ├── 예 → 포세이돈(agent-team / Codex: agent-team-codex) — 섹션 기반 병렬 구현
-  └── 아니오 → workpm — 한 작업자 또는 순차 배정; 위임 불가·실패 시 메인 순차 폴백
+  ├── 예 → 섹션 기반 병렬 Wave
+  └── 아니오 → 한 작업자 또는 순차 배정; 위임 불가·실패 시 메인 순차 폴백
 ```
 
-**판별 방법**: Phase 2 시작 시 섹션별 파일 범위가 독립적인지와 현재 CLI의 네이티브 위임 기능을 함께 확인합니다. 같은 파일을 순서대로 고쳐야 하면 workpm에서 한 작업자에게 묶거나 순차 배정합니다. 메인 직접 구현은 위임 불가·실패 시 폴백에 한정합니다.
+**판별 방법**: Phase 2 시작 시 섹션별 파일 범위가 독립적인지와 현재 CLI의 네이티브 위임 기능을 함께 확인합니다. 같은 파일을 순서대로 고쳐야 하면 한 작업자에게 묶거나 순차 배정합니다. 메인 직접 구현은 위임 불가·실패 시 폴백에 한정합니다.
 
 | 의미 역할 | Claude | Codex | Antigravity | Grok |
 |-----------|--------|-------|--------|------|
@@ -283,23 +277,19 @@ Phase 1 전환 조건 확인
 
 읽기 전용 역할에는 파일 쓰기를 지시하지 않습니다. 메인 컨텍스트가 `zeus-log.md`, Wave ledger, 공유 활동 로그와 완료 판정을 단독 소유하고, 작업자는 고유 파일 범위 또는 반환값만 담당합니다.
 
-**경로 A — 포세이돈** (병렬 팀/서브에이전트 사용 가능):
+**실행:**
 - Claude·Antigravity·Grok은 `skills/agent-team/SKILL.md`, Codex는 `skills/agent-team-codex/SKILL.md`를 읽는다.
 - 현재 계획의 절대경로와 실행 ID를 전달한다. 선택한 어댑터의 Pre-Step부터 실행·장부를 대조하고 그 어댑터의 순서대로 섹션 검토, Wave 실행, 코드 리뷰, 통합 게이트와 결과 보고를 수행한다.
-
-**경로 B — workpm 순차 배정 또는 폴백** (병렬 이득 없음 또는 위임 불가·실패):
-- 활성 `workpm` 하네스의 5단계 계약 중 Phase 2부터 따릅니다. 위임이 가능하면 작업자가 구현·관련 테스트를 담당하고, 불가·실패 시 메인 컨텍스트에서 순차 실행합니다.
-  젭마인 산출물이 있으므로 Phase 1 리서치는 다시 하지 않습니다. 위 resolver로 `orchestrator`의 공통
-  `commands/workpm.md`를 읽고, hard lock·외부 task ledger·혼합 CLI가 실제로 필요할 때만 MCP 계약을 추가로 읽습니다.
+- 젭마인 산출물이 있으므로 섹션 모드로 실행한다. 병렬 이득이 없으면 Wave마다 작업자 하나로 차례로 진행하고, 위임할 수 없거나 실패하면 같은 계약을 메인 컨텍스트에서 순차 실행한다.
 
 **공통 규칙:**
 - 정상 배정에서는 Lead가 업무 분장·조정·검증과 통합을 맡고, 명시된 메인 순차 폴백에서만 실행자 역할도 소유
-- zeus-log.md에 실제 구현 경로(A/B, 전환 시 둘 다)와 구현 활동 로그·`checklist-status.md` 경로, proved 비율과 남은 AC ID, 도면 매칭률 기록
+- zeus-log.md에 실제 배정 방식(병렬/순차/메인 폴백, 전환 시 모두)과 구현 활동 로그·`checklist-status.md` 경로, proved 비율과 남은 AC ID, 도면 매칭률 기록
 - 구현 중 섹션에 없는 작업이 필요해 보이면 스코프 게이트(CRITICAL RULES 8) 판정 후 진행 — 무단 스코프 확장 금지
 
 **실패 시 폴백 (Phase 2는 skip 금지):**
 - 계획·섹션 누락은 [Phase 1 → Phase 2 복구 규칙](references/phase-transitions.md)을 따른다. 전제가 복구되지 않은 작업은 차단 사유를 보존하고 독립 작업을 계속한다.
-- 포세이돈 작업자가 모두 실패 → 같은 섹션을 workpm 메인 순차 경로로 자동 전환
+- 포세이돈 작업자가 모두 실패 → 같은 섹션을 메인 순차 실행으로 자동 전환
 - 순차 경로도 실패 → 실패한 단일 섹션만 최소 구현 단위로 축소해 재검증
 
 ---
@@ -414,7 +404,7 @@ SUCCESS 후보라면 Phase 1~5의 상태와 근거를 저장하고 `node "<modul
 
 모든 에러는 `docs/zeus/zeus-log.md`에 타임스탬프와 함께 기록.
 
-**자식 수리 예산 보존:** agent-team/workpm·argos·minos의 기존 이슈/AC ID, 할당 예산, 사용 횟수와 수리 이력 경로를 전달한다. 재개·작업자 교체·Phase 이동·같은 결함의 새 ID 발급으로 횟수를 초기화하지 않는다. `exhausted`이거나 수리 권한/전제가 없는 항목은 추가 수리 없이 미해결로 보고하고 가능한 다른 작업을 진행한다. 기존 예산이 확인되지 않으면 남은 횟수를 추측하지 않고 `UNVERIFIED`로 남긴다. 자식 수리와 무관한 일시적 실행 오류만 1회 재시도할 수 있으며, 이를 코드 수정 기회로 사용하지 않는다.
+**자식 수리 예산 보존:** agent-team·argos·minos의 기존 이슈/AC ID, 할당 예산, 사용 횟수와 수리 이력 경로를 전달한다. 재개·작업자 교체·Phase 이동·같은 결함의 새 ID 발급으로 횟수를 초기화하지 않는다. `exhausted`이거나 수리 권한/전제가 없는 항목은 추가 수리 없이 미해결로 보고하고 가능한 다른 작업을 진행한다. 기존 예산이 확인되지 않으면 남은 횟수를 추측하지 않고 `UNVERIFIED`로 남긴다. 자식 수리와 무관한 일시적 실행 오류만 1회 재시도할 수 있으며, 이를 코드 수정 기회로 사용하지 않는다.
 
 ---
 
@@ -457,9 +447,7 @@ SUCCESS 후보라면 Phase 1~5의 상태와 근거를 저장하고 `node "<modul
 
 **외부 하네스와 내부 모듈 (Phase별)**
 - Phase 1: `skills/zephermine/SKILL.md`
-- Phase 2 경로 A: `skills/agent-team/SKILL.md` / `skills/agent-team-codex/SKILL.md`
-- Phase 2 경로 B: 활성 `workpm` 하네스; MCP를 선택한 경우에만
-  `${orchestrator_root}/commands/workpm-mcp.md`
+- Phase 2: `skills/agent-team/SKILL.md` / `skills/agent-team-codex/SKILL.md`
 - Phase 4: 전역 카탈로그 `docker-deploy` 행의 `읽을 경로` + `${docker_deploy_root}/references/*`
 - Phase 5: `skills/minos/SKILL.md`
 

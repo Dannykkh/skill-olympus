@@ -2,7 +2,7 @@
 
 ## Native-First 구현 경계
 
-- 공개 추적 스킬 소스 106개 중 사용자 진입점 21개와 Antigravity 어댑터 2개만 기본 활성화합니다. 호환되는 source-only 모듈 79개는 `~/.gemini/antigravity-cli/skills/.olympus/SKILLS-CATALOG.md`의 source-only 내부·선택 모듈로 보존합니다.
+- 공개 추적 스킬 소스 104개 중 사용자 진입점 21개와 Antigravity 어댑터 2개만 기본 활성화합니다. 호환되는 source-only 모듈 77개는 `~/.gemini/antigravity-cli/skills/.olympus/SKILLS-CATALOG.md`의 source-only 내부·선택 모듈로 보존합니다.
 - `skills/{name}/...` 참조는 프로젝트 파일이 없으면 `~/.gemini/antigravity-cli/skills/{name}/...`, 이어서 카탈로그의 source-only `읽을 경로`로 절대경로를 해석합니다. 활성 하네스는 하위 모듈을 별도 스킬로 호출하지 않고 정확한 `SKILL.md`를 직접 읽으며 참조·스크립트는 그 모듈 루트를 기준으로 실행합니다.
 - 필수 source-only 모듈 누락은 실패 또는 `NOT RUN`으로 남기고, 선택 모듈만 명시된 네이티브 폴백을 사용합니다. 누락을 `PASS`로 처리하지 않습니다.
 - Olympus 사용자 정의 에이전트는 기본 등록 0개이며 source-only `agents/*.md`를 런타임 능력으로 취급하지 않습니다. 절차는 명시형 스킬이 소유합니다.
@@ -16,7 +16,7 @@
 | 유한 작업을 끝까지 수행 | `/goal` | 실제 테스트 게이트·우선순위·PARK·감사 로그가 필요하면 Chronos |
 | 가벼운 구현 계획 | `/plan` | 저장되는 spec·API/DB·flow·sections·QA 묶음이 필요하면 Zephermine |
 | 요구사항 집중 인터뷰 | `/grill-me` | 인터뷰부터 downstream 설계 산출물까지 이어져야 하면 Zephermine |
-| 일반 장기 팀 작업 | `/teamwork-preview` | 플랜·가용성 확인 후, Wave·파일 소유권·자재/테스트 게이트가 필요하면 Agent Team. 5단계 PM 장부가 필요하면 source-only WorkPM을 이름으로 요청 |
+| 일반 장기 팀 작업 | `/teamwork-preview` | 플랜·가용성 확인 후, Wave·파일 소유권·자재/테스트 게이트가 필요하면 Agent Team |
 | 최근 교정 학습 | `/learn` | 여러 세션의 프로젝트 관찰을 cluster/rebuild/evolve해야 하면 Mnemo source-only 모듈 |
 | 예약·cron·반복 모니터링 | `/schedule` | 유한한 FIND→FIX→VERIFY 완료 계약이면 Chronos; schedule을 heartbeat로 가장하지 않음 |
 | 브라우저 조사·화면 관찰 | `/browser` | 반복 가능한 QA 판정은 Minos Playwright, 디자인 계약·렌더 비평은 Aphrodite |

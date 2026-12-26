@@ -14,7 +14,7 @@
 
 Devin CLI가 감지되면 Claude 스킬을 공유하는 상태에서 [Devin-Mnemo](skills/devin-mnemo/SKILL.md)의 전용 대화 저장 훅도 설치합니다. 이 어댑터만 별도로 설치·점검하려면 `node skills/devin-mnemo/install.js`와 `node skills/devin-mnemo/install.js --check`를 사용하세요. 응답 저장에는 Python 3가 필요하며, Windows 실제 Devin 턴만 검증했습니다. Devin은 `--llm devin` 선택 대상이나 다섯 통합 CLI와 같은 전체 동기화 대상이 아닙니다.
 
-설치기는 기본으로 MCP 서버를 등록하지 않습니다. 등록된 stdio MCP 서버는 CLI가 세션을 시작할 때마다 함께 띄우므로, 서버 하나가 열린 세션 수만큼 프로세스를 만듭니다. `install.bat --register-mcp`(`./install.sh --register-mcp`)를 실행하면 Claude·Codex·Antigravity·OpenCode에 `playwright`와 Orchestrator MCP를 등록합니다. 하나만 등록하려면 [MCP 설정 안내](mcp-configs/README.md)의 `install-mcp*.js` 명령을 씁니다. Context7 MCP도 같은 방법으로 필요할 때 등록합니다. 문서 확인은 프로젝트 의존성 버전과 공식 문서를 우선합니다. 일반 재설치는 이미 등록된 항목을 그대로 두며, 등록을 없애려면 `node install-mcp.js --uninstall <이름>`을 실행합니다.
+설치기는 기본으로 MCP 서버를 등록하지 않습니다. 등록된 stdio MCP 서버는 CLI가 세션을 시작할 때마다 함께 띄우므로, 서버 하나가 열린 세션 수만큼 프로세스를 만듭니다. `install.bat --register-mcp`(`./install.sh --register-mcp`)를 실행하면 Claude·Codex·Antigravity·OpenCode에 `playwright`를 등록합니다. 하나만 등록하려면 [MCP 설정 안내](mcp-configs/README.md)의 `install-mcp*.js` 명령을 씁니다. Context7 MCP도 같은 방법으로 필요할 때 등록합니다. 문서 확인은 프로젝트 의존성 버전과 공식 문서를 우선합니다. 일반 재설치는 이미 등록된 항목을 그대로 두며, 등록을 없애려면 `node install-mcp.js --uninstall <이름>`을 실행합니다.
 
 ```bash
 # 모든 CLI
@@ -40,7 +40,7 @@ bash ./install-hermes.sh
 ./install.sh --llm openclaw,hermes
 ```
 
-skills-only 설치는 공통 활성 스킬 21개와 공개 source-only 모듈 79개를 배치합니다. 기존 네
+skills-only 설치는 공통 활성 스킬 21개와 공개 source-only 모듈 77개를 배치합니다. 기존 네
 CLI용 `agent-team`·Mnemo 어댑터, 플러그인, 훅, MCP, 사용자 정의 에이전트는 설치하지 않습니다.
 호스트별 제거는 `install-openclaw.* --uninstall` 또는 `install-hermes.* --uninstall`을 사용합니다.
 
@@ -642,57 +642,12 @@ node install-hooks-config.js <hooks-dir> <settings-path> --uninstall
 
 ---
 
-## 7-2. Orchestrator MCP 정책 레이어 설치 가이드
+## 7-2. Orchestrator MCP 서버 제거
 
-> `/agent-team`과 source-only 모듈 `workpm`(다이달로스)의 일반 병렬 실행은 각 CLI의 네이티브 작업자를 사용하므로 별도 MCP 설치가 필요하지 않습니다.
-> hard file lock, 외부 태스크 보드, Claude/Codex/Antigravity 혼합 Worker가 필요한 프로젝트만 Orchestrator MCP를 설치합니다.
-> 최상위 `install.bat`/`install.sh`는 source-only Orchestrator 런타임을 각 CLI 홈에 준비(빌드)합니다.
-> 글로벌 MCP 등록은 `--register-mcp`를 줄 때만 하며, 이때 CLI 실행 파일이 있어야 합니다. 아래 `skills/orchestrator/install.js <project>` 절차는
-> 프로젝트별 명령·훅·`settings.local.json`이 실제로 필요할 때만 추가로 수행합니다.
+8.0.0에서 Orchestrator MCP 서버와 다이달로스(`workpm`)를 없앴습니다. 병렬 구현은 `/agent-team`이 각 CLI의 네이티브 작업자로 처리합니다.
 
-### 자동 설치 (권장)
-
-```bash
-# 설치
-node skills/orchestrator/install.js <대상-프로젝트-경로>
-
-# 제거
-node skills/orchestrator/install.js <대상-프로젝트-경로> --uninstall
-```
-
-**설치 스크립트가 수행하는 단계:**
-
-| 단계 | 내용 |
-|------|------|
-| 1. MCP 서버 빌드 | `dist/index.js` 없으면 자동 `npm install && npm run build` |
-| 2. 명령어 복사 | `.claude/commands/`에 `workpm.md`, `pmworker.md` 복사 |
-| 3. settings.local.json 머지 | MCP 서버 + 훅 설정 추가 (기존 설정 보존, 중복 방지) |
-
-> **참고**: PM/Worker 모드 감지는 글로벌 훅 `orchestrator-detector.js`로 처리합니다.
-> `install.bat`/`install.sh` 실행 시 자동 설치됩니다.
-
-**제거 시:**
-- `settings.local.json`에서 orchestrator MCP 설정만 제거 (다른 설정 보존)
-- 복사된 명령어 파일 삭제
-
-### 수동 설치
-
-수동으로 설정하려면 [skills/orchestrator/docs/orchestrator-guide.md](skills/orchestrator/docs/orchestrator-guide.md) 참고.
-
-### 사용법
-
-```bash
-# 일반 PM 모드: 네이티브 작업자 사용
-# 다이달로스(workpm)는 source-only 모듈이므로 이름으로 요청하면 카탈로그 원본을 읽습니다
-다이달로스로 결제 기능 구현해줘
-
-# MCP 정책 레이어가 필요한 경우
-# /daedalus slash는 --include-source-only-skills로 설치해 등록한 뒤에 쓸 수 있습니다
-/daedalus --mcp
-
-# MCP Worker 모드: 다른 터미널에서 입력
-pmworker
-```
+- `install.bat`이나 `install.sh`를 다시 실행하면 옛 런타임(`.olympus/runtime-modules/orchestrator`)과 그것을 가리키는 전역 등록을 치웁니다. 직접 만든 `orchestrator` 등록은 그대로 둡니다.
+- 프로젝트에 `skills/orchestrator/install.js`로 설치한 적이 있으면 그 프로젝트의 `.claude/commands/workpm.md`·`pmworker.md`, `.claude/settings.local.json`의 `orchestrator` 항목, `.orchestrator/` 작업 기록이 남습니다. 설치기는 다른 프로젝트를 고치지 않으므로 필요 없으면 직접 지웁니다.
 
 ---
 
@@ -779,7 +734,7 @@ claude plugin install pg-aiguide
 
 ### 글로벌 스킬 소스 (직접 제작, 주요 항목)
 
-공개 추적 스킬 소스 106개는 기본 allowlist 합집합 27개(사용자 진입점 21개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나뉩니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Claude 103개(활성 24 + source-only 79), Codex와 Antigravity 각각 102개(활성 23 + source-only 79), OpenClaw과 Hermes Agent 각각 100개(활성 21 + source-only 79)입니다. 이는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. Grok 설치 표면은 Claude의 활성 24개를 공유합니다. Devin CLI는 Claude 스킬을 읽고 `devin-mnemo`가 자체 훅으로 대화를 저장하며, 네 통합 CLI의 전체 지원 수치에는 포함하지 않습니다. 내부 전용 `deploymonitor`는 로컬에만 있고 공개 배포에서 제외됩니다. 활성 하네스는 필요한 하위 모듈을 카탈로그에서 직접 읽고, 나머지 저빈도 가이드·변환기도 같은 source-only 경로에서 명시 요청할 수 있습니다.
+공개 추적 스킬 소스 104개는 기본 allowlist 합집합 27개(사용자 진입점 21개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 77개로 나뉩니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Claude 101개(활성 24 + source-only 77), Codex와 Antigravity 각각 100개(활성 23 + source-only 77), OpenClaw과 Hermes Agent 각각 98개(활성 21 + source-only 77)입니다. 이는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. Grok 설치 표면은 Claude의 활성 24개를 공유합니다. Devin CLI는 Claude 스킬을 읽고 `devin-mnemo`가 자체 훅으로 대화를 저장하며, 네 통합 CLI의 전체 지원 수치에는 포함하지 않습니다. 내부 전용 `deploymonitor`는 로컬에만 있고 공개 배포에서 제외됩니다. 활성 하네스는 필요한 하위 모듈을 카탈로그에서 직접 읽고, 나머지 저빈도 가이드·변환기도 같은 source-only 경로에서 명시 요청할 수 있습니다.
 
 | 이름 | 기본 상태 | 용도 |
 |------|-----------|------|
@@ -788,7 +743,6 @@ claude plugin install pg-aiguide
 | react-dev | source-only | React/TypeScript 개발 참고자료 |
 | python-backend-fastapi | source-only | Python FastAPI 개발 참고자료 |
 | mnemo | active adapter | 장기기억 시스템 (대화 저장 + 태깅 + 검색) |
-| orchestrator | source-only skill + runtime module | 일반 작업은 네이티브 작업자(`/agent-team`, source-only `workpm`) 사용; hard lock·외부 보드·혼합 CLI 분기에서만 MCP 런타임 사용 |
 | excel2md | source-only | 엑셀 → 마크다운 변환 |
 | fullstack-coding-standards | source-only | 풀스택 코딩 표준 참고자료 |
 | test-driven-development | source-only | TDD 워크플로우 참고자료 |
@@ -804,12 +758,11 @@ claude plugin install pg-aiguide
 |--------|-----------|------|
 | `/zeus` | active | 설계부터 검증까지 전자동 파이프라인 |
 | `/zephermine` | active | 요구사항 인터뷰와 구현 계획 |
-| `/agent-team` | active adapter | CLI 네이티브 병렬 구현 |
+| `/agent-team` | active adapter | CLI 네이티브 병렬 구현. 설계가 없으면 자유 모드가 조사·제안부터 시작 |
 | `/mnemo` | active adapter | 대화 기록과 과거 검색 |
 | `/consistency-audit` | active | 기존 기능의 여러 진입점에서 업무 규칙을 읽기 전용으로 대조 |
 | `/atlas` | active | 기존 프로젝트의 TermSnap 부품 지도를 읽기 작업자와 근거 줄 대조로 한 번에 정리 |
 | `/iris` | active | REST API·MCP 서버의 명세 작성, 구현, 명세 대조·실제 호출 점검 |
-| 다이달로스 (`workpm`) | source-only | 설계 없이 시작하는 PM 흐름. “다이달로스로 …”처럼 이름으로 요청하면 카탈로그 원본을 읽고, `/workpm`·`/daedalus`는 `--include-source-only-skills` opt-in 후 사용 |
 | 카탈로그의 나머지 워크플로우 | source-only | 자연어로 명시 요청하거나 `--include-source-only-skills` opt-in 후 slash 호출 |
 
 ---

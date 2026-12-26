@@ -18,7 +18,7 @@ bash install.sh --llm opencode
 | 내부 모듈 | `~/.claude/SKILLS-CATALOG.md`에서 정확한 경로를 찾아 읽는다. `--include-source-only-skills`는 Claude와 Grok의 공유 목록도 변경한다. |
 | 전역 규칙 | `~/.config/opencode/AGENTS.md`의 `OPENCODE-MNEMO` 블록 |
 | 전용 플러그인 | `plugins/opencode-mnemo.js`는 완료된 답변을 저장한다. `plugins/olympus-commands.js`는 명령 23개와 별칭 7개를 등록하고 동명 사용자 명령을 우선한다. |
-| 선택 MCP | `--register-mcp`를 줄 때만 `plugins/olympus-mcp.js`가 Playwright와 Orchestrator를 연결한다. [검증과 제거](../mcp-configs/README.md)를 참고한다. |
+| 선택 MCP | `--register-mcp`를 줄 때만 `plugins/olympus-mcp.js`가 Playwright를 연결한다. [검증과 제거](../mcp-configs/README.md)를 참고한다. |
 
 설치 경로는 `OPENCODE_CONFIG_DIR`, `$XDG_CONFIG_HOME/opencode`, `~/.config/opencode` 순서로 정한다.
 별도 경로를 지정하면 실행할 때도 같은 환경을 사용한다. [Claude 호환 탐색](https://opencode.ai/docs/skills/)을 끈 환경이나 동명 프로젝트 스킬이 있는 환경에서는 `opencode debug skill`의 실제 경로를 확인한다.

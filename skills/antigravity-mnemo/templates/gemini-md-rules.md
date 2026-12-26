@@ -66,7 +66,7 @@ Antigravity CLI의 전역 스킬 루트는 `~/.gemini/antigravity-cli`이다. �
 | `/mnemo`, 므네모, mnemo | `antigravity-mnemo` |
 | `/video-maker`, 비디오메이커, 영상 제작 요청 | `video-maker` |
 
-`/loop`는 Chronos 별칭으로 사용하지 않는다. 영상 요청은 `video-maker`로 진입하며 HyperFrames 번들은 필요한 내부 모듈로 읽는다. 다이달로스(`workpm`)는 source-only이므로 이름으로 요청받으면 카탈로그의 '읽을 경로'로 읽는다.
+`/loop`는 Chronos 별칭으로 사용하지 않는다. 영상 요청은 `video-maker`로 진입하며 HyperFrames 번들은 필요한 내부 모듈로 읽는다. 다이달로스(`workpm`)로 부르면 `agent-team`(포세이돈)으로 처리한다.
 
 ## 위임
 
@@ -124,7 +124,7 @@ Antigravity CLI의 전역 스킬 루트는 `~/.gemini/antigravity-cli`이다. �
 
 - `/goal`: 유한 작업의 지속성. 실제 테스트 게이트·우선순위·PARK·감사 로그가 필요할 때만 Chronos를 더합니다.
 - `/plan`, `/grill-me`: 가벼운 계획과 요구사항 인터뷰. 저장되는 spec·API/DB·flow·sections·QA 묶음이 필요할 때만 Zephermine을 더합니다.
-- `/teamwork-preview`: 플랜과 런타임에서 가용한 일반 장기 팀 작업. Wave·파일 소유권·자재/테스트 게이트가 필요할 때만 Agent Team 또는 WorkPM을 더합니다.
+- `/teamwork-preview`: 플랜과 런타임에서 가용한 일반 장기 팀 작업. Wave·파일 소유권·자재/테스트 게이트가 필요할 때만 Agent Team을 더합니다.
 - `/learn`: 현재 대화의 교정·선호를 Rules 또는 Skill로 정리. 여러 세션의 프로젝트 관찰 cluster/rebuild/evolve는 Mnemo source-only 모듈이 담당합니다.
 - `/schedule`: 예약·cron·반복 모니터링. 유한한 FIND→FIX→VERIFY 완료 계약을 대신하거나 Chronos heartbeat로 가장하지 않습니다.
 - `/browser`: 브라우저 조사·화면 관찰. 반복 가능한 QA 판정은 Minos Playwright, 디자인 계약·렌더 비평은 Aphrodite가 담당합니다.

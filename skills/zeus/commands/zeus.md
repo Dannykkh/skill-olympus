@@ -56,7 +56,7 @@ LOOP:
 
 0. **Description Parsing** — 산업군, 기술스택, 기능 추출
 1. **Planning** — zephermine 정본의 필수 단계와 적용 대상 보조 단계 실행 (인터뷰는 CPS Gate 구조로 합성 생성)
-2. **Implementation** — agent-team 계열 병렬 구현 또는 workpm(다이달로스) 순차 구현
+2. **Implementation** — agent-team(포세이돈) 구현: 독립 섹션은 병렬, 아니면 순차
 3. **Verification** — argos(아르고스) 감리: 설계 대비 준공검사
 4. **Docker Setup** — Docker 환경 구성 + 컨테이너 실행 (미설치 시 dev server fallback)
 5. **Testing** — minos Step 1~7: 자동 테스트·탐색 QA·기존 예산 내 Healer·최종 등급 보고

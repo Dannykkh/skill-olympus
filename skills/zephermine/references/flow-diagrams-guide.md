@@ -2,7 +2,7 @@
 
 Step 18 — 공정 도면 생성 상세 절차.
 
-> **⚠️ 이 단계는 건너뛸 수 없습니다.** 공정 도면이 없으면 다이달로스(workpm)가 기준선 없이 시공하게 됩니다.
+> **⚠️ 이 단계는 건너뛸 수 없습니다.** 공정 도면이 없으면 포세이돈이 기준선 없이 시공하게 됩니다.
 
 ## Source-only module precondition
 
@@ -116,8 +116,8 @@ user-auth → order-process → payment
 - sequenceDiagram: {생성했으면 생략, 아니면 NOT APPLICABLE 사유}
 ```
 
-## workpm 연계
+## 포세이돈 연계
 
-- workpm Phase 2: 이 도면을 읽어서 추가/수정 여부 판단
-- workpm Phase 2: 각 Worker에게 담당 다이어그램 노드 배분
-- workpm Phase 4: 구현 후 이 도면과 코드를 대조 검증
+- 산출물 검토: 이 도면을 읽어서 추가/수정 여부 판단
+- 배정: 각 작업자에게 담당 다이어그램 노드 배분
+- 검증: 구현 후 이 도면과 코드를 대조

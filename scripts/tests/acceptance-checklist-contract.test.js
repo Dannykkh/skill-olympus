@@ -17,8 +17,7 @@ const CONSUMERS = [
   "skills/agent-team/SKILL.md",
   "skills/agent-team/references/artifacts-review.md",
   "skills/agent-team-codex/SKILL.md",
-  "skills/orchestrator/commands/workpm.md",
-  "skills/orchestrator/commands/workpm-mcp.md",
+  "skills/zephermine/references/direct-build-guide.md",
   "skills/auto-continue-loop/SKILL.md",
   "skills/minos/SKILL.md",
   "skills/argos/SKILL.md",
@@ -63,7 +62,7 @@ test("the planning QA example keeps its IDs and AC mapping through Minos input a
   assert.match(read(GUIDE), /### QA 결과 반영[\s\S]+구현 리더만/);
 });
 
-test("Zeus resumes QA in the selected plan and accepts either implementation route", () => {
+test("Zeus resumes QA in the selected plan and requires the agent-team ledger", () => {
   const transitions = read("skills/zeus/references/phase-transitions.md");
   const { artifacts } = JSON.parse(transitions.split("```json")[1].split("```")[0]);
   const plan = path.posix.dirname(artifacts.plan);
@@ -75,7 +74,7 @@ test("Zeus resumes QA in the selected plan and accepts either implementation rou
   const gate = report.split("## Phase 6 진입 조건")[1];
   assert.match(gate, /^\| 1 \| .*SECTION_MANIFEST.*Step 23/m);
   assert.match(gate, /Healer[^\n]+AC·감리[^\n]+UNVERIFIED/);
-  assert.match(gate, /^\| 2 \| [^|]*agent-team[^|]*workpm[^|]*checklist-status\.md/m);
+  assert.match(gate, /^\| 2 \| [^|]*agent-team[^|]*checklist-status\.md/m);
   assert.match(gate, /P0\/P1[\s\S]+SUCCESS/);
 });
 

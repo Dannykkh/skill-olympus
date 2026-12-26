@@ -34,9 +34,8 @@ const DEFAULT_DISABLED_BROAD_CODING_SKILLS = Object.freeze([
 // tests/source-only-module-routing.test.js for modules that harnesses read by
 // exact path (argos reads ui-ux-auditor, clio reads mermaid-diagrams, and so on).
 //
-// workpm (Daedalus) left this list in 2026-12 under condition 4: team work now
-// starts from agent-team, and a separate PM run is rarely invoked. It remains a
-// source-only skill, and zeus still reads orchestrator/commands/workpm.md.
+// workpm (Daedalus) and its orchestrator MCP server were removed in v8.0.0.
+// agent-team free mode owns work that starts without a plan.
 const DEFAULT_COMMON_RUNTIME_SKILLS = Object.freeze([
   "api-tester",
   "argos",

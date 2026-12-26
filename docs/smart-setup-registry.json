@@ -226,7 +226,6 @@
     { "id": "humanizer", "tags": ["*"], "priority": "optional" },
     { "id": "marp-slide", "tags": ["*"], "priority": "optional" },
     { "id": "meme-factory", "tags": ["*"], "priority": "optional" },
-    { "id": "orchestrator", "tags": ["*"], "priority": "recommended" },
     { "id": "pdf", "tags": ["*"], "priority": "optional" },
     { "id": "plugin-forge", "tags": ["*"], "priority": "optional" },
     { "id": "ppt-generator", "tags": ["*"], "priority": "optional" },
@@ -272,7 +271,6 @@
     { "id": "hestia", "tags": ["*"], "priority": "optional" },
     { "id": "recipe", "tags": ["*"], "priority": "optional" },
     { "id": "themis", "tags": ["*"], "priority": "optional" },
-    { "id": "workpm", "tags": ["*"], "priority": "optional" },
     { "id": "skill-evolve", "tags": ["*"], "priority": "optional" },
     { "id": "youtube-transcript", "tags": ["*"], "priority": "optional" },
     { "id": "health-data", "tags": ["*"], "priority": "optional" }

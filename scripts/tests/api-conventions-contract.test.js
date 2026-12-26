@@ -21,12 +21,9 @@ test("zephermine section files carry the conventions into the Quality Gate", () 
   assert.match(sections, /반복문 안에서 쿼리·API 호출 없음 \(N\+1\)/);
 });
 
-// 설계 없이 구현하는 다이달로스 경로는 젭마인 섹션 파일을 거치지 않으므로
+// 설계 없이 구현하는 포세이돈 자유 모드는 젭마인 섹션 파일을 거치지 않으므로
 // 규약 정본을 직접 가리키지 않으면 페이지네이션이 다시 빠진다.
-for (const file of [
-  "skills/orchestrator/commands/workpm.md",
-  "skills/orchestrator/commands/workpm-mcp.md",
-]) {
+for (const file of ["skills/zephermine/references/direct-build-guide.md"]) {
   test(`${file} fixes and reviews the API conventions`, () => {
     const text = read(file);
     assert.match(text, /\*\*API 규약 고정\*\*/);

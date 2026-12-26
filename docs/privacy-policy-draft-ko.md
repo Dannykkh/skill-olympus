@@ -17,7 +17,6 @@
 | 대화 내용 (이용자 프롬프트 전문, AI 응답 전문) | 매 대화 턴 (훅 자동 실행) | 장기기억(과거 대화 검색), 세션 간 컨텍스트 복원 | `<프로젝트>/conversations/*.md` |
 | 도구 사용 기록 (실행한 셸 명령 앞 80자, 파일 경로, 방문 URL, 웹 검색어, 도구 입력/출력 각 3000자, 세션 ID, 타임스탬프) | 매 도구 실행 시 (훅 자동 실행) | 작업 로그, 오답노트(gotcha)/성공 패턴(learned) 자동 추출 | `<프로젝트>/conversations/*-toollog.md`, `<프로젝트>/memory/{gotchas,learned}/observations.jsonl` |
 | 작업 환경 메타데이터 (git 브랜치, 최근 커밋, 수정 파일 목록, 프로젝트 절대경로) | 세션 핸드오프 생성 시 | 다음 세션 인수인계 | `<프로젝트>/docs/handoffs/*.md` |
-| 오케스트레이터 작업 기록 (태스크 프롬프트 전문, 활동 로그, 워커 ID) | 멀티에이전트 작업 실행 시 | 병렬 작업 상태 관리 | `<프로젝트>/.orchestrator/orchestrator.db` |
 | 외부 연동 설정 (GitHub 사용자명, Jira 프로젝트 키, Slack 채널명) | daily-meeting-update 스킬 설정 시 (사용자 직접 입력) | 일일 업무 요약 생성 | 해당 스킬 `config.json` |
 
 **수집하지 않는 항목** (코드 전수 조사로 확인): 이메일, 실명, 전화번호, 사진, 위치정보, 주민등록번호 등 신원 식별정보, 머신 식별자(hostname 등), git user.name/user.email.
@@ -31,7 +30,7 @@
 ## 제3조 (파기 절차와 파기 방법)
 
 - 현재 자동 파기 기능이 **없습니다**. 파기는 이용자가 아래 파일/폴더를 직접 삭제하는 방식으로 이루어집니다:
-  - `conversations/`, `memory/`, `docs/handoffs/`, `docs/chronos/`, `.orchestrator/` (orchestrator DB는 `orchestrator_reset` 도구로 초기화 가능)
+  - `conversations/`, `memory/`, `docs/handoffs/`, `docs/chronos/`, `.orchestrator/` (8.0.0 이전 버전이 남긴 작업 기록)
   - 전역 로그: `~/.codex/hooks/save-turn-debug.log`, `<프로젝트>/.claude/mnemo-errors.log`
 - 프로그램 제거(`install.bat --uninstall`)는 훅 **설정만** 제거하며, 이미 저장된 데이터는 삭제하지 않습니다.
 - [빈칸: 파기 절차(자동 파기 주기 또는 언인스톨 시 데이터 삭제 옵션)와 파기 방법(파일 완전 삭제 등)을 정책으로 명시해야 합니다]

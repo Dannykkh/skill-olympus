@@ -62,7 +62,7 @@ Zeus 파이프라인의 7단계(Phase 0~6) 전환 규칙과 상태 관리.
 |-------|------|---------------------|-----------------|
 | 0 | Description Parsing | `parsing` | `"parsing"` |
 | 1 | Planning (zephermine) | `planning` | `"planning"` |
-| 2 | Implementation (agent-team/daedalus) | `implementation` | `"implementation"` |
+| 2 | Implementation (agent-team) | `implementation` | `"implementation"` |
 | 3 | Verification (argos) | `verification` | `"verification"` |
 | 4 | Docker Setup (docker-deploy) | `docker` | `"docker"` |
 | 5 | Testing (minos) | `testing` | `"testing"` |
@@ -101,7 +101,7 @@ Zeus 파이프라인의 7단계(Phase 0~6) 전환 규칙과 상태 관리.
 
 **전환 액션:**
 1. 위 산출물 경로를 저장하고 현재 manifest를 기존 작업·장부와 대조한다. 유효한 완료 증거는 재사용하고 미완료 작업만 이어간다.
-2. [Zeus 실행 규칙](../SKILL.md)의 Phase 2에 따라 독립적인 병렬 작업은 agent-team 계열, 순차 작업은 workpm으로 배정한다.
+2. [Zeus 실행 규칙](../SKILL.md)의 Phase 2에 따라 agent-team 계열에 맡긴다. 독립 작업은 병렬 Wave, 나머지는 순차로 배정한다.
 
 **실패 시:**
 - 처음 작성하는 계획에서만 확인된 입력으로 최소 `plan.md`나 단일 통합 섹션을 만들 수 있다. 같은 Step 18~23과 전환 조건을 적용한다. 필수 모듈이 `BLOCKED`이면 대체 파일로 우회하지 않는다.
@@ -114,8 +114,7 @@ Zeus 파이프라인의 7단계(Phase 0~6) 전환 규칙과 상태 관리.
 
 **전환 조건:**
 - 구현 도구 완료 확인:
-  - agent-team 경로: 완료 또는 남은 실패·차단과 자식 예산 내 시도 결과가 보고됨
-  - workpm(daedalus) 경로: 구현과 공정 점검 결과 또는 남은 실패·차단과 자식 예산 내 시도 결과가 보고됨
+  - agent-team이 구현·통합 게이트 완료 또는 남은 실패·차단과 자식 예산 내 시도 결과를 보고함
   - 구현 로그가 불완전하면 활동 로그와 `checklist-status.md`에서 실제 진행을 복원한다. 소스 파일 존재만으로 완료 처리하지 않는다.
 
 **전환 액션:**

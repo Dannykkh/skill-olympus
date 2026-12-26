@@ -97,12 +97,7 @@ SECTION_MANIFEST + 의존성 그래프 확인.
 ## Activity Log 기록
 
 ```
-기본 네이티브/순차 경로는 conversations/ 기록:
+conversations/ 기록:
 type: "milestone"
 message: "산출물 검토 완료. 섹션 N개, 체크리스트 M개, 도면 K개 확인"
 ```
-
-`orchestrator_log_activity`는 Lead가 MCP 분기를 선택한 뒤 전역 `SKILLS-CATALOG.md`의
-`orchestrator` 행에서 정확한 `읽을 경로`를 읽고, `orchestrator_root` 기준
-`${orchestrator_root}/commands/workpm-mcp.md` 계약을 성공적으로 로드한 경우에만 병행합니다.
-그 전에는 MCP 도구를 호출하거나 등록된 스킬로 추정하지 않습니다.
