@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.0.0] - 2026-12-27
+
+### Breaking Changes
+
+- **Orchestrator MCP server removed**, together with its `pmworker` terminals, SQLite task board, hard file locks and mixed Claude, Codex and Antigravity runs. `/agent-team` distributes work to the native workers of the CLI you are using. There is no replacement for running several CLIs on one task board. (25d6f10)
+- **Daedalus (`workpm`) removed as a separate skill.** `/workpm` and `/daedalus` no longer exist, even with `--include-source-only-skills`. (25d6f10)
+- `--register-mcp` now registers Playwright only. (25d6f10)
+
+### Features
+
+- **Poseidon free mode**: `/agent-team "add CSV export"` works without a design. It researches, recommends a plan, fixes the completion criteria and flow diagram, then runs the same waves as a planned build. Small, well-scoped changes skip the proposal and the diagram. Asking for Daedalus or `workpm` by name reaches Poseidon. (25d6f10)
+- Zeus uses Poseidon for every implementation phase and falls back to sequential work in the main agent when native delegation is unavailable. (25d6f10)
+- Reinstalling removes the old Orchestrator runtime and the MCP registrations that point to it. An `orchestrator` entry that starts another program is kept. (25d6f10)
+
+### Bug Fixes
+
+- The installer dependency on `better-sqlite3` is gone, so an installation no longer breaks when Node.js is upgraded. (25d6f10)
+- The Claude and Antigravity hook setup now checks the names of the selected bundles instead of counting them, so removing a bundle cannot silently drop the file protection and loop hooks. (25d6f10)
+
+### Upgrade Notes
+
+- Update the checkout and rerun `install.bat` or `bash install.sh`, then restart open CLI sessions.
+- Use `/agent-team "<request>"` where you used `/workpm` or `/daedalus`.
+- The installer does not change your other projects. If you ran `skills/orchestrator/install.js` in one, its `.orchestrator/` task records, `.claude/commands/workpm.md` and `pmworker.md`, and the `orchestrator` entry in `.claude/settings.local.json` stay there. Delete them if you no longer need them.
+- To keep using the Orchestrator server, stay on v7.24.0.
+
+### Documentation
+
+- The English, Korean, Japanese and Simplified Chinese READMEs, the setup guide and the workflow guide describe the single Poseidon path. The public skill count is now 104, with 77 source-only modules. The default active skills did not change.
+
+### Validation and Scope
+
+- 597 repository Node tests and 354 Mnemo and Codex Python tests passed.
+- The Windows installation completed for the five CLI targets. It removed the old Orchestrator runtime from the Claude, Codex and Antigravity folders, and the existing MCP registrations and hook settings did not change.
+- Removing an old registration and keeping a custom `orchestrator` entry were checked with stand-in CLIs in tests, because the release machine had no such registration left. The macOS and Linux installation was not run, and neither was a live free-mode build in a new session.
+- The release includes 15 ZIPs, covering the skills changed since v7.24.0.
+
 ## [7.24.0] - 2026-12-26
 
 ### Features
