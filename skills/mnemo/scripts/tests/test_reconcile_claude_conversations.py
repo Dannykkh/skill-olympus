@@ -90,6 +90,32 @@ storeRecords(root, [entry]).then(result => console.log(result.statuses[0]));
         self.assertFalse(stats.user_error)
         return stats
 
+    def test_transcript_folder_name_matches_what_claude_code_writes(self) -> None:
+        # 기대값은 함수로 만들지 않고 글자 그대로 적는다. 같은 함수로 폴더를 만들면 규칙이 틀려도 통과한다.
+        for path, expected in (
+            ("D:\\git\\foo", "D--git-foo"),
+            ("/home/me/foo", "-home-me-foo"),
+            ("D:\\git\\my_app", "D--git-my-app"),
+            ("D:\\git\\My App", "D--git-My-App"),
+            ("D:\\git\\site.com", "D--git-site-com"),
+            ("D:\\git\\가계부2", "D--git----2"),
+            ("D:\\git\\_old", "D--git--old"),
+            ("D:\\_git\\.x", "D---git--x"),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(expected, reconciler.encode_project_path(path))
+
+    def test_project_with_underscore_space_and_dot_is_recovered(self) -> None:
+        self.project = self.project.parent / "my_app v1.2"
+        (self.project / ".git").mkdir(parents=True)
+        parent = self.transcripts.name[: -len("project")]
+        self.transcripts = self.transcripts.parent / (parent + "my-app-v1-2")
+        self.transcripts.mkdir()
+        self.answer("a", "restored answer", 1)
+        self.assertEqual(1, self.recover().newly_written)
+        chat = self.project / "conversations" / "2026-07-06-claude.md"
+        self.assertIn("restored answer", chat.read_text(encoding="utf-8"))
+
     def test_two_sessions_with_the_same_answer_are_both_restored_once(self) -> None:
         self.answer("a", "done", 1)
         self.answer("b", "done", 2)

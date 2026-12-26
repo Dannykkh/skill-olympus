@@ -130,19 +130,15 @@ from mnemo_markdown import PRIVATE, mask_fences
 from mnemo_project_root import detect_project_root, validate_project_root
 
 
-def encode_project_path(project_root: Path) -> str:
+def encode_project_path(project_root: Path | str) -> str:
     """
-    Claude Code encodes project paths into ~/.claude/projects/ directory
-    names by replacing '\\', '/', ':' with '-'.
-    Example: D:\\git\\foo  ->  D--git-foo
+    Claude Code가 projects/ 아래에 만드는 세션 폴더 이름. ASCII 영숫자가 아닌 글자를 하나씩 '-'로 바꾼다.
+    밑줄·공백·점·한글도 바뀌고, 이어진 '-'는 줄이지 않는다.
+    Example: D:\\git\\my_app  ->  D--git-my-app
     """
-    s = str(project_root)
-    for ch in ("\\", "/", ":"):
-        s = s.replace(ch, "-")
-    # collapse any accidental double dashes produced by "D:\\" -> "D--\\" -> "D---"
-    while "---" in s:
-        s = s.replace("---", "--")
-    return s
+    # minimal: 실제 세션 폴더로 확인한 규칙이다(이름 156자까지, 이모지 같은 보조 평면 글자는 표본 없음).
+    # my_app과 my-app처럼 이름이 겹치는 두 경로는 가리지 않는다 — 긴 경로에서 폴더를 못 찾거나 겹친 폴더가 나오면 원본의 cwd와 대조한다
+    return re.sub(r"[^A-Za-z0-9]", "-", str(project_root))
 
 
 def claude_config_dirs() -> list[Path]:

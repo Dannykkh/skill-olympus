@@ -426,7 +426,7 @@ function reconcile(root,config,args=[]) {
 }
 test('SessionStart reconcile reads CLAUDE_CONFIG_DIR and backfills missed user inputs with the hook marker',t=>{
   const root=fixture(t),config=path.join(root,'config');
-  let encoded=root.replace(/[\\/:]/g,'-'); while(encoded.includes('---')) encoded=encoded.replace('---','--');
+  const encoded=root.replace(/[^A-Za-z0-9]/g,'-');
   const dir=path.join(config,'projects',encoded),transcript=path.join(dir,`${sid}.jsonl`);
   fs.mkdirSync(dir,{recursive:true});
   // 첫 턴: 중간 진행 문장 → 최종 답 → 턴 끝 표시. 둘째 턴은 아직 열려 있다(파일이 방금 바뀜).
@@ -457,7 +457,7 @@ test('SessionStart reconcile reads CLAUDE_CONFIG_DIR and backfills missed user i
 test('SessionStart recovery redacts private text per message in previews and saved history', t => {
   const root = fixture(t);
   const config = path.join(root, 'config');
-  const transcriptDir = path.join(config, 'projects', root.replace(/[\\/:]/g, '-').replace(/-{3,}/g, '--'));
+  const transcriptDir = path.join(config, 'projects', root.replace(/[^A-Za-z0-9]/g, '-'));
   fs.mkdirSync(transcriptDir, { recursive: true });
   const transcript = path.join(transcriptDir, `${sid}.jsonl`);
   writeLines(transcript, [
@@ -490,7 +490,7 @@ test('SessionStart recovery redacts private text per message in previews and sav
 
 test('SessionStart reconcile treats a legacy User record with extra blank lines as saved, but not a prompt that only matches its start',t=>{
   const root=fixture(t),config=path.join(root,'config');
-  let encoded=root.replace(/[\\/:]/g,'-'); while(encoded.includes('---')) encoded=encoded.replace('---','--');
+  const encoded=root.replace(/[^A-Za-z0-9]/g,'-');
   const dir=path.join(config,'projects',encoded);
   fs.mkdirSync(dir,{recursive:true});
   writeLines(path.join(dir,`${sid}.jsonl`),[promptLine('u1','p1','legacy pasted\ntext',undefined,60),promptLine('u2','p2','legacy',undefined,50)]);
