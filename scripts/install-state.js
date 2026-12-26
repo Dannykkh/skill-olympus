@@ -28,7 +28,8 @@ function opencodeConfigDir() {
 }
 const opencodeFiles = [
   "olympus/package.json", "olympus/mnemo-project-root.js", "olympus/mnemo-record-store.js",
-  "olympus/opencode-turn.cjs", "plugins/opencode-mnemo.js", "plugins/olympus-commands.js",
+  "olympus/opencode-turn.cjs", "olympus/opencode-recover.cjs", "plugins/opencode-mnemo.js",
+  "plugins/olympus-commands.js",
 ];
 function homes() {
   return {

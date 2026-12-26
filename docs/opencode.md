@@ -59,6 +59,8 @@ profile_json=$(node scripts/opencode-ollama.js 'qwen3.5:9b-q4_K_M' --light) &&
 - 저장 위치는 Git 또는 `.mnemo-root` 프로젝트의 `conversations/YYYY-MM-DD-opencode.md`이다. 홈이나 OS 임시 폴더에는 저장하지 않는다.
 - `<private>…</private>`는 Mnemo 사본에서 가린다. OpenCode 자체 세션 원본은 별도다. `MNEMO_DISABLE=1`로 Mnemo 기록을 끌 수 있다.
 - `node scripts/install-opencode.js --check`는 파일과 규칙을 확인한다. 통합 설치의 저장 검사는 모의 SDK를 쓴다. 실제 검증은 새 세션에서 짧은 문답을 주고받고 해당 프로젝트의 대화 파일을 확인한다.
+- 플러그인 설치 전이거나 저장에 실패한 대화는 `node hooks/opencode-recover.cjs`로 찾는다. 인수가 없으면 모든 프로젝트의 빠진 턴을 세기만 하고, `--project-root <경로> --dry-run`으로 한 프로젝트를 확인한 뒤 `--dry-run`을 빼면 원래 답한 날짜의 대화 파일에 쓴다. 설치본은 `~/.config/opencode/olympus/opencode-recover.cjs`다.
+  플러그인과 같은 판별·표식을 써서 다시 실행해도 중복되지 않는다. 관찰 로그에는 넣지 않는다. OpenCode 1.1.11의 `~/.local/share/opencode/storage` JSON 파일에서 확인했으며, 이 폴더가 없으면 오류로 끝난다.
 - `opencode debug skill`이 `fn3 is not a function`으로 종료되면 먼저 로그의 플러그인을 확인한다. OpenCode 1.1.11과 `oh-my-opencode` 5.1.120 조합에서 발생했다. CLI와 플러그인의 호환 버전을 맞추기 전 개인 설정을 백업한다.
 - `node scripts/install-opencode.js --uninstall`은 관리 명령·Mnemo 플러그인과 규칙을 제거한다. 선택 MCP는 `node install-mcp-opencode.js --uninstall`로 제거한다. 개인 수정본과 프로젝트 기록은 보존한다. [설치 백업 복원](global-agent-rules.md)으로 이전 상태를 확인할 수 있다.
 

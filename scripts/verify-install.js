@@ -52,6 +52,7 @@ function hookFiles(runtime, roots) {
   const suffix = process.platform === "win32" ? "ps1" : "sh";
   if (runtime === "opencode") return [
     { source: "hooks/opencode-turn.cjs", installed: path.join(roots.opencode, "olympus/opencode-turn.cjs") },
+    { source: "hooks/opencode-recover.cjs", installed: path.join(roots.opencode, "olympus/opencode-recover.cjs") },
     { source: "hooks/opencode-mnemo.js", installed: path.join(roots.opencode, "plugins/opencode-mnemo.js") },
   ];
   if (runtime === "claude") return ["save-conversation", "save-response"].map((name) => ({
