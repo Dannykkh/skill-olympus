@@ -36,7 +36,7 @@ Mnemoフックで会話を保存できます。必要な専門機能やZeusの�
 [クイックスタート](#クイックスタート) · [ワークフローを選ぶ](#ワークフローを選ぶ) · [CLI対応](#cli対応) · [Englishの詳細版](README.md)
 
 > Olympusは、大量のプロンプトを常時読み込む仕組みではありません。普段は21個の
-> 入口だけを公開し、下位モジュール79個は必要になった時点でカタログから読み込みます。
+> 入口だけを公開し、下位モジュール77個は必要になった時点でカタログから読み込みます。
 
 ---
 
@@ -51,9 +51,9 @@ Mnemoフックで会話を保存できます。必要な専門機能やZeusの�
 | **セッションをまたいで記憶する** | `mnemo`がタグと根拠から会話の文脈を探し、既存の記憶を整備し、ハンドオフで作業をつなぐ |
 | **開始時のコンテキストを軽くする** | 少数の入口から、必要なsource-onlyモジュールだけを読む |
 
-公開スキルソースは106個です。標準のallowlistは共通の入口21個とランタイム用アダプター6個の
+公開スキルソースは104個です。標準のallowlistは共通の入口21個とランタイム用アダプター6個の
 計27個です。統合CLIでは23個または24個、skills-onlyホストでは21個が有効になります。
-残り79個はsource-onlyです。
+残り77個はsource-onlyです。
 
 ---
 
@@ -158,9 +158,9 @@ DevinはClaudeのスキル（`/mnemo`を含む）を読み、専用の`UserPromp
 インストーラーは標準ではMCPサーバーを登録しません。登録されたstdio MCPサーバーはCLIが
 セッションを開始するたびに起動されるため、サーバー1つにつき開いているセッションの数だけ
 プロセスが増えます。`--register-mcp`（`install.bat --register-mcp`、
-`./install.sh --register-mcp`）を指定すると、Claude、Codex、Antigravity、OpenCodeに`playwright`と
-Orchestrator MCPを登録します。Orchestratorのランタイムはオプションに関係なくビルドされる
-ため、後から登録できます。通常の再インストールでは既存の登録はそのまま残ります。
+`./install.sh --register-mcp`）を指定すると、Claude、Codex、Antigravity、OpenCodeに`playwright`を
+登録します。通常の再インストールでは既存の登録はそのまま残り、旧バージョンが登録した
+Orchestratorサーバーだけを解除します。
 1つだけ登録するには、Claudeでは`node install-mcp.js <名前>`、
 Codexでは`node install-mcp-codex.js <名前>`、Antigravityでは
 `node install-mcp-antigravity.js <名前>`を実行してください。`playwright`と任意の
@@ -198,7 +198,7 @@ IDの直接入力、モデル別の推論設定、接続テストを実装しま
 
 ### OpenClawとHermes Agentはskills-only
 
-専用インストーラーは、共通のユーザー向けスキル21個とsource-onlyモジュール79個を
+専用インストーラーは、共通のユーザー向けスキル21個とsource-onlyモジュール77個を
 導入します。プラグイン、フック、Mnemo、MCP、カスタムエージェント、五つの統合CLI専用
 アダプターは導入しません。
 
@@ -255,7 +255,7 @@ Zeusは、依頼を設計へ分解し、実装、監査、実行環境の準備�
 備えるネイティブワーカーで実装します。Argos、Docker、Minosの証拠がそろうまで、
 SUCCESSを返しません。
 
-ZephermineとDaedalusは、既存のコード・文書・ドメイン調査をもとに、根拠、推奨案とその制約を先に示します。
+ZephermineとPoseidonは、既存のコード・文書・ドメイン調査をもとに、根拠、推奨案とその制約を先に示します。
 工程やセッションが変わっても回答を引き継ぎ、資料では解決できない判断や社内の事実だけを確認します。
 その回答に依存しない作業は、合意した範囲で続けます。
 
@@ -287,7 +287,7 @@ Chronosの`Complete`には、すべての要件を満たす証拠と検証の通
 | 一文から最後まで作る | `/zeus` | 設計、実装、監査、実行環境、テスト、レポート |
 | 実装前に要件を固める | `/zephermine` | 要求仕様、API、QAシナリオ、フロー図 |
 | 複数ワーカーで実装する | `/agent-team` | 所有権を分けた並列実装と統合結果 |
-| 設計なしで実装を進める | 「Daedalusで…」と名前で依頼（source-onlyの`workpm`） | 調査、タスク分割、実装、検証 |
+| 設計なしで実装を進める | `/agent-team "CSV出力を追加"`（自由モード） | 調査、タスク分割、実装、検証 |
 | UIを再設計する | `/aphrodite` | 視覚表現より先にワイヤーフレームを描画・検証し、Experience Contract、デザイン方針、実装へ進む |
 | 実装を仕様と照合する | `/argos` | 根拠付きの適合・不適合判定 |
 | 同じ機能を別の経路から使ったときの結果を調べる | `/consistency-audit セッション再開` | 同じ条件で結果が変わるケースと、複数箇所に実装されたルールをコードの行番号とともに報告 |
@@ -381,6 +381,12 @@ GitHubでStarを付けてもらえると、ほかの個人開発者にも見つ�
 **最終更新:** 2026-11-22
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## v8.0.0 — 実装は Poseidon に一本化
+
+設計がなくても `/agent-team "CSV出力を追加"` で実装を始められます。Poseidon が調査と提案を先に行い、設計がある場合と同じ Wave で実装します。独立していた Daedalus スキル（`workpm`）と、Orchestrator MCP サーバー、`pmworker` ターミナルは廃止しました。「Daedalusで…」と頼んでも Poseidon が引き受けます。
+
+チェックアウトを更新してから `install.bat` または `bash install.sh` を再実行してください。古いサーバーとそれを指す登録を削除し、自分で作成した `orchestrator` の登録は残します。複数の CLI を 1 つのタスクボードで動かす必要がある場合は、v7.24.0 を使い続けてください。詳細は[変更履歴](CHANGELOG.md#800---2026-12-27)をご覧ください。
 
 ## v7.24.0 — Antigravity と Grok の抜けた会話を復旧
 

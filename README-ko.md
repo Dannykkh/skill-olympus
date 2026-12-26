@@ -50,9 +50,9 @@ Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Bui
 | **의도대로 구현됐다는 증거** | `/argos`가 명세, 코드, API, 시나리오, 다이어그램, 보안 경계를 대조 |
 | **실제로 실행되는 브라우저 테스트** | `/minos`가 Playwright 시나리오를 만들고 실행하며 제한된 반복 안에서 실패를 수정 |
 | **세션을 넘어가는 기억** | `mnemo`가 태그와 근거로 대화 맥락을 찾고, 기존 기억을 정비하며, 핸드오프로 작업을 이어감 |
-| **작은 시작 컨텍스트** | 소수의 활성 진입점이 필요할 때만 source-only 모듈 79개로 라우팅 |
+| **작은 시작 컨텍스트** | 소수의 활성 진입점이 필요할 때만 source-only 모듈 77개로 라우팅 |
 
-**공개 추적 스킬 소스 106개(기본 allowlist 합집합 27개 = 사용자 진입점 21개 + 런타임 어댑터 6개, 통합 표면별 활성 23개 또는 24개, skills-only 호스트 활성 21개, source-only 내부·선택 모듈 79개) · 사용자 정의 에이전트 없음(네이티브 서브에이전트 + 스킬) · 훅 9개 · 통합 CLI 4개 + Devin Mnemo 호환 + skills-only 호스트 2개 · 신화 1개**
+**공개 추적 스킬 소스 104개(기본 allowlist 합집합 27개 = 사용자 진입점 21개 + 런타임 어댑터 6개, 통합 표면별 활성 23개 또는 24개, skills-only 호스트 활성 21개, source-only 내부·선택 모듈 77개) · 사용자 정의 에이전트 없음(네이티브 서브에이전트 + 스킬) · 훅 9개 · 통합 CLI 4개 + Devin Mnemo 호환 + skills-only 호스트 2개 · 신화 1개**
 
 ---
 
@@ -182,9 +182,8 @@ macOS·Linux 런타임 저장은 아직 검증하지 않았습니다.
 설치기는 기본으로 MCP 서버를 등록하지 않습니다. 등록된 stdio MCP 서버는 CLI가 세션을
 시작할 때마다 함께 띄우므로, 서버 하나가 열린 세션 수만큼 프로세스를 만듭니다.
 `--register-mcp`(`install.bat --register-mcp`, `./install.sh --register-mcp`)를 주면
-Claude·Codex·Antigravity·OpenCode에 `playwright`와 Orchestrator MCP를 등록합니다. Orchestrator
-런타임 빌드는 옵션과 무관하게 해 두므로 나중에 등록할 수 있습니다. 일반 재설치는 이미
-등록된 항목을 그대로 둡니다.
+Claude·Codex·Antigravity·OpenCode에 `playwright`를 등록합니다. 일반 재설치는 이미 등록된
+항목을 그대로 두고, 예전 버전이 등록한 Orchestrator 서버만 해제합니다.
 하나만 등록하려면 Claude는 `node install-mcp.js <이름>`, Codex는
 `node install-mcp-codex.js <이름>`, Antigravity는
 `node install-mcp-antigravity.js <이름>`을 실행하세요. `playwright`와 선택 항목인
@@ -221,7 +220,7 @@ Gemini·xAI를 기본 대상으로 삼습니다. 기존 프로젝트 구조에�
 
 ### OpenClaw·Hermes Agent skills-only 설치
 
-아래 진입점은 사용자용 공통 스킬 21개와 source-only 모듈 79개를 설치합니다. 플러그인,
+아래 진입점은 사용자용 공통 스킬 21개와 source-only 모듈 77개를 설치합니다. 플러그인,
 훅, Mnemo, MCP, 사용자 정의 에이전트, 기존 다섯 CLI용 런타임 어댑터는 설치하지 않습니다.
 
 ```powershell
@@ -309,7 +308,7 @@ Olympus 버전의 `SKILL.md`와 부속 파일을 그대로 보존하되, CLI의 
 준비하고, 젭마인 설계와 현재 CLI의 네이티브 작업자 구현을 거친 뒤 아르고스, Docker,
 미노스의 근거가 모두 있어야 SUCCESS를 허용합니다.
 
-젭마인과 다이달로스는 기존 코드·문서·도메인 조사로 근거와 권장안, 감수할 제약을 먼저
+젭마인과 포세이돈은 기존 코드·문서·도메인 조사로 근거와 권장안, 감수할 제약을 먼저
 제시합니다. 단계가 바뀌거나 재개해도 기존 답변을 이어받으며, 자료로 해결되지 않는 결정이나
 내부 사실만 질문합니다. 그 답에 의존하지 않는 작업은 합의된 범위에서 계속합니다.
 
@@ -353,7 +352,7 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 | `/zephermine` | **젭마인** | *서풍의 숨결, 봄을 가져오는 자* | 설계사 ― 조사·권장안 중심 설계, 구현 명세, 도메인 검토 |
 | `/zeus` | **제우스** | *구름을 모으시는 자, 번개를 던지시는 자, 신들과 인간들의 아버지* | 통치자 ― 제로 인터랙션 풀 파이프라인. 그분이 고개를 끄덕이시면 회의가 열린다 |
 | `/agent-team` / `/poseidon` | **포세이돈** | *땅을 흔드시는 자, 검푸른 바다의 군주, 삼지창의 주인* | 바다의 군주 ― 의존성 그래프를 조류처럼 읽으시고 함대를 물결에 실어 보내신다 |
-| `workpm` *(source-only)* | **다이달로스** | *대장인, 미궁을 만든 자, 날개의 아버지* | 직접 짓는 자 ― 설계가 없는 곳에서 그가 곧 설계가 된다 |
+| `/iris` | **이리스** | *무지개 신을 신은 자, 하늘과 바다 사이의 빠른 전령* | 잇는 자 ― 다른 이들이 말을 주고받는 REST API와 MCP 서버를 적고, 짓고, 확인하신다 |
 | `/argos` | **아르고스** | *판옵테스, 모든 것을 보는 자, 백 개의 눈을 가진 자* | 파수꾼 ― 백 개의 눈 중 같은 시각에 잠드는 것은 없다 |
 | `/minos` | **미노스** | *죽은 자들의 심판자, 황금 저울의 수호자* | 심판자 ― 그의 대리석 옥좌 앞에서 모든 영혼과 모든 테스트가 무게를 단다 |
 | `/clio` | **클리오** | *클레이오, 선포자, 역사의 뮤즈, 기억의 따님* | 기록자 ― 그녀의 첨필이 인간의 행적을 새기시니 잊혀지지 않으리라 |
@@ -390,12 +389,10 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 의존성 그래프가 가리키는 곳으로 한꺼번에 실어 가나니, 뱃머리는 모두 같은 곳을 향한다.
 *"바다는 헤엄치는 자에게 굽히지 않는다. 조류를 아는 자에게 ― 바로 그 자에게만 굽힌다."*
 
-🜔 **대장인, 다이달로스**
-그분 이전에는 크레타 어디에도 미궁이 없었다.
-산에서 돌을 가져와 손수 다듬으시니, 그 일이 좋았더라.
-설계도가 없는 곳, 건축가가 입을 열지 않은 곳에서는 그분을 부르라 ―
-손수 리서치하시고, 손수 도면을 그리시며, 다른 손이 없다면 홀로라도 벽을 세우시리라.
-*"돌을 가져오라. 도면은 내가 가는 길에 만들리라."*
+🌈 **무지개 신을 신은 이리스**
+이 궁전과 저 궁전 사이에 일곱 빛깔 다리를 놓으시니, 말은 건넨 그대로 닿는다.
+양쪽이 쓰기로 맹세한 말을 먼저 적으시고, 문을 두드려 그 대답을 몸소 들으신다.
+*"무엇을 청하고 무엇을 줄지 분명히 말하라. 나머지는 내가 나르리라."*
 
 👁 **판옵테스, 백 개의 눈을 가지신 아르고스**
 그분은 밤이면 반쯤 지어진 도시를 거니시니, 같은 시각에 모든 눈이 감기는 일이 없다.
@@ -454,6 +451,10 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 ---
 
 ## 최근 변경
+
+**[v8.0.0](CHANGELOG.md#800---2026-12-27)**부터 **구현은 포세이돈 하나로** 합니다. 설계가 없어도 `/agent-team "CSV 내보내기 만들어줘"`라고 하면 조사와 제안부터 한 뒤, 설계가 있을 때와 같은 웨이브로 구현합니다. 따로 있던 다이달로스 스킬(`workpm`)과 Orchestrator MCP 서버, `pmworker` 터미널 방식은 없앴습니다. "다이달로스로 …"라고 불러도 포세이돈이 받습니다.
+
+체크아웃을 업데이트한 뒤 `install.bat` 또는 `bash install.sh`를 다시 실행하세요. 옛 서버와 그것을 가리키는 등록을 치우고, 직접 만든 `orchestrator` 등록은 그대로 둡니다. 여러 CLI를 한 작업 보드에서 함께 돌려야 한다면 v7.24.0을 계속 쓰세요.
 
 **[v7.24.0](CHANGELOG.md#7240---2026-12-26)**부터 빠진 **Antigravity·Grok** 대화도 복구합니다. Claude Code로 프로젝트를 열면 세션 시작 훅이 그 프로젝트의 최근 7일을 확인해 Claude Code·Codex·Antigravity·Grok에서 빠진 턴을 채웁니다. 실시간 저장과 같은 기록 표식을 쓰므로 다시 실행해도 중복되지 않습니다. Antigravity는 같은 요청에 대한 앞선 답을 Stop 훅이 놓쳤을 때 다음 답과 함께 저장합니다. Antigravity 복구에는 Node.js 22.13 이상이 필요합니다.
 
@@ -604,7 +605,7 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 | 만들 가치가 있는지 먼저 판단하기 | `/hermes` → `/athena` | 사업성 분석과 Go/No-Go·스코프 판정 |
 | 모호한 기능을 구현 가능한 설계로 바꾸기 | `/zephermine` | 명세, 계획, 스키마, API 계약, 역할 레인 흐름도, RBAC 매트릭스, QA 시나리오 |
 | 기존 계획을 의존성 순서대로 병렬 구현하기 | `/agent-team` 또는 `/poseidon` | 네이티브 작업자 구현과 통합 게이트 |
-| 설계 없이 바로 구현 시작하기 | `다이달로스로 CSV 내보내기 만들어줘`처럼 이름으로 요청 (source-only 모듈 `workpm`) | 조사한 제안안, 구현, 검증 로그 |
+| 설계 없이 바로 구현 시작하기 | `/agent-team "CSV 내보내기 만들어줘"` (자유 모드) | 조사한 제안안, 구현, 검증 로그 |
 | 실제 화면을 설계하거나 다시 만들기 | `/aphrodite` | 시각 탐색 전 와이어프레임 렌더와 판단 기록, `DESIGN.md`, 구현 |
 | 코드가 설계와 맞는지 검사하기 | `/argos` | 근거가 연결된 준공검사 보고서 |
 | REST API나 MCP 서버만 따로 설계·구현·점검하기 | `/iris` 또는 `이리스` | 새로 쓰거나 코드에서 거꾸로 만든 `api-spec.md`·`mcp-spec.md`, 테스트를 갖춘 구현, 실제 호출을 곁들인 명세↔코드 점검. MCP는 도구별 정의와 Code Mode(`search`+`execute`) 중 선택 |
@@ -649,7 +650,7 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 - **결과물:** `docs/plan/<feature>/` → `spec.md`, `plan.md`, `db-schema.md`, `api-spec.md`, `mcp-spec.md`, `flow-diagrams/`, `sections/`, `operation-scenarios.md`, `qa-scenarios.md`, `checklist.md`.
 - **역할 인터뷰:** Step 6에서 조사와 기존 답변으로 로그인 주체·업무·금지 행동을 파악하고 공용·별도 화면의 권장안을 제시합니다. 미정인 내부 사실이나 범위 선택만 Critical 질문으로 남기며, 이미 정한 구성을 다시 묻지 않습니다. 역할 기본값은 `[inferred]`로 표시하고 [인터뷰 절차](skills/zephermine/references/interview-protocol.md)를 따릅니다.
 - **역할(RBAC):** `spec.md`의 시스템 역할 표가 역할 ID 정본입니다. `api-spec.md`는 엔드포인트별 허용 역할, `flow-diagrams/`는 역할 레인과 권한 거부 경로, `operation-scenarios.md`는 RBAC 매트릭스(역할 x 리소스 x CRUD)와 거부 동작을 담습니다. 역할이 1개이거나 인증이 없으면 `NOT APPLICABLE: single role`로 전부 생략합니다.
-- **완료 기준 체크리스트:** 섹션마다 Acceptance Criteria에 고정 ID(`AC-NN-k`), 관찰 가능한 동작, 근거(문제·화면·엔드포인트·역할), 검증(테스트·QA 케이스·명령)을 붙입니다. Step 22A가 이를 설계와 구현의 약속인 `checklist.md`로 모으고, 최종 점검에서 모든 문제에 AC가 있고 모든 AC를 검증할 수 있는지 확인합니다. 포세이돈·다이달로스·크로노스는 같은 `checklist-status.md` 장부에 이행을 기록하고(`proved`/`weak`/`missing`/`contradicted`, `proved`는 실행 증거 필수), 아르고스가 증거를 다시 확인하며, 클리오는 미이행 AC를 NO-GO 사유로 셉니다.
+- **완료 기준 체크리스트:** 섹션마다 Acceptance Criteria에 고정 ID(`AC-NN-k`), 관찰 가능한 동작, 근거(문제·화면·엔드포인트·역할), 검증(테스트·QA 케이스·명령)을 붙입니다. Step 22A가 이를 설계와 구현의 약속인 `checklist.md`로 모으고, 최종 점검에서 모든 문제에 AC가 있고 모든 AC를 검증할 수 있는지 확인합니다. 포세이돈·크로노스는 같은 `checklist-status.md` 장부에 이행을 기록하고(`proved`/`weak`/`missing`/`contradicted`, `proved`는 실행 증거 필수), 아르고스가 증거를 다시 확인하며, 클리오는 미이행 AC를 NO-GO 사유로 셉니다.
 - **API 계약:** `api-spec.md`는 **화면 데이터 요구 표**(화면마다 무엇을 보여 주고, 무엇을 하고, 무엇으로 거르고 정렬하는지)에서 출발해 DB CRUD와 함께 엔드포인트를 도출합니다. 다른 테이블 값이나 집계가 필요한 화면 때문에 구현 도중 백엔드를 다시 만들지 않기 위해서입니다. 규약도 먼저 정합니다 — 모든 목록 API는 페이지네이션 필수(기본 offset `page`/`size` + `total`, 피드류는 cursor, 크기 상한·정렬 허용 컬럼), 모든 에러는 `{ "error": 코드, "message", "details" }`, 목록의 필터·정렬 컬럼은 `db-schema.md` 인덱스 표에 역반영. 섹션 파일이 이 규약을 구현자에게 옮기고, 최종 점검에서 화면↔API 대응을 검사합니다.
 - **MCP 계약:** `mcp-spec.md`는 웹·서버·로컬 프로그램 모두에 씁니다(라이브러리·정적 사이트는 넣지 않는 이유를 남김). 에이전트가 아는 값(id가 아니라 이메일·가게 이름·날짜)으로 시작하는 **에이전트 작업 요구 표**에서 출발해 서버 구성(전송·프로세스·인증·호출 한도·감사)을 정하고, 도구마다 감싸는 대상(REST 엔드포인트 이름, 로컬 프로그램은 UI도 부르는 내부 명령), 감싸는 대상보다 넓지 않은 허용 역할, MCP annotations, 외부 발송의 도구별 한도·중복 방지, 모델용 에러 문구를 적습니다. 노출은 기본으로 닫혀 있고, 도구를 열거나 위험 표시를 낮추려면 사용자 확인이 필요합니다.
 - **도면 타입:** `flowchart` 기본, 엔티티 상태 전이 3개 이상이면 `stateDiagram-v2`, 에코시스템 맵에 외부 시스템이 있으면 `sequenceDiagram`을 추가 생성.
@@ -667,8 +668,8 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 - **역할별 화면:** 젭마인 설계가 있으면 시스템 역할 표와 RBAC 매트릭스를 읽어 역할명을 물려받습니다(새로 만들지 않음). `공용 권한차등` 역할은 요소 x 역할 변형표(`표시`/`숨김`/`비활성`/`읽기전용`)를, `별도 화면` 역할은 전용 레이아웃 청사진을 각각 생성합니다. **숨김과 비활성을 구분**합니다 — 숨김은 권한 존재를 감추고, 비활성은 알리되 막습니다. 역할을 선언하면 계약 검증기가 변형표를 필수로 요구합니다.
 - **웹 모션:** 모션이 대표 표현이면 핵심 입력→반응을 프로토타입으로 확인하고, 원본을 실제 조작으로 계측하며, 장면별 반응·중간 상태·수렴을 검증합니다. CSS/DOM, 기존 Motion/GSAP, Canvas/WebGL은 필요에 따라 선택하고 수치 검사에 시각 비평·모션 감소 검증을 함께 적용합니다. 자세한 기준은 [모션 엔지니어링 참조](skills/design-plan/references/web-motion-engineering.md)에 있습니다.
 - **한국어 화면:** 한국어 텍스트가 있으면 `scripts/wrapcheck.mjs`로 실제 브라우저에서 어절 쪼개짐·넘침·200% 글자 키움 상태를 고치기 전후로 잽니다([줄바꿈 규칙](skills/design-plan/references/korean-line-break.md)). 사용자가 무언가를 만들거나 예약하는 여러 화면 모바일 앱이면 흐름 고리·사람 카드·사실 표·화면 유형·국내 앱 규칙을 적용하고, 계약 검증기가 결과 화면 없이 끝나는 흐름을 막습니다([모바일 앱 규칙](skills/design-plan/references/korean-mobile-app.md)).
-- **경계:** 아프로디테는 경험 구조, 시각적 행동, 반응형 변환, 상태, 품질 게이트를 담당합니다. API 연결, 영속 상태, 비즈니스 로직은 `/agent-team`이 담당하며, source-only 모듈인 다이달로스(`workpm`)에 맡길 수도 있습니다.
-- **다음:** 아프로디테가 source-only `frontend-design`·감사 모듈을 직접 읽습니다. 설치된 Codex 프로토타입 어댑터를 우선하려면 `--product-design`, Stitch가 필요하면 `--stitch`를 지정하고, 이후 `/agent-team`(또는 source-only 다이달로스)으로 애플리케이션 로직을 구현합니다.
+- **경계:** 아프로디테는 경험 구조, 시각적 행동, 반응형 변환, 상태, 품질 게이트를 담당합니다. API 연결, 영속 상태, 비즈니스 로직은 `/agent-team`이 담당합니다.
+- **다음:** 아프로디테가 source-only `frontend-design`·감사 모듈을 직접 읽습니다. 설치된 Codex 프로토타입 어댑터를 우선하려면 `--product-design`, Stitch가 필요하면 `--stitch`를 지정하고, 이후 `/agent-team`으로 애플리케이션 로직을 구현합니다.
 
 ### 구현 — 코드 작성
 
@@ -679,10 +680,10 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 - **결과물:** 구현 코드 + 검증 보고 + `checklist-status.md`. 통합 게이트가 유일한 완료 권한(코드 존재 확인은 사전점검일 뿐).
 - **다음:** `/argos`, `/minos`.
 
-**다이달로스 (`workpm`, source-only 모듈) — 설계 없이 구현**
-- **언제:** 설계가 없고 PM이 바로 구현으로 들어가길 원할 때.
-- **사용:** "다이달로스로 CSV 내보내기 만들어줘"처럼 이름으로 요청합니다. 에이전트가 스킬 카탈로그에서 `workpm`을 찾아 읽습니다. source-only 모듈이라 기본 설치에서는 `/workpm`·`/daedalus`가 등록되지 않으며, 슬래시 명령이 필요하면 `--include-source-only-skills`로 설치합니다.
-- **처리:** 리서치 → 제안 3개를 적합성/리스크/노력으로 채점 → 승인된 제안의 완료 기준을 `checklist.md`로 고정 → 공정 도면 → 구현 → 검증(테스트/린트, 제한 재시도). 이행은 `checklist-status.md`에, activity log는 외부화해 재개 가능. 설계 없이 시작해도 API 작업은 젭마인의 목록·에러 규약(목록 페이지네이션·크기 상한·정렬 허용 컬럼, 공통 에러 코드 형식)을 따르고, 자재검사에서 N+1 쿼리·필터·정렬 인덱스와 함께 확인합니다. MCP 작업도 같은 방식으로 `mcp-spec-guide.md` 규약을 따릅니다.
+**`/agent-team "<요청>"` — 설계 없이 구현 (자유 모드)**
+- **언제:** 설계가 없고 바로 구현으로 들어가고 싶을 때.
+- **사용:** `/agent-team "CSV 내보내기 만들어줘"`. 예전 다이달로스(`workpm`)는 포세이돈으로 합쳤습니다. "다이달로스로 …"라고 불러도 포세이돈이 받습니다.
+- **처리:** 조사 → 권장 실행안(의미 있는 설계 선택이 남았을 때만 대안 비교) → 완료 기준·공정 도면·영향도 확인 → 웨이브 실행 → 검증(테스트/린트, 제한 재시도). 범위가 분명한 국소 수정은 제안서와 도면을 생략합니다. 설계 없이 시작해도 API 작업은 젭마인의 목록·에러 규약(목록 페이지네이션·크기 상한·정렬 허용 컬럼, 공통 에러 코드 형식)을 따르고, 코드 리뷰에서 N+1 쿼리·필터·정렬 인덱스와 함께 확인합니다. MCP 작업도 같은 방식으로 `mcp-spec-guide.md` 규약을 따릅니다. 절차는 [설계 없이 시작하는 구현](skills/zephermine/references/direct-build-guide.md)에 있습니다.
 - **결과물:** 동작 코드 + 결정/활동 로그.
 - **다음:** `/argos`, `/minos`.
 
@@ -725,7 +726,7 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 **`/zeus` — 한 마디로 신전 전체 (제우스)**
 - **언제:** 한 문장으로 SaaS 전체를, 질문 없이 받고 싶을 때.
 - **사용:** `/zeus "쇼핑몰 만들어줘. React + Spring Boot"` (별칭: 제우스)
-- **처리:** 설명 파싱 → zephermine → agent-team/workpm → argos → source-only docker-deploy → minos → 최종 증거 보고의 7단계. Hermes, Athena, Clio는 제우스의 암묵 단계가 아닙니다. 모든 결정은 자동화하고 되돌리기 가능한 Decision Ledger에 기록합니다.
+- **처리:** 설명 파싱 → zephermine → agent-team → argos → source-only docker-deploy → minos → 최종 증거 보고의 7단계. Hermes, Athena, Clio는 제우스의 암묵 단계가 아닙니다. 모든 결정은 자동화하고 되돌리기 가능한 Decision Ledger에 기록합니다.
 - **결과물:** 동작하는 앱 + `docs/zeus/zeus-report.md` (설계·구현·감리·실행 환경·테스트 증거가 모두 `proved`일 때만 SUCCESS).
 - **다음:** Decision Ledger 검토.
 
@@ -849,8 +850,8 @@ Codex 스킬은 기본적으로 전역에만 설치해 이 저장소의 `.agents
 기본 거부 allowlist를 사용합니다. 런타임 전체 합집합은 사용자 진입점 21개와
 `agent-team`·`mnemo` 어댑터 6개를 합친 27개입니다. 각 런타임은 호환되지 않는 어댑터
 3개 또는 4개를 제외해 Claude 24개, Codex/Antigravity/독립 Grok·OpenCode 23개를 활성화하며,
-Grok과 OpenCode는 설치 후 Claude의 공유 24개를 읽습니다. 공개 source-only 모듈 79개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
-Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Claude와 Codex는 각 홈의 `.olympus/source-skills/`에 보관합니다. Grok과 OpenCode는 Claude의 사본을 읽습니다. source-only `orchestrator`는 MCP 실행용 비탐색 미러를 `.olympus/runtime-modules/orchestrator`에도 두며, 등록 경로와 의존성 캐시는 그곳에서 유지합니다. source-only 전체 활성화는
+Grok과 OpenCode는 설치 후 Claude의 공유 24개를 읽습니다. 공개 source-only 모듈 77개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
+Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Claude와 Codex는 각 홈의 `.olympus/source-skills/`에 보관합니다. Grok과 OpenCode는 Claude의 사본을 읽습니다. source-only 전체 활성화는
 `--include-source-only-skills`, 기존 코딩 가이드 8개만 추가 활성화는 `--include-broad-coding-skills`를 사용합니다. source-only는 자연어 요청으로 카탈로그에서 읽을 수 있고, 일부 CLI가 미등록 slash를 모델 전달 전에 거부하므로 네이티브 `/스킬명` 메뉴가 필요할 때는 전체 opt-in을 사용합니다.
 이 저장소의 스킬 소스와 이름이 같은 설치 디렉터리는 설치기가 관리하므로 동기화 때 교체·제거될 수 있고, 이름이 다른 로컬 스킬은 보존됩니다. 설치 사본을 직접 수정하지 말고 저장소 원본을 수정하거나 별도 이름을 사용하세요.
 어느 CLI 런타임 표면에도 사용자 정의 에이전트를 배포하지 않습니다. 예전 옵션 `--include-source-only-agents`, `--include-project-agents`, `--include-passive-agents`, `--include-broad-coding-agents`는 기존 스크립트가 깨지지 않도록 받아들이지만 아무것도 설치하지 않습니다.
@@ -891,13 +892,13 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 
 ## 구성 요소
 
-### 스킬 소스 (106개, 기본 합집합 27개, 설치 표면별 활성 23개 또는 24개)
+### 스킬 소스 (104개, 기본 합집합 27개, 설치 표면별 활성 23개 또는 24개)
 
 아래 표는 시작 시 레지스트리가 아니라 소스 목록입니다. 저빈도 문서 형식 도구, 서비스 통합, 프레임워크 레시피, 생성기는 명시 호출하거나 opt-in 설치하기 전까지 source-only로 남습니다.
 
 | 카테고리 | 스킬 | 핵심 |
 |----------|------|------|
-| **AI 도구** | codex, antigravity, orchestrator, workpm, agent-team, llm-provider-setup + 5개 | 멀티 AI 오케스트레이션, PM-Worker 패턴, 프로바이더·모델·추론 설정 |
+| **AI 도구** | codex, antigravity, agent-team, llm-provider-setup + 5개 | 네이티브 멀티에이전트 오케스트레이션, 프로바이더·모델·추론 설정 |
 | **파이프라인** | zephermine, zeus, argos, minos, closer, shipping-and-launch | 제로 인터랙션 풀 파이프라인, 출시 체크리스트 |
 | **프론트엔드** | react-dev, frontend-design, theme-factory, stitch, seo-audit, ui-ux-auditor, data-visualization + 5개 | 9 팔레트, 47 폰트 페어링, 84 스타일, 테마 14종(한글 4종), SEO+AEO+GEO 2축 점수 감사(검색/AI 가시성), 차트 선택 가이드 |
 | **개발** | iris, docker-deploy, database-schema-designer, deprecation-and-migration, documentation-and-adrs, social-login, code-reviewer + 7개 | REST API·MCP 명세→구현→점검(이리스), Docker, DB 설계, ADR, 마이그레이션, 소셜 로그인, 코드 품질 |
@@ -928,29 +929,15 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 | protect-files | PreToolUse | 민감 파일 보호 |
 | validate-api | PostToolUse | API 파일 검증 |
 | loop-stop | Stop | 크로노스 자동 반복 |
-| orchestrator-detector | UserPromptSubmit | 명시적인 Zeus·Agent Team·WorkPM 호출에만 스킬 경로 안내 |
+| orchestrator-detector | UserPromptSubmit | 명시적인 Zeus·Agent Team 호출에만 스킬 경로 안내 |
 
 ---
 
-## 네이티브·멀티 AI 오케스트레이션
+## 네이티브 멀티에이전트 오케스트레이션
 
-다이달로스(`workpm`)는 source-only 모듈입니다. "다이달로스로 …"처럼 이름으로 요청하거나, `--include-source-only-skills`로 설치해 `/workpm`을 등록한 뒤 사용합니다. 불러오면 현재 CLI의 네이티브 작업자에게 일을 배분합니다. hard file lock, 외부 태스크 보드, Claude + Codex + Antigravity 혼합 실행이 필요할 때만 MCP 정책 레이어를 사용합니다.
+`/agent-team`(포세이돈)이 현재 CLI의 네이티브 작업자에게 일을 배분합니다. 젭마인 설계가 있으면 섹션을 웨이브로 실행하고, 없으면 조사·제안부터 한 뒤 같은 웨이브로 실행합니다. 네이티브 위임이 없으면 메인 에이전트가 같은 계약을 순차로 실행합니다.
 
-```
-기본:              "다이달로스로 …" → 분석 → 네이티브 작업자 → 검증
-
-선택 MCP 모드 (/daedalus 슬래시 형식은 --include-source-only-skills 설치가 필요):
-터미널 1 (PM):     /daedalus --mcp → provider-aware 작업 생성
-터미널 2 (Claude): /pmworker → Claude/공용 작업 클레임 → 완료
-터미널 3 (Codex):  /pmworker → Codex/공용 작업 클레임 → 완료
-터미널 4 (Antigravity): /pmworker → Antigravity/공용 작업 클레임 → 완료
-```
-
-| 구성 요소 | 설명 |
-|-----------|------|
-| **workpm** | 현재 CLI의 네이티브 작업자를 쓰는 source-only PM 모듈(다이달로스) |
-| **Orchestrator MCP** | 선택형 SQLite WAL 작업 큐, provider 라우팅, 파일 락, 의존성 해결 |
-| **pmworker** | 명시적 MCP 모드 Worker 엔트리포인트 (Claude/Codex/Antigravity) |
+8.0.0에서 따로 있던 다이달로스 PM(`workpm`)과 Orchestrator MCP 서버, `pmworker` 터미널 방식을 없앴습니다. 다시 설치하면 옛 런타임과 그것을 가리키는 등록을 함께 치웁니다. 직접 만든 서버를 `orchestrator`라는 이름으로 등록해 두었다면 그대로 둡니다.
 
 ---
 

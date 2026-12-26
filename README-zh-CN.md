@@ -35,7 +35,7 @@ Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI**
 
 [快速开始](#快速开始) · [选择工作流](#选择工作流) · [CLI 支持](#cli-支持) · [English 详细版](README.md)
 
-> Olympus 不是把大量提示词全部塞进上下文。默认只公开 21 个清晰入口，底层 79 个
+> Olympus 不是把大量提示词全部塞进上下文。默认只公开 21 个清晰入口，底层 77 个
 > source-only 模块会在真正需要时通过目录读取。
 
 ---
@@ -51,8 +51,8 @@ Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI**
 | **跨会话保留记忆** | `mnemo` 通过标签和证据查找对话上下文，整理现有记忆，并通过交接延续工作 |
 | **保持较小的启动上下文** | 少量入口只在需要时加载 source-only 模块 |
 
-仓库公开跟踪 106 个技能源。默认 allowlist 包含 21 个通用入口和 6 个运行时适配器，共 27 个；
-集成 CLI 会启用 23 或 24 个，skills-only 主机会启用 21 个，其余 79 个保持 source-only。
+仓库公开跟踪 104 个技能源。默认 allowlist 包含 21 个通用入口和 6 个运行时适配器，共 27 个；
+集成 CLI 会启用 23 或 24 个，skills-only 主机会启用 21 个，其余 77 个保持 source-only。
 
 ---
 
@@ -157,8 +157,8 @@ macOS 和 Linux 的运行时保存尚未验证。
 安装器默认不注册 MCP 服务器。已注册的 stdio MCP 服务器会在 CLI 每次启动会话时一同启动，
 因此每个服务器都会按打开的会话数量产生进程。传入 `--register-mcp`
 （`install.bat --register-mcp`、`./install.sh --register-mcp`）后，才会为 Claude、Codex、Antigravity 和
-OpenCode 注册 `playwright` 与 Orchestrator MCP。无论是否传入该选项，都会构建
-Orchestrator 运行时，因此之后仍可注册。正常重新安装不会改动已有的注册。
+OpenCode 注册 `playwright`。正常重新安装不会改动已有的注册，只会移除旧版本注册的
+Orchestrator 服务器。
 只注册单个服务器时，可分别运行 `node install-mcp.js <名称>`（Claude）、
 `node install-mcp-codex.js <名称>`（Codex）或
 `node install-mcp-antigravity.js <名称>`（Antigravity）；可用 `playwright` 和可选的
@@ -193,7 +193,7 @@ slash 命令，请用自然语言指定。已确认安装文件与源文件一�
 
 ### OpenClaw 和 Hermes Agent：skills-only 安装
 
-专用安装器会安装 21 个通用用户入口和 79 个 source-only 模块，不会安装插件、hooks、
+专用安装器会安装 21 个通用用户入口和 77 个 source-only 模块，不会安装插件、hooks、
 Mnemo、MCP、自定义智能体，也不会安装五个集成 CLI 的专用适配器。
 
 ```powershell
@@ -246,7 +246,7 @@ Zeus 是整个流程的控制层：它把请求拆成设计任务，推进实现
 测试并生成证据报告。Chronos 保存持续状态，Zephermine 产出设计，当前 CLI 的原生工作者
 负责实现。只有 Argos、Docker 和 Minos 的验证证据齐备后，流程才允许返回 SUCCESS。
 
-Zephermine 和 Daedalus 先查阅现有代码、文档和领域研究，给出依据、推荐方案及其取舍。
+Zephermine 和 Poseidon 先查阅现有代码、文档和领域研究，给出依据、推荐方案及其取舍。
 阶段切换或恢复执行时会沿用已有回答，只询问资料无法解决的决策或内部事实。
 不依赖这些回答的工作可在已约定的范围内继续。
 
@@ -277,7 +277,7 @@ Chronos 的 `Complete` 要求所有需求均有证据且验证通过；`Blocked`
 | 从一句话构建到交付 | `/zeus` | 设计、实现、验收、运行环境、测试、报告 |
 | 实现前明确需求 | `/zephermine` | 规格、API、QA 场景、流程图 |
 | 多个工作者并行实现 | `/agent-team` | 明确文件归属的并行实现和集成结果 |
-| 没有预先设计就直接推进 | 按名称请求“用 Daedalus …”（source-only 的 `workpm`） | 调研、任务拆分、实现、验证 |
+| 没有预先设计就直接推进 | `/agent-team "添加 CSV 导出"`（自由模式） | 调研、任务拆分、实现、验证 |
 | 重新设计 UI | `/aphrodite` | 先渲染并检验线框图，再完成 Experience Contract、视觉方向与实现 |
 | 对照设计验收实现 | `/argos` | 基于证据的符合或不符合判定 |
 | 核对同一功能在不同入口的业务规则 | `/consistency-audit 恢复会话` | 列出相同条件下结果不同的入口及重复实现的规则，附上输入和代码位置 |
@@ -368,6 +368,12 @@ node --test scripts/tests/*.test.js
 **最后更新：** 2026-11-22
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## v8.0.0 — 实现统一由 Poseidon 负责
+
+没有设计文档也可以用 `/agent-team "添加 CSV 导出"` 直接开始实现。Poseidon 会先调研并提出方案，然后按照与有设计时相同的 Wave 执行。单独的 Daedalus 技能（`workpm`）、Orchestrator MCP 服务器和 `pmworker` 终端方式已移除。说“用 Daedalus …”时，也会由 Poseidon 处理。
+
+更新检出目录后，重新运行 `install.bat` 或 `bash install.sh`。安装程序会清除旧服务器及指向它的注册，并保留你自己创建的 `orchestrator` 注册。如果仍需让多个 CLI 共用一个任务看板，请继续使用 v7.24.0。详情请参阅[更新日志](CHANGELOG.md#800---2026-12-27)。
 
 ## v7.24.0 — 恢复 Antigravity 和 Grok 遗漏的对话
 

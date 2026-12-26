@@ -50,9 +50,9 @@ evidence report. Olympus treats running out of turns as incomplete, not success.
 | **Proof that code matches intent** | `/argos` compares the specification, code, APIs, scenarios, diagrams, and security boundaries |
 | **Browser tests that actually run** | `/minos` writes Playwright scenarios, executes them, and repairs failures within a bounded loop |
 | **Memory across sessions** | `mnemo` recalls conversational context from tags and evidence, keeps existing memories current, and supports resumable handoffs |
-| **Less prompt noise** | A small active registry routes into 79 source-only modules only when the work needs them |
+| **Less prompt noise** | A small active registry routes into 77 source-only modules only when the work needs them |
 
-**106 public skill sources (default allowlist union: 27 = 21 user entry points + 6 runtime adapters; 23 or 24 active per integrated surface, 21 on skills-only hosts, 79 source-only internal/optional modules) · no custom agents (native subagents + skills) · 9 hooks · 4 integrated CLIs + Devin Mnemo compatibility + 2 skills-only hosts · 1 mythology**
+**104 public skill sources (default allowlist union: 27 = 21 user entry points + 6 runtime adapters; 23 or 24 active per integrated surface, 21 on skills-only hosts, 77 source-only internal/optional modules) · no custom agents (native subagents + skills) · 9 hooks · 4 integrated CLIs + Devin Mnemo compatibility + 2 skills-only hosts · 1 mythology**
 
 ---
 
@@ -183,9 +183,8 @@ Devin turn has been verified. macOS and Linux runtime capture still needs verifi
 The installer does not register MCP servers by default. A registered stdio MCP server is started
 by the CLI at every session start, so each one costs a process per open session. Pass
 `--register-mcp` (`install.bat --register-mcp`, `./install.sh --register-mcp`) to register
-`playwright` and the Orchestrator MCP for Claude, Codex, Antigravity, and OpenCode. The Orchestrator runtime
-is built either way, so it can be registered later. A normal reinstall leaves existing
-registrations as they are.
+`playwright` for Claude, Codex, Antigravity, and OpenCode. A normal reinstall leaves your
+registrations as they are. It only removes the retired Orchestrator server that older versions registered.
 To register one server, run `node install-mcp.js <name>` (Claude),
 `node install-mcp-codex.js <name>` (Codex), or `node install-mcp-antigravity.js <name>`
 (Antigravity); `playwright` and the optional `context7` are available.
@@ -222,7 +221,7 @@ the source; live provider calls and model-driven execution in all five CLIs rema
 
 ### OpenClaw and Hermes Agent: skills-only install
 
-These entry points install the 21 portable user-facing skills plus the 79 source-only modules. They
+These entry points install the 21 portable user-facing skills plus the 77 source-only modules. They
 do not install plugins, hooks, Mnemo, MCP, custom agents, or the existing four-CLI runtime adapters.
 
 ```powershell
@@ -310,7 +309,7 @@ runtime use, tested, and reported without handing an unverified next step back t
 Chronos persistence, drives Zephermine planning, routes implementation through the current CLI's native
 workers, and requires Argos, Docker, Minos, and a final evidence report before SUCCESS is allowed.
 
-Zephermine and Daedalus first use existing code, documents and domain research to present evidence,
+Zephermine and Poseidon first use existing code, documents and domain research to present evidence,
 a recommended approach and its tradeoffs. They reuse earlier answers across phases and resumes,
 asking only for unresolved decisions or internal facts that the available material cannot settle.
 Work that does not depend on those answers can continue within the agreed scope.
@@ -354,7 +353,7 @@ Below stand the immortals. Call upon one — or call upon all.
 | `/zephermine` | **Zephermine** (젭마인) | *Breath of the West Wind, Bringer of Spring* | The Architect — research-led planning, implementation specs and domain review |
 | `/zeus` | **Zeus** (제우스) | *Cloud-Gatherer, Hurler of Thunderbolts, Father of Gods and Men* | The Sovereign — Zero-interaction full pipeline; at his nod the council convenes |
 | `/agent-team` / `/poseidon` | **Poseidon** (포세이돈) | *Earth-Shaker, Lord of the Wine-Dark Sea, Trident-Bearer* | The Sea Lord — Reads dependency graphs as a sailor reads tides; sends the fleet in waves |
-| `workpm` *(source-only)* | **Daedalus** (다이달로스) | *The Master Builder, Maker of the Labyrinth, Father of Wings* | The Hands-On Builder — Where there is no plan, he becomes the plan |
+| `/iris` | **Iris** (이리스) | *Rainbow-Sandaled, Swift Messenger between Sky and Sea* | The Go-Between — Writes, builds and checks the REST APIs and MCP servers through which others speak |
 | `/argos` | **Argos** (아르고스) | *Argos Panoptes, the All-Seeing, of the Hundred Eyes* | The Watchman — Of his hundred eyes, none ever sleep at the same hour |
 | `/minos` | **Minos** (미노스) | *Judge of the Dead, Keeper of the Golden Scales* | The Judge — At his marble throne, every soul and every test is weighed |
 | `/clio` | **Clio** (클리오) | *Kleio, Proclaimer, Muse of History, Daughter of Memory* | The Chronicler — Her stylus sets down what mortals have done, that none may forget |
@@ -391,12 +390,10 @@ The fleet of teammates lies in the harbor, and at his bidding the wave gathers t
 and bears them out together, each prow pointed where the dependency graph commands.
 *"The sea does not yield to the swimmer. The swimmer who knows the tide — she yields to him."*
 
-🜔 **Daedalus, Master Builder**
-Before him there was no labyrinth in all of Crete.
-He took stone from the mountain and shaped it with his own hands, and the work was good.
-Where the blueprint is missing, where the architect has not spoken, send for him —
-he will research, he will draft, and if no other hand will rise, his alone shall raise the walls.
-*"Give me the stone. The plan I shall make as I go."*
+🌈 **Iris, Rainbow-Sandaled**
+Between one hall and the next she sets her bow of many colors, and the message arrives as it was spoken.
+She writes down the words both sides have sworn to use, and then she knocks upon the door to hear them answered.
+*"Let each say plainly what it asks and what it gives. I shall carry the rest."*
 
 👁 **Argos Panoptes, the Hundred-Eyed**
 He paces the half-built city by night, and at no hour are all his eyes closed at once.
@@ -455,6 +452,10 @@ and her remembering crosses every session, every CLI, every dawn.
 ---
 
 ## Recent changes
+
+**[v8.0.0](CHANGELOG.md#800---2026-12-27)** makes **Poseidon the single way to build**. `/agent-team "add CSV export"` now works without a design: it researches and proposes first, then runs the same waves as a planned build. The separate Daedalus skill (`workpm`) and the Orchestrator MCP server with its `pmworker` terminals are gone. Asking for Daedalus by name reaches Poseidon.
+
+Update the checkout and rerun `install.bat` or `bash install.sh`. This removes the old server and the registration that points to it, and keeps an `orchestrator` entry you wrote for your own server. If you still need several CLIs on one task board, stay on v7.24.0.
 
 **[v7.24.0](CHANGELOG.md#7240---2026-12-26)** recovers missed **Antigravity and Grok** conversations. When you open a project in Claude Code, the session-start hook now fills in turns missing from that project's last 7 days for Claude Code, Codex, Antigravity and Grok. It uses the same record markers as the live hooks, so running it again adds nothing. Antigravity also saves an earlier answer to the same request that its Stop hook missed. Antigravity recovery needs Node.js 22.13 or later.
 
@@ -605,7 +606,7 @@ without silently adding the optional business, CEO, or documentation stages.
 | Decide whether an idea is worth building | `/hermes` → `/athena` | Business case followed by a Go/No-Go and scope verdict |
 | Turn an unclear feature into an implementation-ready plan | `/zephermine` | Spec, plan, schema, API contract, role-laned flows, RBAC matrix, and QA scenarios |
 | Implement an existing plan in dependency-safe waves | `/agent-team` or `/poseidon` | Native-worker implementation plus an integration gate |
-| Start coding without a prior spec | Ask by name, e.g. "use Daedalus to add CSV export" (source-only `workpm`) | Researched proposal, implementation, and verification log |
+| Start coding without a prior spec | `/agent-team "add CSV export"` (free mode) | Researched proposal, implementation, and verification log |
 | Design or redesign a real interface | `/aphrodite` | Rendered wireframes and decision checks before visual directions, then `DESIGN.md` and implementation |
 | Verify code against the plan | `/argos` | Evidence-linked construction inspection report |
 | Design, build, or check a REST API or MCP server on its own | `/iris` | `api-spec.md`/`mcp-spec.md` (new or reverse-engineered from code), the implementation with tests, and a spec-vs-code check with real calls; MCP picks per-tool definitions or Code Mode (`search`+`execute`) |
@@ -650,7 +651,7 @@ without silently adding the optional business, CEO, or documentation stages.
 - **Output:** `docs/plan/<feature>/` → `spec.md`, `plan.md`, `db-schema.md`, `api-spec.md`, `mcp-spec.md`, `flow-diagrams/`, `sections/`, `operation-scenarios.md`, `qa-scenarios.md`, `checklist.md`.
 - **Role interview:** step 6 builds on research and existing answers to identify who signs in, their work and prohibited actions, then recommends shared or separate screens. Only unresolved internal facts or scope choices become critical questions; agreed decisions are not asked again. Role defaults are marked `[inferred]` and follow the [interview protocol](skills/zephermine/references/interview-protocol.md).
 - **Roles:** the Role Inventory in `spec.md` is the single source of role IDs. `api-spec.md` lists allowed roles per endpoint, `flow-diagrams/` splits role lanes with permission-denial paths, and `operation-scenarios.md` carries the RBAC matrix (role x resource x CRUD) plus denial behaviour. Single-role or unauthenticated projects record `NOT APPLICABLE: single role` and skip all of it.
-- **Acceptance checklist:** every section's Acceptance Criteria carry a stable ID (`AC-NN-k`), an observable behaviour, a trace (problem, screen, endpoint, role) and a verification (test, QA case, command). Step 22A collects them into `checklist.md` — the contract between design and build — and the final check verifies every problem has an AC and every AC can be verified. Poseidon, Daedalus and Chronos record progress in the shared `checklist-status.md` ledger (`proved`/`weak`/`missing`/`contradicted`, evidence required for `proved`); Argos re-checks the evidence and Clio counts unmet AC as a NO-GO blocker.
+- **Acceptance checklist:** every section's Acceptance Criteria carry a stable ID (`AC-NN-k`), an observable behaviour, a trace (problem, screen, endpoint, role) and a verification (test, QA case, command). Step 22A collects them into `checklist.md` — the contract between design and build — and the final check verifies every problem has an AC and every AC can be verified. Poseidon and Chronos record progress in the shared `checklist-status.md` ledger (`proved`/`weak`/`missing`/`contradicted`, evidence required for `proved`); Argos re-checks the evidence and Clio counts unmet AC as a NO-GO blocker.
 - **API contract:** `api-spec.md` starts from a screen data-requirements table (what each screen shows, does, filters and sorts) and derives endpoints from it plus the DB CRUD, so screens that need joined or aggregated data do not force the backend to be rebuilt mid-implementation. Conventions are fixed up front: every list endpoint is paginated (offset `page`/`size` + `total` by default, cursor for feeds; size cap, sort allow-list), every error uses `{ "error": CODE, "message", "details" }`, and list filter/sort columns are backfilled into the `db-schema.md` index table. Section files carry these rules to implementers, and the final check verifies screen↔API coverage.
 - **MCP contract:** `mcp-spec.md` is written for web, server and local programs (libraries and static sites record why not). It starts from an agent-task table built on what the agent knows (an email, a shop name, a date — not an id), then fixes the server (transport, process, auth, call limits, audit) and defines each tool: what it wraps (a REST endpoint by name, or for local programs the internal command the UI also calls), allowed roles no wider than the wrapped target, MCP annotations, per-tool limits and duplicate guards for outbound sends, and model-facing error text. Exposure is off by default; turning a tool on or lowering its risk needs user confirmation.
 - **Diagrams:** `flowchart` always; `stateDiagram-v2` when an entity has 3+ state transitions; `sequenceDiagram` when the ecosystem map has external systems.
@@ -668,8 +669,8 @@ without silently adding the optional business, CEO, or documentation stages.
 - **Per-role screens:** when a Zephermine plan is present, Aphrodite reads its Role Inventory and RBAC matrix instead of inventing role names. Roles marked "shared screen" get a role-variant grid (element x role, valued visible / hidden / disabled / read-only); roles marked "separate screen" get their own layout blueprint. Hidden and disabled are kept distinct — hidden conceals that the permission exists, disabled admits it and blocks. The contract validator requires the variant grid whenever roles are declared.
 - **Web motion:** For motion-led scenes, prototype the core interaction, measure references under real input, and verify scene-specific response, intermediate states, and settling. CSS/DOM, existing Motion/GSAP, and Canvas/WebGL are selected by need; numeric checks accompany visual critique and reduced-motion checks. See the [motion engineering reference](skills/design-plan/references/web-motion-engineering.md).
 - **Korean screens:** With Korean text, `scripts/wrapcheck.mjs` measures split words, overflow and 200% text size in a real browser before and after fixes ([line-break rules](skills/design-plan/references/korean-line-break.md)). For multi-screen mobile apps where users create or book something, Aphrodite applies flow loops, person cards, a scenario-facts table, screen archetypes and Korean app conventions, and the contract validator rejects a flow with no result screen ([mobile app rules](skills/design-plan/references/korean-mobile-app.md)).
-- **Boundary:** Aphrodite owns experience structure, visual behavior, responsive transformations, states, and quality gates. API wiring, persistent state, and business logic remain with `/agent-team`, or with the source-only Daedalus module (`workpm`).
-- **Next:** Aphrodite directly loads its source-only `frontend-design` and audit modules; use `--product-design` to prefer the installed Codex prototype adapter or `--stitch` for Stitch, then `/agent-team` (or source-only Daedalus) for application logic.
+- **Boundary:** Aphrodite owns experience structure, visual behavior, responsive transformations, states, and quality gates. API wiring, persistent state, and business logic remain with `/agent-team`.
+- **Next:** Aphrodite directly loads its source-only `frontend-design` and audit modules; use `--product-design` to prefer the installed Codex prototype adapter or `--stitch` for Stitch, then `/agent-team` for application logic.
 
 ### Build — write the code
 
@@ -680,18 +681,18 @@ without silently adding the optional business, CEO, or documentation stages.
 - **Output:** implemented code + verification report + `checklist-status.md`; the integration gate is the sole completion authority (code-existence checks are pre-checks only).
 - **Next:** `/argos`, `/minos`.
 
-**Daedalus (`workpm`, source-only module) — Build without a spec (Master Builder)**
-- **When:** no design exists and you want a PM that goes straight to implementation.
-- **Use:** ask for it by name, for example "use Daedalus to add CSV export" (다이달로스로 …). The agent finds `workpm` in the skill catalog and loads it. Daedalus is a source-only module, so a default install does not register `/workpm` or `/daedalus`; install with `--include-source-only-skills` when you need the slash command.
-- **Process:** research → 3 proposals scored on fit/risk/effort → the approved proposal's completion criteria fixed into `checklist.md` → flow diagram → implement → verify (tests/lint, bounded retries); progress kept in `checklist-status.md`, activity log externalized for resume. API work follows zephermine's list and error conventions (paginated lists, size cap, sort allow-list, one coded error format) even without a spec, and the review checks them along with N+1 queries and filter/sort indexes. MCP work follows the `mcp-spec-guide.md` conventions the same way.
+**`/agent-team "<request>"` — Build without a spec (free mode)**
+- **When:** no design exists and you want to go straight to implementation.
+- **Use:** `/agent-team "add CSV export"`. Poseidon took over the former Daedalus (`workpm`), so asking for Daedalus by name reaches it too.
+- **Process:** research → a recommended plan, with alternatives only when a real design choice is open → completion criteria, flow diagram and impact check → waves → verify (tests/lint, bounded retries). Small, well-scoped changes skip the diagram and proposal. API work follows zephermine's list and error conventions (paginated lists, size cap, sort allow-list, one coded error format) even without a spec, and the review checks them along with N+1 queries and filter/sort indexes. MCP work follows the `mcp-spec-guide.md` conventions the same way. See the [direct build guide](skills/zephermine/references/direct-build-guide.md).
 - **Output:** working code + decision/activity log.
 - **Next:** `/argos`, `/minos`.
 
-Both build harnesses can adjust task context, decomposition, or tool order when execution evidence
-points to a workflow problem. They use the shared [execution adjustment contract](skills/orchestrator/references/execution-adjustment.md)
+Poseidon can adjust task context, decomposition, or tool order when execution evidence
+points to a workflow problem. It uses the shared [execution adjustment contract](skills/zephermine/references/execution-adjustment.md)
 within the existing retry budget. Task recovery and evidence that a strategy improved are recorded
 separately; normal implementation defects still use direct fixes. Mnemo later retains the evidence
-and applicability conditions. Reading this contract does not select the MCP runtime.
+and applicability conditions.
 
 ### Verify — prove it works
 
@@ -732,7 +733,7 @@ and applicability conditions. Reading this contract does not select the MCP runt
 **`/zeus` — One command, the whole council (Sovereign)**
 - **When:** you want a whole SaaS from one sentence, zero questions.
 - **Use:** `/zeus "Build X. React + Spring Boot"` (aliases: 제우스)
-- **Process:** seven phases: description parsing → zephermine → agent-team/workpm → argos → source-only docker-deploy → minos → final evidence report. Hermes, Athena, and Clio are not implicit Zeus phases. Decisions are automated and logged to a reversible Decision Ledger.
+- **Process:** seven phases: description parsing → zephermine → agent-team → argos → source-only docker-deploy → minos → final evidence report. Hermes, Athena, and Clio are not implicit Zeus phases. Decisions are automated and logged to a reversible Decision Ledger.
 - **Output:** a running app + `docs/zeus/zeus-report.md` (SUCCESS requires proved evidence for planning, implementation, inspection, runtime setup, and tests).
 - **Next:** review the Decision Ledger.
 
@@ -857,10 +858,9 @@ Codex skills install globally only by default, avoiding duplicate discovery from
 isolated project-mirror test. All runtimes use a fail-closed skill allowlist. Its cross-runtime union
 contains 27 skills: 21 user entry points and 6 `agent-team`/`mnemo` adapters. Each runtime excludes
 3 or 4 incompatible adapters, leaving Claude with 24 active skills and Codex/Antigravity/standalone Grok
-with 23; Grok and OpenCode read Claude's shared 24. The catalog lists the exact path to each of the 79
+with 23; Grok and OpenCode read Claude's shared 24. The catalog lists the exact path to each of the 77
 source-only modules. Antigravity keeps them under `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`.
-Claude and Codex use `.olympus/source-skills/` under their respective homes and Grok and OpenCode read the Claude copy. The source-only `orchestrator` also has a non-discoverable executable mirror under
-`.olympus/runtime-modules/orchestrator`; MCP registration points there and dependency caches survive source refreshes. Activate every compatible source-only skill with `--include-source-only-skills`,
+Claude and Codex use `.olympus/source-skills/` under their respective homes and Grok and OpenCode read the Claude copy. Activate every compatible source-only skill with `--include-source-only-skills`,
 or only the legacy eight coding guides with `--include-broad-coding-skills`. Source-only skills can be
 requested in natural language through the catalog; use the full opt-in when a native `/skill-name`
 menu entry is required, because some CLIs reject unknown slash names before model routing.
@@ -905,13 +905,13 @@ Includes deterministic gotcha/learned capture:
 
 ## What's Inside
 
-### Skill sources (106; default union 27, 23 or 24 active per installed surface)
+### Skill sources (104; default union 27, 23 or 24 active per installed surface)
 
 The table is the source inventory, not the startup registry. Low-frequency format tools, provider integrations, framework cookbooks, and generators remain source-only until explicitly invoked through the catalog or installed with the opt-in flag.
 
 | Category | Skills | Highlights |
 |----------|--------|------------|
-| **AI Tools** | codex, antigravity, orchestrator, workpm, agent-team, llm-provider-setup + 5 more | Multi-AI orchestration, PM-Worker pattern, provider settings with model and reasoning controls |
+| **AI Tools** | codex, antigravity, agent-team, llm-provider-setup + 5 more | Native multi-agent orchestration, provider settings with model and reasoning controls |
 | **Pipeline** | zephermine, zeus, argos, minos, closer, shipping-and-launch | Zero-interaction full dev pipeline, launch checklist |
 | **Frontend** | react-dev, frontend-design, theme-factory, stitch, seo-audit, ui-ux-auditor, data-visualization + 5 more | 9 palettes, 47 font pairings, 84 styles, 14 themes (4 Hangul), SEO+AEO+GEO dual-score audit (search / AI visibility), chart selection guide |
 | **Development** | iris, docker-deploy, database-schema-designer, deprecation-and-migration, documentation-and-adrs, social-login, code-reviewer + 7 more | REST API and MCP spec → build → check (Iris), Docker, DB design, ADR, migration, social login, code quality |
@@ -942,29 +942,15 @@ No custom agents ship. Normal delegation uses each CLI's native subagents; proce
 | protect-files | PreToolUse | Sensitive file protection |
 | validate-api | PostToolUse | API file validation |
 | loop-stop | Stop | Chronos auto-iteration |
-| orchestrator-detector | UserPromptSubmit | Skill hints for explicit Zeus, Agent Team and WorkPM requests |
+| orchestrator-detector | UserPromptSubmit | Skill hints for explicit Zeus and Agent Team requests |
 
 ---
 
-## Native and Multi-AI Orchestration
+## Native Multi-Agent Orchestration
 
-Daedalus (`workpm`) is a source-only module. Ask for it by name ("use Daedalus to …"), or install with `--include-source-only-skills` to register `/workpm`. Once loaded, it distributes work to the current CLI's native workers. The MCP policy layer is only for hard file locks, an external task board, or a deliberate Claude + Codex + Antigravity mix.
+`/agent-team` (Poseidon) distributes work to the current CLI's native workers. With a Zephermine plan it runs the sections in waves. Without one it researches and proposes first, then runs the same waves. When native delegation is unavailable, the main agent runs the same contract sequentially.
 
-```
-Default:             "use Daedalus to …" → analyze → native workers → verify
-
-Optional MCP mode (the /daedalus slash form needs an --include-source-only-skills install):
-Terminal 1 (PM):     /daedalus --mcp → create provider-aware tasks
-Terminal 2 (Claude): /pmworker → claim Claude/agnostic task → complete
-Terminal 3 (Codex):  /pmworker → claim Codex/agnostic task → complete
-Terminal 4 (Antigravity): /pmworker → claim Antigravity/agnostic task → complete
-```
-
-| Component | Description |
-|-----------|-------------|
-| **workpm** | Source-only PM module (Daedalus) using the current CLI's native workers |
-| **Orchestrator MCP** | Optional SQLite WAL task queue, provider routing, file locks, dependency resolution |
-| **pmworker** | Worker entrypoint for the explicit MCP mode (Claude/Codex/Antigravity) |
+Version 8.0.0 removed the separate Daedalus PM (`workpm`) and the Orchestrator MCP server with its `pmworker` terminals. Reinstalling removes the old runtime and the registration that points to it. An `orchestrator` entry you wrote for your own server stays.
 
 ---
 
