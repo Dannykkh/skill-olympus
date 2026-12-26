@@ -930,7 +930,7 @@ No custom agents ship. Normal delegation uses each CLI's native subagents; proce
 
 | Hook | Event | Purpose |
 |------|-------|---------|
-| reconcile-conversations | SessionStart | Backfill missed Claude/Codex turns from JSONL transcripts |
+| reconcile-conversations | SessionStart | Backfill missed Claude/Codex/Antigravity/Grok turns from the original sessions |
 | save-response | Stop | Auto-save assistant responses with #tags |
 | save-tool-use | PostToolUse | Tool logging + gotchas/learned observation |
 | save-conversation | UserPromptSubmit | Persist user input |

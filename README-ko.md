@@ -916,7 +916,7 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 
 | 훅 | 이벤트 | 역할 |
 |----|--------|------|
-| reconcile-conversations | SessionStart | JSONL 기준 Claude/Codex 누락 턴 자동 복구 |
+| reconcile-conversations | SessionStart | 원본 세션 기준 Claude/Codex/Antigravity/Grok 누락 턴 자동 복구 |
 | save-response | Stop | 어시스턴트 응답 + #tags 자동 저장 |
 | save-tool-use | PostToolUse | 도구 로깅 + 오답노트/학습 관찰 |
 | save-conversation | UserPromptSubmit | 사용자 입력 영속화 |

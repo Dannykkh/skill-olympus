@@ -112,9 +112,12 @@ function confirmedEdit(previous, result) {
 // Keep previous envelope text solely for confirming old records. It must not
 // appear in a new journal entry or serialized extraction result.
 const priorInputs = new WeakMap();
+// 복구에 필요한 사실만 옮긴다. 원본 행에는 비공개 글과 요청 래퍼가 그대로 있어 결과에 실으면 안 된다.
+const stepFacts = step => ({ at: Date.parse(step.created_at), truncated: Boolean(step.truncated_fields?.includes("content")),
+  progress: Boolean(step.tool_calls?.length) });
 function latestTurn(payload) {
   const records = readTranscript(payload.transcriptPath);
-  const users = [], files = new Set();
+  const users = [], answers = [], files = new Set();
   let user, assistant;
   for (const [index, step] of records.entries()) {
     const order = recordOrder(step);
@@ -125,7 +128,7 @@ function latestTurn(payload) {
       // Steering before the answer belongs to the same turn.
       if (assistant) files.clear();
       assistant = null;
-      user = { content, order, aliases: [legacyMarker(payload, order, content)] };
+      user = { content, order, ...stepFacts(step), aliases: [legacyMarker(payload, order, content)] };
       if (content !== raw) priorInputs.set(user, { content: raw, aliases: [legacyMarker(payload, order, raw)] });
       users.push(user);
     } else if (user && order >= user.order) {
@@ -138,11 +141,12 @@ function latestTurn(payload) {
       const prior = priorInputs.get(user);
       if (prior) prior.aliases.push(legacyMarker(payload, order, prior.content, content));
       assistant = { content, order, id: step.step_index ?? step.stepIndex ?? step.index };
+      answers.push({ user, content, order, ...stepFacts(step) });
     }
   }
   const userText = user?.content || requestText(redact(payload.prompt || payload.userPrompt || ""));
   const assistantText = assistant?.content || redact(payload.promptResponse || payload.response || "");
-  return { userText, assistantText, order: assistant?.order ?? user?.order ?? -1, users,
+  return { userText, assistantText, order: assistant?.order ?? user?.order ?? -1, users, answers,
     turnId: String(assistant?.id ?? ""), files: [...files] };
 }
 
@@ -178,16 +182,13 @@ const sharedStore = fs.existsSync(path.join(__dirname, 'mnemo-record-store.js'))
   ? path.join(__dirname, 'mnemo-record-store.js') : path.resolve(__dirname, '../../../hooks/mnemo-record-store.js');
 const { record, storeRecords, completeMarker, unquotedMarkers, observeTurn } = require(sharedStore);
 
-function unrecordedInputs(root, conversation, users) {
+// candidates의 각 항목은 같은 기록의 형식별 레코드다. 첫째가 지금 형식이고 나머지는 예전 형식이다.
+function unrecorded(root, candidates) {
   const pending = new Set(), markers = new Map();
-  for (const user of users) {
-    if (!user.content) continue;
-    const make = input => record(root, "antigravity", `${conversation}:user:${user.order}:${input.content}`,
-      [{role: "User", text: input.content}], {aliases: input.aliases || []});
-    const entry = make(user);
+  for (const versions of candidates) {
+    const [entry] = versions;
     pending.add(entry);
-    const previous = priorInputs.get(user);
-    for (const item of previous ? [entry, make(previous)] : [entry]) {
+    for (const item of versions) {
       for (const marker of [item.marker, ...item.aliases]) markers.set(marker, {entry, item});
     }
   }
@@ -211,20 +212,62 @@ function unrecordedInputs(root, conversation, users) {
   return [...pending];
 }
 
+const conversationKey = payload => payload.conversationId || payload.transcriptPath || 'unknown';
+
+function inputRecord(root, conversation, order, input, options = {}) {
+  return record(root, "antigravity", `${conversation}:user:${order}:${input.content}`,
+    [{role: "User", text: input.content}], {...options, aliases: input.aliases || []});
+}
+
+function answerRecord(root, payload, user, userText, order, text, options = {}) {
+  const aliases = [legacyMarker(payload, order, userText, text)];
+  const prior = priorInputs.get(user);
+  if (prior) aliases.push(legacyMarker(payload, order, prior.content, text));
+  return record(root, "antigravity", `${conversationKey(payload)}:assistant:${order}:${text}`,
+    [{role: "Assistant", text}], {...options, aliases});
+}
+
+// 지난 대화 복구용: 한 대화의 모든 입력과 끝난 답을 실시간 저장과 같은 레코드로 만든다.
+function recoveryItems(root, payload) {
+  const { users, answers } = latestTurn(payload), items = [];
+  let skipped = 0;
+  const usable = ({ at, truncated }) => {
+    const ok = Number.isFinite(at) && !truncated;
+    if (!ok) skipped++;
+    return ok;
+  };
+  for (const user of users) {
+    if (!usable(user)) continue;
+    const now = new Date(user.at), prior = priorInputs.get(user);
+    items.push({ order: user.order, versions: [user, prior].filter(Boolean)
+      .map(input => inputRecord(root, conversationKey(payload), user.order, input, {now})) });
+  }
+  for (const answer of answers) {
+    const { user, content, order } = answer;
+    // 도구 호출이 붙은 글은 작업 중 안내다. 백그라운드 작업을 기다리는 동안의 답은 Stop이 매번 저장한다.
+    if (answer.progress || !usable(answer)) continue;
+    items.push({ order, versions: [answerRecord(root, payload, user, user.content, order, content, {now: new Date(answer.at)})] });
+  }
+  return { items: items.sort((a, b) => a.order - b.order), skipped };
+}
+
 async function appendTurn(root, payload, turn) {
   if (!turn.userText && !turn.assistantText) return {statuses:[]};
   const now = new Date();
   const date = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   ensureScaffold(root, date);
-  const conversation = payload.conversationId || payload.transcriptPath || 'unknown';
+  const conversation = conversationKey(payload);
   const users = turn.users?.length ? turn.users : [{content:turn.userText,order:turn.order,aliases:[]}];
-  const entries = unrecordedInputs(root, conversation, users);
+  const inputs = users.filter(user => user.content).map(user => [user, priorInputs.get(user)].filter(Boolean)
+    .map(input => inputRecord(root, conversation, user.order, input)));
+  // 답 직후 백그라운드 작업 알림이 이어지면 그 답의 저장을 놓칠 때가 있다. 같은 입력에 대한 앞선 답도 확인한다.
+  // 더 오래된 답은 표식이 없던 시절의 기록과 겹칠 수 있어 본문까지 대조하는 복구 도구에 맡긴다.
+  const missed = (turn.answers || []).filter(answer => answer.user === users.at(-1) && answer.order !== turn.order &&
+    !answer.progress && !answer.truncated)
+    .map(({ user, content, order }) => [answerRecord(root, payload, user, user.content, order, content)]);
+  const entries = unrecorded(root, [...inputs, ...missed]);
   if (turn.assistantText) {
-    const aliases = [legacyMarker(payload, turn.order, turn.userText, turn.assistantText)];
-    const prior = priorInputs.get(users.at(-1));
-    if (prior) aliases.push(legacyMarker(payload, turn.order, prior.content, turn.assistantText));
-    const entry = record(root, "antigravity", `${conversation}:assistant:${turn.order}:${turn.assistantText}`,
-      [{role: "Assistant", text: turn.assistantText}], {aliases});
+    const entry = answerRecord(root, payload, users.at(-1), turn.userText, turn.order, turn.assistantText);
     observeTurn(root, entry, {session: payload.conversationId, turnId: turn.turnId, files: turn.files});
     entries.push(entry);
   }
@@ -269,6 +312,7 @@ if (require.main === module) main();
 module.exports = {
   appendTurn,
   latestTurn,
+  recoveryItems,
   redact,
   resolveProjectRoot,
 };

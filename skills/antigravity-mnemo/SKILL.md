@@ -39,7 +39,7 @@ The installer checks `settings.json` and `config/hooks.json` before migration. I
 
 ## Runtime contract
 
-The Stop hook reads Antigravity's `transcriptPath`, stores every unrecorded user input and the latest model answer in `conversations/YYYY-MM-DD-antigravity.md`, redacts `<private>` blocks, and always permits the Stop event. Transcript position and conversation identity distinguish repeated new input from a replay. Node.js is required; persistence and retry follow the shared [record storage contract](references/record-storage.md).
+The Stop hook reads Antigravity's `transcriptPath`, stores every unrecorded user input, the latest model answer, and any finished answer to the same request that an earlier Stop missed in `conversations/YYYY-MM-DD-antigravity.md`, redacts `<private>` blocks, and always permits the Stop event. Transcript position and conversation identity distinguish repeated new input from a replay. Node.js is required; persistence and retry follow the shared [record storage contract](references/record-storage.md).
 
 When agy wraps input in `<USER_REQUEST>` followed by automatic metadata, only the request is saved. Plain messages and steering inputs are preserved. Existing entries from earlier versions are matched against their original bodies to avoid re-queuing them during resume.
 
@@ -49,7 +49,16 @@ The answer journal also carries an observation with the conversation ID, respons
 
 The global policy source is [templates/gemini-md-rules.md](templates/gemini-md-rules.md): respond in the request's language, use code maps before broad code searches, and search `MEMORY.md` → relevant memory entries → conversation links/tags → conversation text. Preserve native Antigravity workflows and use Olympus only for their documented additional deliverables.
 
-If these sources are insufficient, narrow the project and time range and confirm the actual source transcript path and format. `hooks/save-turn.js` exports `latestTurn(payload)` for read-only extraction of the latest user/model pair; it is not a full-history recovery command. Earlier turns require scoped, read-only parsing of user/model text. Never call `appendTurn` or replay the Stop hook for a read-only request, and never load an entire transcript into context or claim an unavailable recovery command succeeded.
+If these sources are insufficient, narrow the project and time range and confirm the actual source transcript path and format. `hooks/save-turn.js` exports `latestTurn(payload)` for read-only extraction of the latest user/model pair. Earlier turns require scoped, read-only parsing of user/model text. Never call `appendTurn` or replay the Stop hook for a read-only request, and never load an entire transcript into context or claim an unavailable recovery command succeeded.
+
+To restore turns the Stop hook missed, run the recovery command. Without `--project-root` it only counts; the default period is the last 7 days.
+
+```bash
+node "<module_root>/scripts/reconcile_antigravity_conversations.js" --project-root "<project>" --all --dry-run
+node "<module_root>/scripts/reconcile_antigravity_conversations.js" --project-root "<project>" --days 30
+```
+
+It reads `brain/<id>/.system_generated/logs/transcript_full.jsonl` (`transcript.jsonl` truncates long text) and takes the workspace from `conversation_summaries.db`, which needs Node.js 22.13 or later. It writes the same markers as the Stop hook, so a rerun adds nothing. Answers with tool calls are progress notes and are skipped, as are child conversations and conversations without a workspace. Observations are not written. Claude Code's SessionStart hook runs it for the current project.
 
 Use `--check` after installation. A failed check means the adapter is not verified; do not report Mnemo as active.
 

@@ -130,7 +130,15 @@ Stop의 턴 관찰은 짧은 답변도 포함하며 `session`, `turn_id`, `files
 - 공통 규칙은 글로벌 `~/.claude/CLAUDE.md`, Grok 전용 차이는 [templates/grok-rules.md](templates/grok-rules.md)가 정본입니다. `grok inspect`에서 Claude rules·skills 호환과 실제 로드 경로를 확인합니다.
 - `MEMORY.md` → 관련 기억 항목 → 연결 대화·`#tags:` → 대화 본문 순으로 검색합니다. 모든 CLI의 `conversations/*.md`를 함께 검색하고 태그가 없어도 본문을 확인합니다.
 - 그래도 부족하면 프로젝트·시기를 좁혀 `~/.grok/sessions/**/updates.jsonl` 등 실제 원본 경로·형식을 확인하고 필요한 사용자·응답 텍스트만 읽기 전용으로 파싱합니다. 원본 전체와 비밀값은 출력하지 않습니다.
-- 현재 이 모듈에는 세션 일괄 복구 CLI가 없습니다. Claude·Codex의 reconcile 도구를 Grok 원본에 적용하거나 Stop 훅을 복구 도구로 재실행하지 않습니다. 파싱할 수 없으면 확인 범위와 제한을 알립니다.
+- 훅이 놓친 대화는 `scripts/reconcile_grok_conversations.js`로 되살립니다. Claude·Codex의 reconcile 도구를 Grok 원본에 적용하거나 Stop 훅을 복구 도구로 재실행하지 않습니다.
+
+```bash
+node "<module_root>/scripts/reconcile_grok_conversations.js"                                          # 모든 프로젝트, 최근 7일, 세기만
+node "<module_root>/scripts/reconcile_grok_conversations.js" --project-root "<project>" --all --dry-run
+node "<module_root>/scripts/reconcile_grok_conversations.js" --project-root "<project>" --days 30       # 저장
+```
+
+  훅과 같은 `promptId` 표식을 만들므로 다시 실행해도 두 번 쓰지 않습니다. 취소된 턴의 답과 하위 에이전트 세션은 제외하고 관찰 로그는 쓰지 않습니다. Claude Code의 SessionStart 훅이 현재 프로젝트의 최근 7일을 자동으로 확인합니다.
 - `module_root`는 이번에 읽은 정확한 `SKILL.md`의 디렉터리입니다. 참조·스크립트는 이 경로를 기준으로 실행합니다.
 
 ## 프로젝트 저장 경계

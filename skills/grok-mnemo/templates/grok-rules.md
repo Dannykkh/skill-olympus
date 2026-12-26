@@ -22,5 +22,5 @@ Claude 전용 역할·훅·별칭·복구 도구는 아래 Grok 규칙으로 해
 
 - 공통 검색 순서인 `MEMORY.md` → 관련 기억 → 대화 링크·`#tags:` → 대화 본문을 따른다. 모든 CLI의 `conversations/*.md`를 함께 검색하고, 태그 누락을 기록 부재로 판단하지 않는다.
 - 그래도 부족하면 프로젝트·시기를 좁혀 `~/.grok/sessions/**/updates.jsonl` 등 실제 세션 경로와 형식을 확인한다. 필요한 사용자·응답 텍스트만 읽기 전용으로 파싱하고 원본 전체나 비밀값을 컨텍스트에 넣지 않는다.
-- 현재 `grok-mnemo`에는 세션 일괄 복구 CLI가 없다. Claude·Codex의 reconcile 도구를 Grok 원본에 적용하지 않는다. 파싱할 수 없으면 확인한 검색 범위와 제한을 알린다.
+- 훅이 놓친 대화는 `grok-mnemo`의 `scripts/reconcile_grok_conversations.js`에 프로젝트·기간을 지정해 되살린다. 읽기 전용 요청에서는 `--dry-run`으로 건수만 본다. Claude·Codex의 reconcile 도구를 Grok 원본에 적용하지 않는다. 파싱할 수 없으면 확인한 검색 범위와 제한을 알린다.
 - 정본은 `grok-mnemo`의 `templates/grok-rules.md`, 설치본은 `~/.grok/rules/grok-mnemo.md`이다. 설치 상태는 해당 모듈의 `install.js --check`로 확인한다.

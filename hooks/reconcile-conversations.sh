@@ -1,12 +1,12 @@
 #!/bin/bash
 # reconcile-conversations.sh
-# SessionStart 훅: Claude + Codex 두 CLI의 JSONL 원본을 source of truth로 선언하고,
-# save-response/save-turn이 놓친 턴을 conversations/YYYY-MM-DD-{claude,codex}.md에 backfill한다.
+# SessionStart 훅: Claude·Codex·Antigravity·Grok의 원본 세션을 source of truth로 선언하고,
+# 저장 훅이 놓친 턴을 conversations/YYYY-MM-DD-{claude,codex,antigravity,grok}.md에 backfill한다.
 #
 # 동작 원칙
-# - 빠르게: 오늘자 날짜만 reconcile (기본값)
+# - 빠르게: 최근 7일만 reconcile (각 도구의 기본값)
 # - 조용히: 에러가 발생해도 세션 시작을 막지 않음 (fail-open)
-# - 멱등: 각 CLI의 사이드카 인덱스(.mnemo-index.json)가 Claude/Codex 네임스페이스 공유
+# - 멱등: Claude/Codex는 사이드카 인덱스(.mnemo-index.json), Antigravity/Grok은 저장 표식과 본문으로 대조
 
 # Grok 세션 가드: Grok SessionStart마다 Claude/Codex reconcile 비용을 지불하지 않도록 즉시 종료.
 [ -n "${GROK_HOOK_EVENT:-}" ] && exit 0
@@ -63,7 +63,19 @@ for c in "${CODEX_CANDIDATES[@]}"; do
     if [ -f "$c" ]; then CODEX_SCRIPT="$c"; break; fi
 done
 
-if [ -z "$CLAUDE_SCRIPT" ] && [ -z "$CODEX_SCRIPT" ]; then
+# Antigravity·Grok 복구 도구 (Node). 설치본은 각 어댑터의 스킬 폴더에 있다.
+ANTIGRAVITY_SCRIPT=""
+for c in "$REPO_ROOT/skills/antigravity-mnemo/scripts/reconcile_antigravity_conversations.js" \
+    "${ANTIGRAVITY_HOME:-$HOME/.gemini}/antigravity-cli/skills/antigravity-mnemo/scripts/reconcile_antigravity_conversations.js"; do
+    if [ -f "$c" ]; then ANTIGRAVITY_SCRIPT="$c"; break; fi
+done
+GROK_SCRIPT=""
+for c in "$REPO_ROOT/skills/grok-mnemo/scripts/reconcile_grok_conversations.js" \
+    "$HOME/.claude/skills/grok-mnemo/scripts/reconcile_grok_conversations.js"; do
+    if [ -f "$c" ]; then GROK_SCRIPT="$c"; break; fi
+done
+
+if [ -z "$CLAUDE_SCRIPT" ] && [ -z "$CODEX_SCRIPT" ] && [ -z "$ANTIGRAVITY_SCRIPT" ] && [ -z "$GROK_SCRIPT" ]; then
     exit 0
 fi
 
@@ -81,10 +93,6 @@ for cmd in python python3 py; do
     fi
 done
 
-if [ -z "$PYTHON" ]; then
-    exit 0
-fi
-
 log_reconcile_error() {
     local ctx="$1"
     local msg="$2"
@@ -97,11 +105,12 @@ log_reconcile_error() {
 }
 
 invoke_reconcile() {
-    local script="$1"
-    local label="$2"
-    if [ -z "$script" ]; then return 0; fi
+    local runner="$1"
+    local script="$2"
+    local label="$3"
+    if [ -z "$runner" ] || [ -z "$script" ]; then return 0; fi
     local out
-    out=$("$PYTHON" "$script" --project-root "$PROJECT_ROOT" --quiet 2>&1)
+    out=$("$runner" "$script" --project-root "$PROJECT_ROOT" --quiet 2>&1)
     local rc=$?
     if [ $rc -ne 0 ]; then
         log_reconcile_error "$label-nonzero" "exit=$rc output=$out"
@@ -113,8 +122,11 @@ invoke_reconcile() {
 case "${MNEMO_DISABLE:-}" in
     1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) ;;
     *)
-        invoke_reconcile "$CLAUDE_SCRIPT" 'claude'
-        invoke_reconcile "$CODEX_SCRIPT" 'codex'
+        # Python이 없으면 Claude·Codex만 건너뛴다. 나머지 둘은 이 훅이 이미 쓰는 node로 돈다.
+        invoke_reconcile "$PYTHON" "$CLAUDE_SCRIPT" 'claude'
+        invoke_reconcile "$PYTHON" "$CODEX_SCRIPT" 'codex'
+        invoke_reconcile node "$ANTIGRAVITY_SCRIPT" 'antigravity'
+        invoke_reconcile node "$GROK_SCRIPT" 'grok'
         ;;
 esac
 

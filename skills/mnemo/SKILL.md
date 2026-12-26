@@ -15,7 +15,7 @@ description: >
 
 ## 설치
 
-OpenCode에서는 이 스킬의 검색·기억·인계 절차를 공유합니다. 자동 저장은 OpenCode의 `message.updated` 전용 플러그인이 담당합니다. `conversations/YYYY-MM-DD-opencode.md`를 검색에 포함하세요. 저장소에서 `node scripts/install-opencode.js --check`로 설치를 점검합니다. 다음 명령은 Claude 전용입니다.
+OpenCode에서는 이 스킬의 검색·기억·인계 절차를 공유합니다. 자동 저장은 OpenCode의 `message.updated` 전용 플러그인이 담당합니다. `conversations/YYYY-MM-DD-opencode.md`를 검색에 포함하세요. 저장소에서 `node scripts/install-opencode.js --check`로 설치를 점검합니다. 빠진 지난 대화는 `node ~/.config/opencode/olympus/opencode-recover.cjs`로 찾아 프로젝트별로 되살립니다(인수가 없으면 세기만 합니다). 다음 명령은 Claude 전용입니다.
 
 ```bash
 node skills/mnemo/install.js              # 설치
@@ -30,7 +30,7 @@ node skills/mnemo/install.js --uninstall  # Mnemo 등록 제거와 기존 자동
 | 기능 | 런타임 | Python이 없으면 |
 |------|--------|-----------------|
 | 대화 자동 저장 · 도구 관찰 로그 · MEMORY.md 규칙 | PowerShell / bash + Node.js | **정상 동작** |
-| 누락 턴 복구 (SessionStart) | 셸 → Python | **조용히 건너뜀** (`exit 0`) |
+| 누락 턴 복구 (SessionStart) | 셸 → Python(Claude·Codex) / Node.js(Antigravity·Grok) | **Claude·Codex만 조용히 건너뜀** |
 | 핸드오프 생성·검증·목록·staleness | Python 3 | 실행 불가 → 아래 대안 |
 | 변경 계보 수확 · 기억 앵커 검사 | Python 3 + Node | 실행 불가 |
 
@@ -148,8 +148,9 @@ Claude는 `UserPromptSubmit` 호출마다 입력 세대를 나눠 같은 문장�
 > 검색 순서는 `MEMORY.md` → 관련 기억 항목 → 연결 대화·`#tags:` → 대화 본문 → 범위를 좁힌 원본 세션입니다. 태그가 없어도 본문을 확인합니다. [전역 규칙 정본](templates/claude-md-rules.md)의 읽기 전용·카탈로그·핸드오프 기준을 함께 따릅니다. 설치기는 `autoMemoryEnabled=false`로 설정해 새 의미기억을 프로젝트 Mnemo에 모읍니다. 기존 네이티브 기억과 원본 세션은 삭제하지 않습니다.
 
 쓰기 실패로 남은 대기 레코드는 다음 저장 이벤트에서 재시도합니다. 훅 실행 전 강제 종료처럼
-대기 내용을 확보하지 못한 경우 다음 세션의 `reconcile-conversations`가 JSONL에서 복구합니다.
-수동 실행도 가능합니다:
+대기 내용을 확보하지 못한 경우 다음 세션의 `reconcile-conversations`가 원본에서 복구합니다.
+Claude·Codex·Antigravity·Grok의 최근 7일을 확인합니다. Antigravity와 Grok의 수동 실행은 각 어댑터
+`SKILL.md`의 `reconcile_*_conversations.js`, 아래는 Claude 수동 실행입니다:
 
 ```bash
 python "<module_root>/scripts/reconcile_conversations.py" --project-root "<project>" --date YYYY-MM-DD

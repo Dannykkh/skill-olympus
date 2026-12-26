@@ -161,8 +161,8 @@ Claude는 새 세션의 `/context`·`/memory`, Antigravity는 `/context`·`/hook
 다섯 CLI 모두 기억 → 대화 링크·태그 → 본문 → 범위를 좁힌 원본 확인 순서를 따른다. 상세 절차는 각 Mnemo 스킬을 읽는다.
 
 - Claude: `reconcile_conversations.py`가 각 턴의 최종 답과 사람 입력을 복구한다(`CLAUDE_CONFIG_DIR`과 `~/.claude`의 원본을 모두 본다). 프로젝트와 날짜를 지정한다. `--dry-run`은 쓰기 예정 요약이다.
-- Codex: `reconcile_codex_conversations.py`의 현재 파서와 인수를 사용한다. `--dry-run`은 대화 텍스트 추출 명령이 아니다.
-- Antigravity: `latestTurn(payload)`는 마지막 사용자·모델 쌍 추출용이다. 이전 턴 전체를 복구하는 CLI는 없다.
-- Grok과 OpenCode: 현재 Mnemo에 일괄 복구 CLI가 없다. 다른 CLI용 reconcile을 대신 실행하지 않는다.
+- Codex: `reconcile_codex_conversations.py`의 현재 파서와 인수를 사용한다. `--dry-run`은 병합을 건너뛰어 빠진 건수(`added`)가 늘 0이다. 빠진 건수는 `--staging-dir <임시폴더>`로 확인한다.
+- Antigravity와 Grok: 각 어댑터의 `scripts/reconcile_antigravity_conversations.js`, `scripts/reconcile_grok_conversations.js`를 쓴다. 프로젝트를 지정하지 않으면 세기만 하고 기본 기간은 최근 7일이다.
+- OpenCode: `hooks/opencode-recover.cjs`를 쓴다. 세션 시작 때 자동으로 실행되지 않는다. 다른 CLI용 복구 도구를 대신 실행하지 않는다.
 
 읽기 전용 요청에서는 복구 파일을 쓰거나 저장 훅을 재실행하지 않는다. 필요한 원본 텍스트만 파싱하고, 가능한 추출 경로가 없으면 확인 범위와 한계를 보고한다.

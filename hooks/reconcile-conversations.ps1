@@ -1,11 +1,11 @@
 ﻿# reconcile-conversations.ps1
-# SessionStart 훅: Claude + Codex 두 CLI의 JSONL 원본을 source of truth로 선언하고,
-# save-response/save-turn이 놓친 턴을 conversations/YYYY-MM-DD-{claude,codex}.md에 backfill한다.
+# SessionStart 훅: Claude·Codex·Antigravity·Grok의 원본 세션을 source of truth로 선언하고,
+# 저장 훅이 놓친 턴을 conversations/YYYY-MM-DD-{claude,codex,antigravity,grok}.md에 backfill한다.
 #
 # 동작 원칙
-# - 빠르게: 오늘자 날짜만 reconcile (기본값)
+# - 빠르게: 최근 7일만 reconcile (각 도구의 기본값)
 # - 조용히: 에러가 발생해도 세션 시작을 막지 않음 (fail-open)
-# - 멱등: 각 CLI의 사이드카 인덱스(.mnemo-index.json)가 Claude/Codex 네임스페이스 공유
+# - 멱등: Claude/Codex는 사이드카 인덱스(.mnemo-index.json), Antigravity/Grok은 저장 표식과 본문으로 대조
 
 # Grok 세션 가드: Grok SessionStart마다 Claude/Codex reconcile 비용을 지불하지 않도록 즉시 종료.
 if ($env:GROK_HOOK_EVENT) { exit 0 }
@@ -77,8 +77,19 @@ $codexScript = Find-FirstExisting @(
     (Join-Path $HOME '.claude\skills\codex-mnemo\scripts\reconcile_codex_conversations.py')
 )
 
-# 둘 다 없으면 조용히 종료 (세션 시작 블로킹 방지)
-if (-not $claudeScript -and -not $codexScript) {
+# Antigravity·Grok 복구 도구 (Node). 설치본은 각 어댑터의 스킬 폴더에 있다.
+$antigravityHome = if ($env:ANTIGRAVITY_HOME) { $env:ANTIGRAVITY_HOME } else { Join-Path $HOME '.gemini' }
+$antigravityScript = Find-FirstExisting @(
+    (Join-Path $repoRoot 'skills\antigravity-mnemo\scripts\reconcile_antigravity_conversations.js'),
+    (Join-Path $antigravityHome 'antigravity-cli\skills\antigravity-mnemo\scripts\reconcile_antigravity_conversations.js')
+)
+$grokScript = Find-FirstExisting @(
+    (Join-Path $repoRoot 'skills\grok-mnemo\scripts\reconcile_grok_conversations.js'),
+    (Join-Path $HOME '.claude\skills\grok-mnemo\scripts\reconcile_grok_conversations.js')
+)
+
+# 하나도 없으면 조용히 종료 (세션 시작 블로킹 방지)
+if (-not $claudeScript -and -not $codexScript -and -not $antigravityScript -and -not $grokScript) {
     exit 0
 }
 
@@ -98,11 +109,7 @@ foreach ($cmd in @('python', 'py', 'python3')) {
     }
 }
 
-if (-not $python) {
-    exit 0
-}
-
-# reconcile 실행 (오늘자만, quiet 모드)
+# reconcile 실행 (최근 7일, quiet 모드)
 # 에러 발생해도 세션 시작을 막지 않도록 try/catch + exit 0
 function Write-MnemoError {
     param([string]$Context, [string]$Message)
@@ -120,10 +127,10 @@ function Write-MnemoError {
 }
 
 function Invoke-ReconcileScript {
-    param([string]$ScriptPath, [string]$CliLabel)
-    if (-not $ScriptPath) { return }
+    param([string]$Runner, [string]$ScriptPath, [string]$CliLabel)
+    if (-not $Runner -or -not $ScriptPath) { return }
     try {
-        $out = & $python $ScriptPath --project-root $ProjectRoot --quiet 2>&1
+        $out = & $Runner $ScriptPath --project-root $ProjectRoot --quiet 2>&1
         if ($LASTEXITCODE -ne 0) {
             $joined = ($out -join ' ').Trim()
             Write-MnemoError -Context "$CliLabel-nonzero" -Message "exit=$LASTEXITCODE output=$joined"
@@ -136,8 +143,11 @@ function Invoke-ReconcileScript {
 # 저장 opt-out: MNEMO_DISABLE=1|true|yes 면 backfill 저장을 건너뛴다 (개인정보처리방침 거부 방법).
 # 버전 체크·에러 배너는 저장이 아니므로 계속 실행 (버전 체크는 OLYMPUS_UPDATE_CHECK_DISABLE로 별도 제어).
 if ($env:MNEMO_DISABLE -notmatch '^(1|true|yes)$') {
-    Invoke-ReconcileScript -ScriptPath $claudeScript -CliLabel 'claude'
-    Invoke-ReconcileScript -ScriptPath $codexScript -CliLabel 'codex'
+    # Python이 없으면 Claude·Codex만 건너뛴다. 나머지 둘은 이 훅이 이미 쓰는 node로 돈다.
+    Invoke-ReconcileScript -Runner $python -ScriptPath $claudeScript -CliLabel 'claude'
+    Invoke-ReconcileScript -Runner $python -ScriptPath $codexScript -CliLabel 'codex'
+    Invoke-ReconcileScript -Runner 'node' -ScriptPath $antigravityScript -CliLabel 'antigravity'
+    Invoke-ReconcileScript -Runner 'node' -ScriptPath $grokScript -CliLabel 'grok'
 }
 
 # 사용자에게 보일 안내를 모은다. 끝에서 systemMessage JSON 한 줄로 내보낸다.

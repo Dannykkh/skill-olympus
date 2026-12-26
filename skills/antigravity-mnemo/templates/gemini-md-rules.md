@@ -138,5 +138,5 @@ slash command는 사용자/TUI 진입점입니다. 스킬이 프로그램적으�
 - 전역 규칙은 `~/.gemini/GEMINI.md`, CLI 설정은 `~/.gemini/antigravity-cli/settings.json`, 훅은 `~/.gemini/config/hooks.json`에 둔다. 이 설치본은 각각의 기존 경로를 유지한다.
 - 훅 이벤트는 `PreToolUse`, `PostToolUse`, `PreInvocation`, `PostInvocation`, `Stop`이다. 구 Gemini CLI의 `BeforeTool`, `AfterTool`, `BeforeAgent`, `AfterAgent` 설정은 재사용하지 않는다.
 - 현재 Mnemo는 Stop 입력의 `transcriptPath`에서 마지막 턴을 추출해 `conversations/YYYY-MM-DD-antigravity.md`에 저장한다. 설치 점검은 `antigravity-mnemo`의 `install.js --check`, 저장 실패 근거는 프로젝트의 `.claude/mnemo-errors.log`에서 확인한다.
-- `antigravity-mnemo`의 기존 파서는 마지막 턴용이며 전체 세션 복구 CLI가 아니다. 그 이전 기록이 필요하면 원본 경로·형식을 확인해 필요한 사용자·모델 텍스트만 읽기 전용으로 파싱한다. 확인하지 않은 경로나 복구 명령을 만들어내지 않는다.
+- Stop 훅이 놓친 대화는 `antigravity-mnemo`의 `scripts/reconcile_antigravity_conversations.js`에 프로젝트·기간을 지정해 되살린다. 읽기 전용 요청에서는 `--dry-run`으로 건수만 본다. 원문 확인만 필요하면 원본 경로·형식을 확인해 필요한 사용자·모델 텍스트만 읽기 전용으로 파싱한다. 확인하지 않은 경로나 복구 명령을 만들어내지 않는다.
 - `toolPermission`, `artifactReviewPolicy`, `enableTerminalSandbox`는 사용자 실행 정책이다. 규칙을 적용하려고 승인·샌드박스를 해제하지 않고 현재 정책에서 가능한 작업을 수행한다.

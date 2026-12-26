@@ -67,6 +67,10 @@ function improvementFiles(sourceDir) {
     }
   }
   for (const relative of ['hooks','scripts','templates']) ownFiles(relative);
+  if (['grok-mnemo','antigravity-mnemo'].includes(path.basename(sourceDir))) {
+    const local = path.join(sourceDir, 'hooks/mnemo-recover.js');
+    add(fs.existsSync(local) ? local : path.join(sourceDir, '../../hooks/mnemo-recover.js'), 'hooks/mnemo-recover.js');
+  }
   if (path.basename(sourceDir) === 'mnemo') {
     for (const name of ['save-conversation.ps1','save-conversation.sh','save-response.ps1','save-response.sh',
       'save-tool-use.ps1','save-tool-use.sh','reconcile-conversations.ps1','reconcile-conversations.sh','claude-event-store.js']) {

@@ -77,13 +77,19 @@ function editedFiles(root, { cwd, sessionId, promptId, transcriptPath }) {
   } catch { return []; } // 원본이 없거나 읽는 동안 바뀌어도 대화는 보존한다.
 }
 
+// 복구 도구가 같은 턴에 같은 표식을 만들 수 있도록 식별·본문 규칙을 함께 쓴다.
+const promptText = prompt => String(prompt || '').replace(/^\s*<user_query>\s*([\s\S]*?)\s*<\/user_query>\s*$/, '$1');
+const eventKey = (sessionId, role, identity) => hash(`${hash(sessionId)}\0${role}\0${identity}`);
+const eventRecord = (root, key, role, text, now) =>
+  record(root,'grok',key,[{role,text}],{now,aliases:[`<!-- grok-event:${key} -->`]});
+
 async function appendEvent(root, payload, now = new Date(), detailed = false) {
   // Grok은 자식 세션의 위임 지시도 UserPromptSubmit으로 보낸다.
   if (payload.subagentType) return detailed ? {status:'empty'} : false;
   const event = payload.hookEventName;
   if (event !== 'user_prompt_submit' && (event !== 'stop' || payload.reason !== 'end_turn')) return detailed ? {status:'empty'} : false;
   const role = event === 'user_prompt_submit' ? 'User' : 'Assistant';
-  const raw = role === 'User' ? String(payload.prompt || '').replace(/^\s*<user_query>\s*([\s\S]*?)\s*<\/user_query>\s*$/, '$1') : payload.lastAssistantMessage;
+  const raw = role === 'User' ? promptText(payload.prompt) : payload.lastAssistantMessage;
   const value = redact(raw);
   if (!value) return detailed ? {status:'empty'} : false;
   const tx = journal(root);
@@ -92,16 +98,16 @@ async function appendEvent(root, payload, now = new Date(), detailed = false) {
     const statePath = path.join(root,'conversations','.grok-events.json');
     const state = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath,'utf8')) : {version:1,seen:{},sessions:{}};
     if (state.version !== 1 || !state.seen || !state.sessions) throw new Error('unsupported Grok event index');
-    const sessionId = String(payload.sessionId || payload.transcriptPath || '');
-    const session = hash(sessionId || crypto.randomUUID());
+    const sessionId = String(payload.sessionId || payload.transcriptPath || '') || crypto.randomUUID();
+    const session = hash(sessionId);
     const previous = state.sessions[session] || {sequence:0};
     const textHash = hash(value);
     const field = ['eventId','messageId','promptId','turnId'].find(key => ['string','number'].includes(typeof payload[key]) && String(payload[key]).length);
     const repeatedPhase = previous.role === role && previous.textHash === textHash;
     const sequence = previous.sequence + (role === 'User' && (field || !repeatedPhase) ? 1 : 0);
     const identity = field ? `${field}:${payload[field]}` : `phase:${sequence}:${textHash}`;
-    const key = hash(`${session}\0${role}\0${identity}`);
-    const entry = record(root,'grok',key,[{role,text:value}],{now,aliases:[`<!-- grok-event:${key} -->`]});
+    const key = eventKey(sessionId, role, identity);
+    const entry = eventRecord(root, key, role, value, now);
     if (role === 'Assistant') observeTurn(root, entry, {
       session: payload.sessionId || 'unknown',
       turnId: String(payload.promptId || payload.turnId || ''),
@@ -126,4 +132,4 @@ if (require.main === module) {
     process.stdout.write(result.status === 'empty' ? 'duplicate' : result.status);
   })().catch(error => {console.error(`[grok-mnemo] ${error.message}`);process.exitCode=1;});
 }
-module.exports = {appendEvent};
+module.exports = {appendEvent, eventKey, eventRecord, promptText};

@@ -105,3 +105,28 @@ test("agy honors a complete legacy leading marker but recovers truncated body", 
   await f.save();
   assert.match(f.history(), /old request[\s\S]+old answer/);
 });
+
+test("agy Stop fills in answers an earlier Stop missed for the same request, once and in order", async t => {
+  const f = fixture(t);
+  const notice = {source:"SYSTEM", type:"SYSTEM_MESSAGE", content:"background task finished"};
+  await f.save(user(wrap("첫 질문")), model("첫 답"));
+  await f.save(user(wrap("둘째 질문")), model("작업 1을 기다립니다"));
+  // 두 번째 답의 Stop이 실행되지 않은 채 다음 답까지 진행됐다.
+  await f.save(notice, {...model("파일을 보겠습니다"), tool_calls:[{name:"view_file"}]}, model("작업 2를 기다립니다"), notice,
+    {...model("잘린 글"), truncated_fields:["content"]}, notice, model("모두 끝났습니다"));
+  const text = f.history(), count = value => text.split(value).length - 1;
+  assert.match(text, /첫 답[\s\S]+둘째 질문[\s\S]+작업 1을 기다립니다[\s\S]+작업 2를 기다립니다[\s\S]+모두 끝났습니다/);
+  for (const value of ["첫 답", "둘째 질문", "작업 1을 기다립니다", "작업 2를 기다립니다", "모두 끝났습니다"]) assert.equal(count(value), 1, value);
+  assert.doesNotMatch(text, /파일을 보겠습니다|잘린 글/);
+  assert.equal(f.observations().length, 3);
+  assert.deepEqual((await f.save()).statuses, ["duplicate"]);
+  assert.equal(f.history(), text);
+});
+
+test("agy Stop leaves unsaved answers of earlier requests to the recovery tool", async t => {
+  const f = fixture(t);
+  f.turn(user(wrap("지난 질문")), model("지난 답"));
+  await f.save(user(wrap("새 질문")), model("새 답"));
+  assert.match(f.history(), /지난 질문[\s\S]+새 질문[\s\S]+새 답/);
+  assert.doesNotMatch(f.history(), /지난 답/);
+});
