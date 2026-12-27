@@ -123,6 +123,37 @@ test("audit and release reconcile the active contract even when the ledger looks
   assert.match(gates[1][2], /CONDITIONAL/);
 });
 
+test("unverified deployment evidence survives security review and release decisions", () => {
+  const audit = read("skills/argos/SKILL.md").split("### Phase 7:")[1].split("### Phase 8:")[0];
+  const release = read("skills/clio/SKILL.md").split("### 1-4.")[0];
+  const policy = read("skills/code-reviewer/references/security-maintenance.md");
+  const statuses = Array.from(policy.matchAll(/^\| `([A-Z /]+)` \|/gm), m => m[1]);
+  for (const state of ["NOT RUN", "UNVERIFIED"]) {
+    assert.ok(statuses.includes(state), `Missing advisory state ${state}`);
+    assert.ok(audit.split("#### 등급 영향")[1].includes(state), `${state} must affect the audit grade`);
+  }
+  assert.match(audit, /등급 영향[\s\S]*최대 \*\*CONDITIONAL\*\*/);
+  assert.match(release, /security-maintenance\.md[\s\S]*필수 항목[\s\S]*NO-GO/);
+});
+
+test("security decisions precede aggregate results in review, QA and release summaries", () => {
+  for (const [file, heading, aggregate] of [
+    ["code-reviewer/SKILL.md", "Pre-Landing Review:", "PR Quality Score:"],
+    ["agent-team/SKILL.md", "### Step 8: Final Report", "완료 기준 ("],
+    ["agent-team-codex/SKILL.md", "Codex Agent Team 실행 결과", "완료 태스크:"],
+    ["minos/references/result-report.md", "## 요약", "총 시나리오:"],
+    ["argos/SKILL.md", "# Argos 검증 보고서", "전체 충족률:"],
+    ["clio/references/report-template.md", "## 요약", "달라진 동작과 이유:"],
+    ["zeus/references/final-report-format.md", "# Zeus Report", "총 소요:"],
+  ]) {
+    const source = read(`skills/${file}`);
+    const start = source.indexOf(heading);
+    const end = source.indexOf(aggregate, start);
+    assert.ok(start >= 0 && end > start, `Missing report summary in ${file}`);
+    assert.match(source.slice(start, end), /보안 판단/, file);
+  }
+});
+
 test("planning resume checkpoints and Zeus keep the same sequence as the plan producer", () => {
   const resume = read("skills/zephermine/references/session-setup.md");
   const zeus = read("skills/zeus/SKILL.md");

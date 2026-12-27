@@ -40,6 +40,14 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 
 프로젝트의 `skills/zephermine/references/`, 현재 CLI의 활성 스킬 루트(`~/.claude/skills/`, `~/.codex/skills/`, `~/.gemini/antigravity-cli/skills/`), 전역 `SKILLS-CATALOG.md`의 `zephermine` 행 ‘읽을 경로’ 순으로 찾습니다. Grok은 Claude의 경로를 사용합니다. 가이드를 찾지 못하면 누락 경로를 알리고 그 가이드가 필요한 단계는 `NOT RUN`으로 둡니다.
 
+서버 보안은 같은 순서로 `code-reviewer`의 정확한 `SKILL.md`를 찾아 그 디렉터리의
+`references/security-audit.md` 중 `API 직접 호출·서버 검증 계약`을 직접 읽습니다.
+엔드포인트·도구별로 해당 ID의 접근 범위와 허용 필드를 명세에 연결하고 구현 시 서버 통제와
+회귀 테스트를 추가합니다. 점검에서는 허용·거부 결과와 저장·부수 효과의 근거를 대조합니다.
+보안 개발·점검 또는 런타임·의존성·인증 공급자·배포 환경 변경 시 같은 모듈의
+`references/security-maintenance.md`로 대상별 공식 권고를 확인하고 해당 조치만 연결합니다.
+참조나 검증 근거가 없으면 해당 검사는 `NOT RUN`으로 보고합니다. 전체 감사는 시작하지 않습니다.
+
 ## 흐름
 
 ### 1. 대상 파악
@@ -76,6 +84,7 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 
 ### 5. 보고
 
+- 보안 판단 — 관련 요청이면 필수 조건과 검증 근거, 남은 위험과 조치를 먼저 밝힙니다.
 - 한 일(명세·구현·점검 중 무엇), 명세 폴더, 바꾼 파일
 - 발견마다 판정(일치 / 미구현 / 명세에 없음 / 규약 위반) · 대상(엔드포인트·도구) · 근거 `file:line` · 영향 · 조치
 - 실행한 테스트와 호출은 명령과 결과를, 하지 못한 검사는 `NOT RUN`과 이유를 적습니다

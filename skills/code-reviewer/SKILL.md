@@ -6,6 +6,8 @@ description: |
   경계, Enum 완전성), Action Triage, Suppressions, 통합 보고서 — 를 더합니다. 네이티브 엔진이
   없는 환경은 풀 경로(2-Pass + Specialist 병렬 dispatch)로 폴백합니다. "보안 감사", "security
   review", "취약점 분석" 요청은 안전한 repository security audit 모드로 분기합니다.
+  DB·로그인·파일 업로드·웹셸 방지·JSON 권한 검증의 보안 개발과 점검에는 서버 검증 계약을 적용합니다.
+  "최신 보안 권고", "보안 동향", "배포 전 보안 점검", "운영 보안 점검" 요청은 기술 스택별 공식 권고와 개발·배포·운영 근거를 대조합니다.
   "코드 리뷰 해줘", "review", "리뷰", "PR 체크" 요청에 실행. 코드 작성 완료 시 자동 제안.
 ---
 
@@ -16,6 +18,7 @@ PR 단위 코드 리뷰 오케스트레이터. v4부터 **리뷰 엔진과 정�
 ```
 리뷰 요청
   │
+  ├─ 공식 권고·운영 대응 요청 → references/security-maintenance.md
   ├─ Security audit 요청 → references/security-audit.md
   ├─ Step 0~1: 베이스 브랜치 + 리뷰 대상 확인
   ├─ Step 2: 엔진 선택 (CLI 감지)
@@ -37,16 +40,25 @@ PR 단위 코드 리뷰 오케스트레이터. v4부터 **리뷰 엔진과 정�
 - PR 생성 전 (`/ship` 전)
 - 코드 작성 완료 시 자동 제안
 
-보안 감사 요청이면 Step 0~3 대신 [Repository Security Audit Contract](references/security-audit.md)를
-읽어 범위를 정합니다. 일반 코드 리뷰와 달리 전체 저장소 감사를 자동 제안하거나 암묵적으로 실행하지 않습니다.
+보안 관련 요청은 [공식 보안 권고와 운영 대응](references/security-maintenance.md)을 먼저 읽고
+실행 시점의 공식 자료를 확인합니다. 최신 권고·동향 또는 운영 점검만 요청하면 해당 범위의 결과를
+직접 보고합니다. 보안 점검·감사는 Step 0~3 대신 [Repository Security Audit Contract](references/security-audit.md)를
+요청 범위에 적용하고 같은 실행의 권고 근거를 합칩니다. 일반 리뷰는 전체 감사를 시작하지 않습니다.
+
+일반 개발·리뷰 중 런타임·의존성·인증 공급자·배포 환경을 선택하거나 바꾸는 경우에도
+위 공식 권고 절차를 해당 변경에만 적용합니다. 새 권고가 있다는 사실만으로 코드를 바꾸지 않습니다.
 
 ---
 
-## API·입력 처리 변경의 필수 검토 (모든 리뷰 경로)
+## 서버 보안 개발과 필수 검토 (모든 리뷰 경로)
 
-API·인증/권한·입력 스키마·데이터 바인딩·업무 상태·공통 검증기 변경이면
+API·인증/권한·입력 스키마·데이터 바인딩·업무 상태·공통 검증기·DB 접근·파일 업로드/제공 설정이 대상이면
 [API 직접 호출·서버 검증 계약](references/security-audit.md#api-직접-호출서버-검증-계약)을
-변경 범위에 적용합니다. 경로 A/B/C, 소규모 diff, specialist 생략 여부와 무관합니다.
+적용합니다. 보안 개발 요청은 구현 전에 해당 ID의 통제와 회귀 테스트를 완료 기준에 넣고
+구현 후 결과를 대조합니다. 점검만 요청하면 읽기 전용으로 근거와 누락을 보고합니다.
+이 절만 사용하는 구현 작업에는 아래 PR 리뷰 절차를 시작하지 않습니다.
+
+일반 리뷰에서는 경로 A/B/C, 소규모 diff, specialist 생략 여부와 무관하게 변경 범위에 적용합니다.
 파일명 감지만으로 제외하지 말고 실제 호출 경로를 확인합니다. 네이티브 리뷰 결과의 누락을 이 계약으로
 보강하고 중복 발견은 합칩니다. 위임 프롬프트에도 해당 계약을 전달하며 메인이 커버리지를 확인합니다.
 실제 실행 근거가 없는 부분은 `UNVERIFIED`/`NOT RUN`으로 보고합니다.
@@ -244,9 +256,13 @@ RECOMMENDATION: 모두 수정 권장 — #1은 실제 경쟁 조건, #2는 침�
 
 ### P5 — 통합 보고서
 
+보안 관련 변경은 [보안 우선 원칙](references/security-audit.md#보안-우선-원칙)에 따라
+필수 조건의 판정을 품질 점수와 구분합니다. 발견이 0건이어도 미검증 범위를 표시합니다.
+
 ```
 ═══════════════════════════════════════
 Pre-Landing Review: N issues (X critical, Y informational)
+보안 판단 — {해당 시 미해결 ID·상태·영향·조치 또는 검증 범위와 근거}
 Engine: [native:claude review / native:codex review / bundled:grok review / full-pass]
 Scope: [mode, base/head 또는 작업 기준점, staged/unstaged/new 범위, 미검토 항목]
 Specialist: Z개 디스패치 (names)        ← 경로 C만

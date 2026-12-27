@@ -75,7 +75,7 @@ native fallback을 사용합니다. fallback도 실행할 수 없는 작업은 `
 | `humanizer` | 아래 S1 금지 패턴과 변경률 가드만 적용하고 전체 한국어 패턴 커버리지는 `UNVERIFIED` |
 | `pdf` | 대체 변환기를 임의로 설치하거나 호출하지 않고 PDF 산출을 `NOT RUN`으로 기록한 뒤 Markdown 문서는 유지 |
 | `diagram-design` (선택) | 에디토리얼 렌더링을 생략하고 문서의 Mermaid 코드 블록을 유지. `Rendered Diagrams`는 `NOT RUN`으로 기록 |
-| `code-reviewer` (선택) | 신뢰성 참조 적용은 `NOT RUN`으로 기록. 기존 AC와 실행 증거 수집은 유지하되 누락된 검증을 추정하지 않음 |
+| `code-reviewer` (선택) | 필요한 보안·신뢰성 참조 누락은 `NOT RUN`으로 기록. 기존 AC와 실행 증거 수집은 유지하되 누락된 검증을 추정하지 않음 |
 
 ## 파이프라인 위치
 
@@ -190,6 +190,13 @@ Minos 최종 등급과 자동 테스트·탐색 QA·해당 API·워커 검사 �
 필수 미실행을 지우지 못합니다. 필수 또는 P0/P1 실패·누락은 PASS로 보고됐어도 ID와 사유를 남기고 NO-GO로 판정합니다.
 실제 실패와 `NOT RUN`·`UNVERIFIED`를 구분하고, 미실행인 Minos에 등급을 부여하지 않습니다.
 
+출시 보안 점검 요청, 보안 AC 또는 Argos Phase 7 결과가 있으면
+`MODULE_ROOT[code-reviewer]/references/security-maintenance.md`를 읽고 공식 권고와 조치 결과를
+대상 버전·환경·확인 시각별로 대조합니다. 새 보안 점검 요청이면 원문을 확인하고, 기존 감리 집계만
+할 때는 증거가 없거나 대상이 달라진 부분을 미확인으로 남깁니다. 운영 경보·복구가 필수인 경우
+계획이나 설정만으로 통과시키지 않습니다. 필수 항목의 실패·미실행·미확인은 1-4의 **NO-GO**를
+적용합니다. 비필수 권고를 임의로 출시 차단 사유로 올리지 않습니다.
+
 담당 기능의 멱등성·분산 처리·메시지 소비·데이터 일관성이 완료 기준이나 검증 범위에 포함되면
 내부 모듈 해석 계약으로 `code-reviewer`를 찾고 `MODULE_ROOT[code-reviewer]/references/reliability-contract.md`를
 직접 읽습니다. 관련 AC·감리·QA에서 대상 버전·환경·실제 데이터/부수 효과의 증거와 미검증 범위를
@@ -242,6 +249,7 @@ Minos 최종 등급과 자동 테스트·탐색 QA·해당 API·워커 검사 �
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 마무리투수 판정: {GO / CONDITIONAL GO / NO-GO}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  보안 판단 — {해당 시 공식 권고·적용 단계·미해결 ID와 상태·필수 여부·판정 영향}
   테스트:       {PASS (N/N) | FAIL (N/M) | 0개 | NOT RUN}
   린트:         {CLEAN | WARN N개 | ERROR N개 | NOT RUN | 비해당}
   타입 체크:    {PASS | FAIL N개 | NOT RUN | 비해당}
@@ -682,6 +690,7 @@ npm start
 ✅ Clio 기록 완료! 마무리투수가 판정하고, 역사의 뮤즈가 기록했습니다.
 
 🏟️ 판정: {GO / CONDITIONAL GO / NO-GO / NOT RUN}
+보안 판단 — {해당 시 Phase 1의 판정 근거와 남은 조치}
 
 📁 산출물 위치: docs/clio/latest/
   CHECKLIST.md      — 최종 점검 결과 (Phase 1)

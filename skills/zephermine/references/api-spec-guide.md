@@ -71,6 +71,12 @@
 
 ## Conventions
 
+### 접근 범위와 필드
+
+역할 표 생략 여부와 관계없이 각 동작의 허용 대상(본인·조직 등), 요청자가 쓸 수 있는 필드,
+서버가 정하는 값과 응답 공개 범위를 구분합니다. 로그인 실패·가입 접수·복구 요청과 권한 밖의
+비공개 자원 조회에는 계정이나 자원의 존재 여부를 드러내지 않는 응답을 정의합니다.
+
 ### 목록 (페이지네이션)
 
 - **모든 목록 API는 페이지네이션 필수.** 전체 행을 한 번에 반환하는 목록 API를 만들지 않습니다.
@@ -90,10 +96,10 @@
 
 ### 에러 형식
 
-모든 에러 응답은 같은 형태를 씁니다:
+모든 에러 응답은 같은 형태를 씁니다.
 
 ```json
-{ "error": "EMAIL_DUPLICATE", "message": "이미 존재하는 이메일입니다", "details": {} }
+{ "error": "VALIDATION_ERROR", "message": "이메일 형식을 확인해 주세요", "details": { "fields": { "email": "INVALID_FORMAT" } } }
 ```
 
 | 필드 | 의미 |
@@ -125,7 +131,7 @@
 
 ### 👤 Users
 
-#### POST /api/users — 사용자 생성
+#### POST /api/users — 공개 가입 접수 (이메일 확인 방식 예시)
 
 | 항목 | 내용 |
 |------|------|
@@ -141,13 +147,10 @@
 }
 ```
 
-**Response 201:**
+**Response 202** — 유효한 형식이면 신규·기존 이메일에 동일하게 응답합니다. 기존 계정은 변경하지 않습니다.
 ```json
 {
-  "id": 1,
-  "name": "홍길동",
-  "email": "hong@test.com",
-  "createdAt": "2026-01-01T00:00:00Z"
+  "message": "가입 요청을 접수했습니다"
 }
 ```
 
@@ -156,7 +159,6 @@
 |--------|-----------|------|
 | 400 | 필수값 누락 | `{ "error": "VALIDATION_ERROR", "message": "이름은 필수입니다", "details": { "fields": { "name": "REQUIRED" } } }` |
 | 400 | 이메일 형식 오류 | `{ "error": "VALIDATION_ERROR", "message": "유효한 이메일 형식이 아닙니다", "details": { "fields": { "email": "INVALID_FORMAT" } } }` |
-| 409 | 이메일 중복 | `{ "error": "EMAIL_DUPLICATE", "message": "이미 존재하는 이메일입니다" }` |
 
 ---
 
@@ -230,8 +232,7 @@
 | Status | Condition | Body |
 |--------|-----------|------|
 | 401 | 인증 없음 | `{ "error": "UNAUTHORIZED", "message": "인증이 필요합니다" }` |
-| 403 | 역할 권한 없음 (타인 정보 조회) | `{ "error": "FORBIDDEN", "message": "권한이 없습니다" }` |
-| 404 | 사용자 없음 | `{ "error": "USER_NOT_FOUND", "message": "사용자를 찾을 수 없습니다" }` |
+| 404 | 조회 범위 밖 또는 사용자 없음 | `{ "error": "USER_NOT_FOUND", "message": "사용자를 찾을 수 없습니다" }` |
 
 ---
 
@@ -239,10 +240,10 @@
 
 | Method | Path | Description | Auth | 허용 역할 | Pagination | MCP Tool |
 |--------|------|-------------|------|-----------|------------|----------|
-| POST | /api/users | 사용자 생성 | - | 전체 | - | - |
+| POST | /api/users | 가입 접수 | - | 전체 | - | - |
 | GET | /api/users | 사용자 목록 | 🔒 | admin, operator | offset | `find_users` |
 | GET | /api/users/:id | 사용자 조회 | 🔒 | admin, operator, user(본인) | - | - |
-| PUT | /api/users/:id | 사용자 수정 | 🔒 | admin, user(본인) | - | `update_user_role` (`role`만) |
+| PUT | /api/users/:id | 사용자 수정 | 🔒 | admin(관리 범위 내 역할 변경), user(본인 표시 이름만) | - | `update_user_role` (admin 전용) |
 | DELETE | /api/users/:id | 사용자 삭제 | 🔒 | admin | - | - |
 
 `MCP Tool` 열은 이 엔드포인트를 감싸는 도구 이름(정의는 `mcp-spec.md`)입니다. 엔드포인트를 바꿀 때 함께 고칠 도구를 찾는 용도이며, MCP 도구가 없으면 열을 생략합니다.
@@ -255,7 +256,7 @@
 | 항목 | 설명 |
 |------|------|
 | **Method + Path** | `POST /api/users` |
-| **Auth** | 인증 필요 여부 + 방식 + **허용 역할 목록** (역할이 둘 이상인 프로젝트). 조건부 허용은 `user(본인)`처럼 조건을 괄호로 명시 |
+| **Auth** | 인증 필요 여부 + 방식 + **허용 역할 목록** (역할이 둘 이상인 프로젝트). 단일 역할도 대상과 필드 조건을 `user(본인 표시 이름만)`처럼 명시 |
 | **Frontend Caller** | 어떤 페이지/컴포넌트에서 호출하는지. Screen Data Requirements의 `호출 API` 열과 일치 |
 | **Request** | headers, params, body (타입 + 필수 여부) |
 | **Response** | 성공 응답 스키마 (JSON 예시). 목록은 Conventions의 응답 형태 |

@@ -36,6 +36,7 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, e
 |Naming|명시 요청 시 skills/naming-analyzer/SKILL.md|
 |Architecture|네이티브 계획·검토 + skills/documentation-and-adrs/SKILL.md; 필요 시 mermaid-diagrams|
 |SPEC Interview|skills/zephermine/SKILL.md|
+|Standalone security check · 아이기스|skills/aegis/SKILL.md|
 |Security Review|skills/code-reviewer/SKILL.md,skills/code-reviewer/references/security-audit.md|
 |Web Preview + 디자인 토큰|DESIGN.md 우선; 명시 요청 시 skills/design-system-starter/SKILL.md|
 |Stitch UI|skills/stitch/SKILL.md|
@@ -55,6 +56,7 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, e
 |코드 리뷰 종합|CLI 네이티브 review → code-reviewer 정책 레이어|
 |코드 정리|hestia (dead code 탐지 + 삭제)|
 |리팩토링|네이티브 코드 탐색 → deprecation-and-migration → code-reviewer|
+|보안 점검만|aegis (아이기스) — 전체·항목별·운영 방어 근거 대조 및 우선 조치 보고|
 |보안 감사|code-reviewer 보안 감사 모드 → 필요 시 argos Phase 7|
 |UI/UX 품질 점검|design-plan이 렌더 비평과 source-only ui-ux-auditor 기준을 직접 적용|
 |QA 자동화|minos (시나리오 자동 생성 → Playwright → Healer)|
@@ -78,8 +80,9 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, e
 
 ## API 직접 호출·서버 검증 (항상 적용)
 
+- 보안에 영향을 주는 변경은 아래 계약의 **보안 우선 원칙**을 따른다. 구현 전에 필수 보호 조건을 정하고 완료 보고에서 보안 판단과 남은 위험을 먼저 밝힌다.
 - 클라이언트는 UI를 건너뛰고 REST API를 직접 호출할 수 있다고 가정한다. 보호 API의 인증·인가와 모든 외부 입력의 형식·범위·업무 조건을 서버에서 검증한다. UI 제한과 CORS는 인가를 대신하지 않는다.
-- API·권한·입력 처리 변경의 개발 및 리뷰는 `skills/code-reviewer/references/security-audit.md`의 `API 직접 호출·서버 검증 계약`을 적용한다. 프로젝트에 없으면 현재 CLI 카탈로그의 code-reviewer 원본 디렉터리에서 읽는다.
+- API·로그인·권한·입력 처리·DB 접근·파일 업로드와 제공 설정을 바꿀 때는 구현 전부터 리뷰까지 `skills/code-reviewer/references/security-audit.md`의 `API 직접 호출·서버 검증 계약`을 적용한다. 프로젝트에 없으면 현재 CLI 카탈로그의 code-reviewer 원본 디렉터리에서 읽는다.
 - 관련 QA는 정상 대조군과 API 직접 호출 거부 테스트를 실행하고 응답·저장·상태·부수 효과를 확인한다. 정적 확인이나 미실행을 런타임 PASS로 보고하지 않는다.
 
 ## Native-First 구현 경계 (항상 적용)
@@ -108,10 +111,10 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, e
   `~/.openclaw/skills`, `~/.hermes/skills`에 공통 진입점과 source-only 카탈로그만 설치하며,
   기존 다섯 CLI용 어댑터·훅·Mnemo·MCP·사용자 정의 에이전트 parity를 주장하지 않습니다.
 - Codex 스킬은 기본적으로 `~/.codex/skills/`에만 설치합니다. 이 저장소의 `.agents/skills` 미러는 격리 테스트용 `--include-project-skills` 옵션에서만 생성합니다.
-- 공개 추적 스킬 소스 104개는 기본 allowlist 합집합 27개(공통 진입점 21개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 77개로 나눕니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Claude 101개(활성 24 + source-only 77), Codex와 Antigravity 각각 100개(활성 23 + source-only 77), OpenClaw과 Hermes Agent 각각 98개(활성 21 + source-only 77)입니다. 이 숫자는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. OpenCode와 Grok의 논리 정책은 각각 100개이며 두 CLI 모두 Claude 공유 디렉터리의 활성 24개를 봅니다. 내부 전용 `deploymonitor`는 로컬에만 있어 공개 배포 수에 포함하지 않습니다. 새 스킬은 allowlist 승인 전까지 자동 활성화하지 않습니다. 전체 복원은 `--include-source-only-skills`, 구 코딩 가이드 8개만 복원은 `--include-broad-coding-skills`를 사용합니다.
+- 공개 추적 스킬 소스 105개는 기본 allowlist 합집합 28개(공통 진입점 22개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 77개로 나눕니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Claude 102개(활성 25 + source-only 77), Codex와 Antigravity 각각 101개(활성 24 + source-only 77), OpenClaw과 Hermes Agent 각각 99개(활성 22 + source-only 77)입니다. 이 숫자는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. OpenCode와 Grok의 논리 정책은 각각 101개이며 두 CLI 모두 Claude 공유 디렉터리의 활성 25개를 봅니다. 내부 전용 `deploymonitor`는 로컬에만 있어 공개 배포 수에 포함하지 않습니다. 새 스킬은 allowlist 승인 전까지 자동 활성화하지 않습니다. 전체 복원은 `--include-source-only-skills`, 구 코딩 가이드 8개만 복원은 `--include-broad-coding-skills`를 사용합니다.
 - 스킬 문서의 `skills/{name}/...` 경로는 현재 프로젝트에 실제 파일이 없으면 현재 CLI의 활성 스킬 루트, 이어서 `SKILLS-CATALOG.md`의 source-only `읽을 경로`를 기준으로 절대경로를 해석합니다. 활성 하네스가 source-only 모듈에 의존할 때는 `/name` 호출 대신 정확한 원본을 직접 읽고, 참조·스크립트는 해석된 모듈 루트를 기준으로 실행합니다.
 - 사용자 정의 에이전트는 배포하지 않습니다. 일반 분업은 각 CLI의 네이티브 서브에이전트, 절차는 스킬이 맡고, 스킬 안 규칙 본문은 `references/`에 둡니다. 설치기는 예전에 복사된 Olympus 에이전트와 생성된 `AGENTS-CATALOG.md`를 정리하고(`scripts/prune-stale-assets.js`), 옛 `--include-source-only-agents`·`--include-project-agents` 옵션은 받아들이되 아무것도 설치하지 않습니다.
-- 우선 고정 호출명: `/zephermine`(젭마인), `/zeus`(제우스), `/aphrodite`(아프로디테), `/chronos`(크로노스), `/minos`(미노스), `/agent-team`(`/poseidon`, 포세이돈), `/argos`(아르고스), `/clio`(클리오), `/themis`(테미스), `/hermes`(헤르메스), `/athena`(아테나), `/mnemo`(므네모), `/video-maker`(비디오메이커, 영상 요청 진입점)
+- 우선 고정 호출명: `/zephermine`(젭마인), `/zeus`(제우스), `/aphrodite`(아프로디테), `/chronos`(크로노스), `/minos`(미노스), `/agent-team`(`/poseidon`, 포세이돈), `/argos`(아르고스), `/aegis`(아이기스), `/clio`(클리오), `/themis`(테미스), `/hermes`(헤르메스), `/athena`(아테나), `/mnemo`(므네모), `/video-maker`(비디오메이커, 영상 요청 진입점)
 - 다이달로스(`workpm`)와 Orchestrator MCP 서버는 8.0.0에서 없앴습니다. 다이달로스로 부르면 `agent-team`(Codex는 `agent-team-codex`)이 받고, 설계 산출물이 없으면 자유 모드로 시작합니다.
 
 ---

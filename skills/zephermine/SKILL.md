@@ -94,8 +94,12 @@ Use semantic roles instead of hardcoded tool calls, agent files, or models:
 5. 모듈은 소비 단계에 도달했을 때만 지연 로드합니다. Step 8/10/11은
    `domain_dictionary_root`, Step 18은 `flow_verifier_root`와 `mermaid_diagrams_root`를
    사용합니다. UI design-system 분기에서만 `frontend_design_root`를 사용합니다.
-   아래 신뢰성 설계 조건에 해당할 때만 `code_reviewer_root`의
-   `references/reliability-contract.md`를 읽습니다. 이 참조를 읽는 것으로 코드 리뷰 전체를 시작하지 않습니다.
+   Step 8에서 API·인증/권한·DB 접근·파일 업로드/제공이 있으면 `code_reviewer_root`의
+   `references/security-audit.md` 중 `API 직접 호출·서버 검증 계약`을 읽고 관련 ID와 허용·거부 조건을
+   기존 명세·AC·QA에 연결합니다. 보안 설계나 런타임·의존성·인증 공급자·배포 환경 선택 시에는
+   같은 모듈의 `references/security-maintenance.md`로 공식 권고를 확인하고 관련 조치와 검증 방법을
+   기존 AC에 넣습니다. 신뢰성 설계 조건에는 `references/reliability-contract.md`도 읽습니다.
+   필요한 참조 누락은 `NOT RUN`으로 남깁니다. 이 참조만으로 코드 리뷰 전체를 시작하지 않습니다.
 
 위 exact 파일 읽기는 내부 모듈 로드입니다. 런타임 Skill 목록/레지스트리 가용성을 근거로
 호출하거나 모듈 이름을 slash command로 실행하지 않습니다.

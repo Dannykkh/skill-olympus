@@ -52,6 +52,8 @@ source-only 모듈이므로 호출한 하네스의 모듈 해석 계약으로 �
   `references/tripwire-guide.md` 형식으로 정해 activity log의 `## Tripwires` 표에 둔다. 틀리면 작업 전체가 헛수고가
   되는 가정(AI 품질, 외부 API 지원, 성능 한계)은 확인 작업을 따로 만든다. AI 기능은 같은 가이드의
   `처리 경계와 평가 재현성`도 적용한다.
+- **서버 보안** — API·인증/권한·DB 접근·업로드/파일 제공을 바꾸면 포세이돈이 해석한 `code-reviewer`의
+  `references/security-audit.md`에서 해당 통제와 허용·거부 시 기대 결과를 AC에 넣는다.
 - **신뢰성 계약 연결** — 쓰기 재시도·경합·부분 성공·메시지 처리·데이터 불일치가 걸리면 `code-reviewer` 모듈의
   `references/reliability-contract.md`로 원자성·복구 경계와 검증 방법을 정해 AC에 넣는다. 단일 DB 기능에 분산 구조를
   만들지 않는다.

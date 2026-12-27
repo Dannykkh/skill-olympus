@@ -128,8 +128,14 @@ source-only 모듈입니다. 등록된 스킬이나 slash command로 호출하�
    `.olympus/source-skills` 아래여도 조합하거나 추측하지 않습니다.
 4. `module_root`는 읽은 `SKILL.md`의 부모입니다. `references/`, `scripts/`는
    모두 이 루트에서 해석합니다.
-5. `code_reviewer_root`는 기본적으로 Step 5 코드 리뷰 분기에서 해석합니다. 신뢰성 계약이 필요한
-   작업 배정 시에는 먼저 해석하여 `references/reliability-contract.md`만 선행 로드합니다.
+5. `code_reviewer_root`는 기본적으로 Step 5 코드 리뷰 분기에서 해석합니다. 다음 작업은 자유 모드도
+   배정 전에 해석하고 해당 참조의 경로와 적용할 완료 기준·검증 방법을 작업자에게 전달합니다.
+   - API·인증/권한·DB 접근·파일 업로드/제공 변경은 `references/security-audit.md`의
+     `API 직접 호출·서버 검증 계약`에서 관련 ID를 골라 구현과 회귀 테스트 증거를 받습니다.
+   - 보안 개발이나 런타임·의존성·인증 공급자·배포 환경 변경은 `references/security-maintenance.md`를
+     읽고 Lead가 공식 권고를 확인합니다. 관련 조치와 검증 방법을 담당 작업자의 AC에 연결합니다.
+   - 신뢰성 계약이 필요한 작업은 `references/reliability-contract.md`를 선행 로드합니다.
+
    선행 참조 누락은 `NOT RUN`으로 기록하며, 전체 코드 리뷰와 그 폴백은 기존 Step 5에서 수행합니다.
 6. `flow-verifier`와 `domain-dictionary`는 자유 모드에서 젭마인 `references/direct-build-guide.md`가 요구할 때만
    해석합니다. 읽지 못하면 그 문서의 대체 절차를 수행하고 `NOT RUN`을 기록합니다.
@@ -460,8 +466,9 @@ See [verification-protocol.md](references/verification-protocol.md)
 
 ```
 ═══════════════════════════════════════
-포세이돈: 실행 완료
+포세이돈: 실행 결과
 ═══════════════════════════════════════
+보안 판단 — {해당 시 필수 조건별 미해결 ID·상태·조치 또는 검증 근거}
 📋 완료 기준 (checklist-status.md): M/N proved (XX%) — 남은 ID: …
 📄 원문 추적 (checklist.md): {반영 a / 부분 반영 b / 제외 c / 미결 d — 반영 아닌 ID: SRC-… | 원문 추적 없음 — 원문 지정됨 | 해당 없음}
 📐 도면 매칭: K개 노드 중 J개 구현 (YY%)

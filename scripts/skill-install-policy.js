@@ -37,6 +37,7 @@ const DEFAULT_DISABLED_BROAD_CODING_SKILLS = Object.freeze([
 // workpm (Daedalus) and its orchestrator MCP server were removed in v8.0.0.
 // agent-team free mode owns work that starts without a plan.
 const DEFAULT_COMMON_RUNTIME_SKILLS = Object.freeze([
+  "aegis",
   "api-tester",
   "argos",
   "atlas",

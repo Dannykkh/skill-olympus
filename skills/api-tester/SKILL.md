@@ -19,6 +19,9 @@ description: API 연동 테스트 스킬. 프론트-백엔드 통신 검증, 프
 
 ## 워크플로우
 
+아래 예시는 격리된 로컬 테스트 서버와 합성 데이터 전용입니다. 계정과 파일은 프로젝트의 테스트
+도구로 준비합니다. 로그인 결과는 테스트 도구 안에서 검증하고 자격 증명·토큰·쿠키를 출력하지 않습니다.
+
 ### 1. 환경 감지
 
 서버 실행 상태 확인:
@@ -61,29 +64,10 @@ curl -v -X OPTIONS http://localhost:8000/api/users \
 
 ### 3. 인증 흐름 검증
 
-```bash
-# 로그인 → 토큰 발급
-TOKEN=$(curl -s -X POST http://localhost:8000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"test1234"}' \
-  | jq -r '.token // .access_token // .accessToken')
-
-echo "Token: ${TOKEN:0:20}..."
-
-# 보호된 API 호출
-curl -s http://localhost:8000/api/users/me \
-  -H "Authorization: Bearer $TOKEN" | jq .
-
-# 만료/잘못된 토큰
-curl -s -w "\nHTTP Status: %{http_code}\n" \
-  http://localhost:8000/api/users/me \
-  -H "Authorization: Bearer invalid-token"
-```
-
-**기대 결과:**
-- 올바른 토큰: 200 + 사용자 정보
-- 잘못된 토큰: 401 Unauthorized
-- 토큰 없음: 401 또는 403
+프로젝트의 인증 테스트에서 정상 로그인과 본인 조회를 확인하고, 인증이 없거나 만료되면
+보호된 데이터가 반환되지 않는지 확인합니다. 아래 예시의 `$TOKEN`은 테스트 도구가 준비한
+격리 계정의 단기 토큰입니다. 쿠키 기반이면 기존 세션 테스트를 사용합니다.
+로그인·계정 복구와 세션은 3-1의 `AUTH-LOGIN`·`AUTH-CREDENTIAL`·`AUTH-SESSION`을 적용합니다.
 
 ### 3-1. API 직접 호출·서버 검증 (관련 API 필수)
 
@@ -91,7 +75,8 @@ curl -s -w "\nHTTP Status: %{http_code}\n" \
 프로젝트에 없으면 현재 CLI 활성 루트, 이어서 `SKILLS-CATALOG.md`의 code-reviewer 원본 경로로
 해석하고 그 모듈의 참조를 직접 읽는다. source-only를 slash 호출하거나 전역 활성화하지 않는다.
 참조 누락은 `NOT RUN`으로 남긴다. 대상 API에 계약 ID별 사례를 매핑하고 기존 QA의 누락을 보충한다.
-UI 입력만으로 끝내지 않고 독립 계정의 직접 HTTP 요청(기존 API 테스트 또는 Playwright request)을 실행한다.
+HTTP 동작은 독립 계정의 직접 요청(기존 API 테스트 또는 Playwright request)으로 확인한다.
+DB 권한·파일 실행 차단 등은 계약에서 요구하는 설정·통합 테스트 근거를 별도로 대조한다.
 정상 대조군·거부 응답·저장/상태/부수 효과의 전후 비교와 실행 증거를 계약 형식으로 남긴다.
 기존 증거는 대상 버전·환경·조건이 같을 때 재사용한다. 서버·계정·관찰 수단 부족은 `NOT RUN`이며,
 필수 사례 미실행을 전체 PASS로 표시하지 않는다. 명시적 UI-only 범위에서는 API 시험을 확장하지 않고
@@ -154,17 +139,12 @@ curl -s -X POST http://localhost:8000/api/items \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $TOKEN" \
   -d '{"name":""}' | jq .
-
-# 409 Conflict (중복)
-curl -s -X POST http://localhost:8000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"test1234"}' | jq .
 ```
 
 **에러 응답 포맷 확인:**
 ```json
 {
-  "error": "EMAIL_DUPLICATE",
+  "error": "VALIDATION_ERROR",
   "message": "사용자 친화적 메시지",
   "details": {}
 }
@@ -175,18 +155,14 @@ curl -s -X POST http://localhost:8000/api/auth/register \
 ### 6. 파일 업로드 검증
 
 ```bash
-# 파일 업로드
+# 프로젝트에서 준비한 무해한 테스트 파일
 curl -s -X POST http://localhost:8000/api/upload \
   -H "Authorization: Bearer $TOKEN" \
-  -F "file=@test-file.pdf" | jq .
-
-# 크기 제한 테스트 (100MB+)
-dd if=/dev/zero of=/tmp/large-file.bin bs=1M count=101 2>/dev/null
-curl -s -X POST http://localhost:8000/api/upload \
-  -H "Authorization: Bearer $TOKEN" \
-  -F "file=@/tmp/large-file.bin" -w "\nHTTP: %{http_code}\n"
-rm -f /tmp/large-file.bin
+  -F "file=@test-file.pdf" -o /dev/null -w "HTTP: %{http_code}\n"
 ```
+
+정상 업로드 후에는 3-1의 `FILE-UPLOAD`·`FILE-EXEC`을 적용합니다. 테스트 설정의 크기 한도를
+낮춰 경계를 재현하고, 검사 결과·격리 상태·다운로드 권한과 실행 차단 설정을 따로 기록합니다.
 
 ### 7. 응답 시간 검증
 
@@ -209,19 +185,19 @@ done
 ### 필수 (CRITICAL)
 - [ ] CORS 설정 올바름 (preflight 통과)
 - [ ] 프록시 경로 정상 작동 (`/api/*` → 백엔드)
-- [ ] JWT 토큰 발급/검증 정상
+- [ ] 인증 방식별 발급·거부와 로그인 제한 검증
+- [ ] 관련 서버 검증 계약 ID별 정상·거부 결과와 저장·권한·부수 효과 확인
+- [ ] 업로드가 있으면 파일 검사·격리·실행 차단과 제공 권한 확인
 - [ ] 에러 응답 포맷 일관적 (`error` 코드 + `message` + `details`)
 - [ ] 목록 API 페이지네이션 (offset `page`/`size` + `total` 또는 cursor `nextCursor`), size 상한 동작
 - [ ] 목록 API의 허용 안 된 정렬 컬럼 → 400
 
 ### 권장 (HIGH)
-- [ ] 인증 실패 시 적절한 상태 코드 (401/403)
-- [ ] 유효성 검증 실패 시 400 + 상세 메시지
-- [ ] 파일 업로드 크기/확장자 제한
+- [ ] 유효성 검증 실패 시 명세에 맞는 공개 오류 응답
 - [ ] 응답 시간 기준 충족 (< 500ms)
 
 ### 선택 (MEDIUM)
-- [ ] Rate Limiting 동작
+- [ ] 일반 API의 추가 사용량 제한
 - [ ] 캐싱 헤더 (ETag, Cache-Control)
 
 ---
@@ -250,6 +226,7 @@ done
 ## 결과 요약
 | 항목 | 상태 | 비고 |
 |------|------|------|
+| 보안 판단 | PASS / FAIL / NOT RUN / UNVERIFIED / N/A | 해당 계약 ID별 근거·미해결 영향과 조치 |
 | CORS | ✅/❌ | |
 | 프록시 | ✅/❌ | |
 | 인증 | ✅/❌ | |

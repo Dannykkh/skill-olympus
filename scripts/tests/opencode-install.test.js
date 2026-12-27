@@ -43,6 +43,8 @@ test("OpenCode install is repeatable, preserves personal aliases and restores ru
   assert.equal(config.command.minos.template, "personal");
   assert.match(config.command.poseidon.template, /agent-team.*\$ARGUMENTS/s);
   assert.match(config.command.mnemo.template, /mnemo/);
+  assert.match(config.command.aegis.template, /aegis.*\$ARGUMENTS/s);
+  assert.equal(config.command["code-reviewer"], undefined);
   assert.equal(config.command["grok-mnemo"], undefined);
   // source-only로 내린 다이달로스는 명령으로도 별칭으로도 등록하지 않는다.
   assert.equal(config.command.workpm, undefined);

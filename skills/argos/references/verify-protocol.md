@@ -551,12 +551,12 @@ design-system.md에서 정의된 토큰을 추출하고, 실제 코드에서 사
 적용합니다. 모듈 또는 참조가 없으면 SKILL.md의 한정된 native fallback만 실행하고 빠진 영역을
 `NOT RUN`으로 남깁니다.
 
-- 순서: 신뢰 경계 → 시크릿 → 공급망 → CI/CD → 코드·데이터 경계 → STRIDE·LLM
+- 순서: 신뢰 경계 → SKILL.md 7-0의 공식 권고 확인 → 시크릿 → 공급망 → CI/CD → 코드·데이터 경계 → STRIDE·LLM → 배포·운영 증거 대조
 - 비밀값 원문을 출력하는 raw grep·`git log -p`는 금지합니다. scanner가 없으면 값이 아닌
   경로·줄·마스킹된 지문만 수집하고 해당 영역을 `NOT RUN` 또는 `UNVERIFIED`로 남깁니다.
 - 테스트·예제·주석을 일괄 false positive로 제외하지 않고 문맥, reachability, exploitability,
   impact와 외부 검증을 근거로 판정합니다.
-- 출력은 보안 감사 계약의 Findings와 Coverage Gaps 형식을 따릅니다.
+- 공식 권고와 조치, Findings, Coverage Gaps를 기존 Phase 7 보고에 넣고 SKILL.md의 등급 영향을 적용합니다.
 
 ---
 
@@ -566,6 +566,7 @@ design-system.md에서 정의된 토큰을 추출하고, 실제 코드에서 사
 ### 검증 결과 보고
 
 사용자에게 결과 제시:
+- 보안 검증이 포함되면 Phase 7의 보안 판단과 미해결 항목을 먼저 보고
 - 전체 충족률 (%)
 - 카테고리별 상세 (기능/품질/런타임)
 - 빌드/테스트 통과 여부

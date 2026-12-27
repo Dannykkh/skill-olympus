@@ -8,6 +8,7 @@
 
 ```markdown
 # Zeus Report
+- 보안 판단 — {해당 시 최종 감리·QA에서 확인한 범위와 미해결 ID·상태·조치}
 - 입력: "{원본 설명}"
 - 총 소요: {duration}
 - 결과: SUCCESS / PARTIAL / BLOCKED / FAILED

@@ -14,6 +14,7 @@ const {
 const repoRoot = path.resolve(__dirname, "..", "..");
 
 const EXPECTED_COMMON_RUNTIME_SKILLS = Object.freeze([
+  "aegis",
   "api-tester",
   "argos",
   "atlas",
@@ -80,6 +81,7 @@ const ROUTED_SOURCE_ONLY_MODULES = Object.freeze([
 ]);
 
 const HARNESS_CONTRACTS = Object.freeze({
+  "skills/aegis/SKILL.md": ["code-reviewer"],
   "skills/argos/SKILL.md": [
     "code-reviewer",
     "flow-verifier",
@@ -243,7 +245,7 @@ function stripNonOperationalContracts(source) {
     .replace(/^## (?:Related Files|관련 파일)[\s\S]*?(?=^## |\s*$)/gm, "");
 }
 
-test("entry-point default deny keeps 21 common entry points, six adapters, and 77 public source-only modules", () => {
+test("entry-point default deny keeps 22 common entry points, six adapters, and 77 public source-only modules", () => {
   assert.deepEqual(DEFAULT_COMMON_RUNTIME_SKILLS, EXPECTED_COMMON_RUNTIME_SKILLS);
   assert.deepEqual(
     DEFAULT_RUNTIME_SKILL_ALLOWLIST.filter(
@@ -251,10 +253,10 @@ test("entry-point default deny keeps 21 common entry points, six adapters, and 7
     ),
     EXPECTED_RUNTIME_ADAPTERS,
   );
-  assert.equal(DEFAULT_RUNTIME_SKILL_ALLOWLIST.length, 27);
+  assert.equal(DEFAULT_RUNTIME_SKILL_ALLOWLIST.length, 28);
 
   const allSkills = allRepoSkillNames();
-  assert.equal(allSkills.length, 104, "public repository skill inventory changed; revisit policy counts");
+  assert.equal(allSkills.length, 105, "public repository skill inventory changed; revisit policy counts");
 
   for (const runtime of ["claude", "codex", "antigravity", "grok", "opencode", "openclaw", "hermes"]) {
     const selection = selectRuntimeSkills(
@@ -262,8 +264,8 @@ test("entry-point default deny keeps 21 common entry points, six adapters, and 7
       RUNTIME_SKILL_EXCLUSIONS[runtime],
     );
     const skillsOnly = runtime === "openclaw" || runtime === "hermes";
-    const expectedActiveCount = skillsOnly ? 21 : runtime === "claude" ? 24 : 23;
-    const expectedAvailableCount = skillsOnly ? 98 : runtime === "claude" ? 101 : 100;
+    const expectedActiveCount = skillsOnly ? 22 : runtime === "claude" ? 25 : 24;
+    const expectedAvailableCount = skillsOnly ? 99 : runtime === "claude" ? 102 : 101;
 
     assert.equal(selection.skillNames.length, expectedActiveCount, `${runtime} active count`);
     assert.equal(selection.defaultDisabledNames.length, 77, `${runtime} source-only count`);
@@ -296,12 +298,12 @@ test("all canonical skills use portable Agent Skills frontmatter", () => {
     "metadata",
   ]);
   const entries = allRepoSkillEntries();
-  // 공개 스킬 106개에 로컬 전용 deploymonitor가 있을 때만 1개를 더한다.
+  // 공개 스킬 105개에 로컬 전용 deploymonitor가 있을 때만 1개를 더한다.
   const expectedEntries = fs.existsSync(
     path.join(repoRoot, "skills", "deploymonitor", "SKILL.md"),
   )
-    ? 105
-    : 104;
+    ? 106
+    : 105;
   assert.equal(
     entries.length,
     expectedEntries,
@@ -374,7 +376,7 @@ test("cross-CLI authoring rules and Antigravity compatibility boundaries stay ex
   assert.doesNotMatch(agents, /\/mnt\/skills\/user/);
 
   const antigravityDocs = readRepoFile("docs/resources/antigravity-cli.md");
-  assert.match(antigravityDocs, /기본 활성 \| 23/);
+  assert.match(antigravityDocs, /기본 활성 \| 24/);
   assert.match(antigravityDocs, /source-only \| 77/);
   assert.match(antigravityDocs, /런타임 제외 \| 4/);
   assert.match(antigravityDocs, /실제 `agy` 세션 검증/);

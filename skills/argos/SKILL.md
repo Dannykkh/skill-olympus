@@ -346,6 +346,13 @@ native fallback을 사용하고 `source: native-fallback`을 표시합니다.
 
 See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 
+#### 7-0. 공식 권고와 배포·운영 근거
+
+`MODULE_ROOT[code-reviewer]/references/security-maintenance.md`를 직접 읽고 이번 감리에서 대상
+스택의 공식 원문을 확인합니다. 이전 실행의 권고는 갱신하고 같은 감리 안에서는 결과를 재사용합니다.
+관련 조치를 AC·배포 산출물과 대조하고 운영 감시·복구 증거를 구분합니다. 참조나 원문 조회 누락은
+`NOT RUN`, 실제 배포 여부 등 판단 근거 부족은 `UNVERIFIED`로 남깁니다.
+
 #### 7-1. 시크릿 탐지 (Secret Archaeology)
 - 현재 코드와 이력에서 하드코딩 시크릿 후보의 **경로·줄·마스킹된 지문만** 수집
 - 비밀값 원문을 출력하는 raw grep과 `git log -p` 금지
@@ -367,11 +374,12 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 #### 7-3a. API 직접 호출·서버 검증 (런타임 감리)
 
 `MODULE_ROOT[code-reviewer]/references/security-audit.md`의 `API 직접 호출·서버 검증 계약`을
-대상 API에 매핑한다. Phase 3/4 및 api-tester/Minos의 같은 버전·환경·조건 실행 증거를 재사용하고,
-누락 사례는 기존 API 테스트 하네스로 실행한다. 정적 패턴 검색·인증 여부·UI 테스트만으로 통과시키지 않는다.
+대상 API와 관련 DB·파일 제공 설정에 매핑한다. Phase 3/4 및 api-tester/Minos의 같은 버전·환경·조건
+증거를 재사용하고 누락 사례는 계약에 지정한 테스트·설정 근거로 보완한다. HTTP 응답만으로 DB 권한이나
+파일 실행 차단을 판정하지 않는다. 정적 패턴 검색·인증 여부·UI 테스트만으로 통과시키지 않는다.
 계약 ID별 정상 대조군, 계정 간 접근, 변조 요청, 거부 응답, 저장/상태/부수 효과 증거를 보고서에 포함한다.
-우회 또는 금지된 저장/효과 재현은 이 게이트 `FAIL`이며 최종 PASS를 금지한다. 미실행은 `NOT RUN`으로
-남겨 최종 결과를 최대 `CONDITIONAL`로 제한한다(다른 FAIL은 유지). 해당 API가 없으면 근거 있는 `N/A`다.
+계약상 `FAIL`은 이 게이트도 `FAIL`이며 최종 PASS를 금지한다. 미실행은 `NOT RUN`으로
+남겨 최종 결과를 최대 `CONDITIONAL`로 제한한다(다른 FAIL은 유지). 적용 대상이 없으면 근거 있는 `N/A`다.
 이 제한은 점수 합산 및 Healer 재검증 후에도 적용한다. 참조 누락은 기존 fallback으로 확인 가능한
 증거만 수집하고 계약 전체를 검증했다고 주장하지 않는다.
 
@@ -381,6 +389,9 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 - 미대응 위협에 대한 권고 1줄씩
 
 #### 등급 영향
+- 필수 보안 조건 실패는 **FAIL**입니다. 공식 권고 확인이나 적용 대상의 필수 증거가 `NOT RUN`·`UNVERIFIED`면
+  최종 등급은 최대 **CONDITIONAL**입니다. 재점검 이후에도 공백이 남으면 이 상한을 유지합니다.
+  근거 있는 `N/A`는 제외하고, 다른 FAIL 판정은 유지합니다.
 - 🔴 Critical 1건 이상 → **FAIL** (보안 수정 필수)
 - 🟠 High만 있고 Critical 없음 → **CONDITIONAL**
 - 🟡 Medium 이하만 → PASS에 영향 없음 (권고만)
@@ -449,6 +460,7 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 # Argos 검증 보고서
 
 ## 요약
+- 보안 판단 — {Phase 7 대상이면 미해결 ID·상태·등급 영향과 조치 또는 검증 근거. 심각도별 건수 포함}
 - CPS 추적성: ✅/⚠️ CONDITIONAL/ℹ️ 건너뜀
 - 전체 충족률: {N}%
 - 빌드: ✅/❌
@@ -459,7 +471,6 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 - 완료 기준: {proved}/{total} proved (장부 불일치 {n}건) 또는 건너뜀
 - 도면 매칭: {matched}/{total} 노드
 - 디자인 준수: {등급} ({총점}/10) 또는 건너뜀
-- 보안: 🔴{N} 🟠{N} 🟡{N}; 미실행 영역이 있으면 NOT RUN/UNVERIFIED
 
 ## Module Coverage
 | 모듈 | 해석 경로 | 적용 상태 | 미실행·fallback 범위 |
@@ -497,6 +508,7 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 
 ## Phase 7: 보안 검증
 {시크릿 탐지 + 의존성 CVE + OWASP 스캔 + STRIDE 요약}
+{공식 권고와 조치 결과 행 + 관련 서버 검증 ID + 운영 감시·복구 근거 + 미확인 사유와 등급 영향}
 
 ## 누락 항목 목록
 {전체 Phase에서 ❌인 항목 통합}

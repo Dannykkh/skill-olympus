@@ -88,7 +88,7 @@ function assertOrchestratorRetired(home, runtimeName, libraryHome = home) {
   ]) assert.equal(fs.existsSync(leftover), false, `${runtimeName}: ${leftover}`);
 }
 
-function assertConsistencyAuditInstallation(home, catalog, libraryHome = home) {
+function assertReviewPolicyInstallation(home, catalog, libraryHome = home) {
   const sharedRule = "references/business-rule-consistency.md";
   for (const [name, status, root] of [
     ["consistency-audit", "active", path.join(home, "skills")],
@@ -104,11 +104,59 @@ function assertConsistencyAuditInstallation(home, catalog, libraryHome = home) {
       fs.readFileSync(installedEntry, "utf8").includes(sharedRule),
       `${name} must use the shared rule`,
     );
-    if (name === "code-reviewer") {
+    if (name !== "code-reviewer") continue;
+    const security = "references/security-audit.md";
+    const maintenance = "references/security-maintenance.md";
+    assert.ok(row.includes("최신 보안 권고"), "The catalog must route advisory-only requests");
+    for (const rule of [sharedRule, security, maintenance]) {
+      assert.ok(fs.readFileSync(installedEntry, "utf8").includes(rule), `Unlinked policy ${rule}`);
       assert.deepEqual(
-        fs.readFileSync(path.join(path.dirname(installedEntry), sharedRule)),
-        fs.readFileSync(path.join(repoRoot, "skills", name, sharedRule)),
+        fs.readFileSync(path.join(path.dirname(installedEntry), rule)),
+        fs.readFileSync(path.join(repoRoot, "skills", name, rule)),
+        `Catalog must resolve the current ${rule}`,
       );
+    }
+    assertServerContractConsumers(home, catalog, security, maintenance, path.dirname(installedEntry));
+  }
+}
+
+function assertServerContractConsumers(home, catalog, security, maintenance, reviewerRoot) {
+  const entries = catalog.split("\n").filter((line) => line.startsWith("| aegis | active |"));
+  assert.equal(entries.length, 1, "Standalone security review must be directly discoverable");
+  for (const alias of ["/aegis", "아이기스"]) {
+    assert.ok(entries[0].includes(alias), `Catalog must expose the ${alias} alias`);
+  }
+  const aegisEntry = path.normalize(entries[0].split("|").at(-2).trim());
+  assert.equal(aegisEntry, path.join(home, "skills", "aegis", "SKILL.md"));
+  assert.deepEqual(fs.readFileSync(aegisEntry), fs.readFileSync(path.join(repoRoot, "skills", "aegis", "SKILL.md")));
+  const contract = fs.readFileSync(path.join(reviewerRoot, security), "utf8");
+  assert.ok(contract.includes(`(${path.basename(maintenance)})`), "Direct audits must read the advisory policy");
+  const section = contract.match(/^## API 직접 호출·서버 검증 계약\s+([\s\S]*?)(?=^## )/m);
+  assert.ok(section, "Missing shared server contract section");
+  const ids = new Set(Array.from(section[1].matchAll(/^\| ([A-Z]+-[A-Z]+) \|/gm), (m) => m[1]));
+  for (const id of [
+    "API-AUTH", "API-OBJECT", "API-FIELD", "DB-QUERY", "DB-ACCESS",
+    "AUTH-LOGIN", "AUTH-CREDENTIAL", "AUTH-SESSION", "FILE-UPLOAD", "FILE-EXEC",
+  ]) {
+    assert.ok(ids.has(id), `Missing installed security control ${id}`);
+  }
+  const team = catalog.includes("| agent-team-codex | active |") ? "agent-team-codex" : "agent-team";
+  const server = ["aegis", team, "zephermine", "iris", "api-tester", "minos", "argos"];
+  const advice = ["aegis", team, "zephermine", "iris", "argos", "clio"];
+  for (const skill of new Set([...server, ...advice])) {
+    const source = fs.readFileSync(path.join(home, "skills", skill, "SKILL.md"), "utf8");
+    // Both team adapters must load the rule before dispatch, even without a final review.
+    const instructions = skill === team ? source.split("## Workflow")[0] : source;
+    if (server.includes(skill)) assert.ok(instructions.includes(security), `${skill} must load the server contract`);
+    if (advice.includes(skill)) assert.ok(instructions.includes(maintenance), `${skill} must read the advisory policy`);
+    const referenced = new Set(Array.from(
+      instructions.matchAll(/`((?:API|DB|AUTH|FILE|INPUT)-[A-Z]+)`/g), (match) => match[1],
+    ));
+    if (skill === "aegis") {
+      assert.deepEqual(referenced, ids, "Full Aegis review must cover every installed server control");
+    }
+    for (const id of referenced) {
+      assert.ok(ids.has(id), `${skill} references unknown security control ${id}`);
     }
   }
 }
@@ -289,12 +337,12 @@ test("codex-only install.bat succeeds without a preexisting .claude directory", 
     RUNTIME_SKILL_EXCLUSIONS.codex,
   ).skillNames;
   assert.deepEqual(codexManifest.managedSkills, expectedCodexSkills);
-  assert.equal(codexManifest.managedSkills.length, 23);
+  assert.equal(codexManifest.managedSkills.length, 24);
   const codexSkillsCatalog = fs.readFileSync(
     path.join(tempHome, ".codex", "SKILLS-CATALOG.md"),
     "utf8",
   );
-  assert.match(codexSkillsCatalog, /기본 활성 스킬: 23개/);
+  assert.match(codexSkillsCatalog, /기본 활성 스킬: 24개/);
   assert.match(codexSkillsCatalog, expectedSourceOnlySkillPattern);
   assert.match(codexSkillsCatalog, /\.olympus\/source-skills\/docx\/SKILL\.md/);
   assertOrchestratorRetired(path.join(tempHome, ".codex"), "Codex");
@@ -308,10 +356,10 @@ test("codex-only install.bat succeeds without a preexisting .claude directory", 
     path.join(tempHome, ".claude", "SKILLS-CATALOG.md"),
     "utf8",
   );
-  assert.match(grokCompatCatalog, /기본 활성 스킬: 24개/);
+  assert.match(grokCompatCatalog, /기본 활성 스킬: 25개/);
   assert.match(grokCompatCatalog, expectedSourceOnlySkillPattern);
   assert.match(grokCompatCatalog, /\.olympus\/source-skills\/docx\/SKILL\.md/);
-  assertConsistencyAuditInstallation(path.join(tempHome, ".claude"), grokCompatCatalog);
+  assertReviewPolicyInstallation(path.join(tempHome, ".claude"), grokCompatCatalog);
   assertAtlasInstallation(path.join(tempHome, ".claude"), grokCompatCatalog, "mnemo", "grok-mnemo");
   assertOrchestratorRetired(path.join(tempHome, ".claude"), "Claude/Grok");
   assert.equal(fs.existsSync(path.join(tempHome, ".claude", "agents")), false);
@@ -777,7 +825,7 @@ test("Codex global sync does not apply project-manifest ownership to another hom
     assert.equal(globalManifest.scope, "codex-home");
     assert.equal(globalManifest.scopeRoot, codexHome);
     const catalog = fs.readFileSync(path.join(codexHome, "SKILLS-CATALOG.md"), "utf8");
-    assertConsistencyAuditInstallation(codexHome, catalog);
+    assertReviewPolicyInstallation(codexHome, catalog);
     assertAtlasInstallation(codexHome, catalog, "codex-mnemo");
   } finally {
     if (projectManifestBefore === null) {
@@ -1192,6 +1240,7 @@ test("Antigravity core hook blocks protected files and drives Chronos through St
 test("shared runtime skill policy is fail-closed with narrow and full opt-ins", () => {
   assert.equal(DEFAULT_DISABLED_BROAD_CODING_SKILLS.length, 8);
   assert.deepEqual(DEFAULT_COMMON_RUNTIME_SKILLS, [
+    "aegis",
     "api-tester",
     "argos",
     "atlas",
@@ -1214,7 +1263,7 @@ test("shared runtime skill policy is fail-closed with narrow and full opt-ins", 
     "zephermine",
     "zeus",
   ]);
-  assert.equal(DEFAULT_RUNTIME_SKILL_ALLOWLIST.length, 27);
+  assert.equal(DEFAULT_RUNTIME_SKILL_ALLOWLIST.length, 28);
   assert.deepEqual(RUNTIME_SKILL_ADDITIONS.codex, [
     "agent-team-codex",
     "codex-mnemo",
@@ -1258,7 +1307,7 @@ test("shared runtime skill policy is fail-closed with narrow and full opt-ins", 
       DEFAULT_RUNTIME_SKILL_ALLOWLIST,
       RUNTIME_SKILL_EXCLUSIONS[runtime],
     );
-    assert.equal(selection.skillNames.length, runtime === "claude" ? 24 : 23);
+    assert.equal(selection.skillNames.length, runtime === "claude" ? 25 : 24);
     for (const required of [
       ...DEFAULT_COMMON_RUNTIME_SKILLS,
       ...RUNTIME_SKILL_ADDITIONS[runtime],
@@ -1295,7 +1344,7 @@ test("Claude skill sync installs only the allowlist and catalogs source-only pat
   const managed = JSON.parse(
     fs.readFileSync(path.join(tempHome, ".claude-skills-sync-manifest.json"), "utf8"),
   ).managedSkills;
-  assert.equal(managed.length, 24);
+  assert.equal(managed.length, 25);
   assert.equal(fs.existsSync(path.join(tempHome, "skills", "zephermine", "SKILL.md")), true);
   assert.equal(fs.existsSync(path.join(tempHome, "skills", "docx", "SKILL.md")), false);
   assert.equal(fs.existsSync(localSkill), true);
@@ -1308,11 +1357,11 @@ test("Claude skill sync installs only the allowlist and catalogs source-only pat
   );
 
   const catalog = fs.readFileSync(path.join(tempHome, "SKILLS-CATALOG.md"), "utf8");
-  assert.match(catalog, /기본 활성 스킬: 24개/);
+  assert.match(catalog, /기본 활성 스킬: 25개/);
   assert.match(catalog, expectedSourceOnlySkillPattern);
   assert.match(catalog, /\| zephermine \| active \|/);
   assert.match(catalog, /\| docx \| source-only \|/);
-  assertConsistencyAuditInstallation(tempHome, catalog);
+  assertReviewPolicyInstallation(tempHome, catalog);
   assertAtlasInstallation(tempHome, catalog, "mnemo", "grok-mnemo");
   assert.match(
     catalog,
@@ -1369,10 +1418,10 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
   const manifest = JSON.parse(
     fs.readFileSync(path.join(cliHome, ".olympus-sync-manifest.json"), "utf8"),
   );
-  assert.equal(manifest.managedSkills.length, 23);
+  assert.equal(manifest.managedSkills.length, 24);
   assert.equal("managedAgents" in manifest, false);
   const skillsCatalog = fs.readFileSync(path.join(cliHome, "SKILLS-CATALOG.md"), "utf8");
-  assert.match(skillsCatalog, /기본 활성 스킬: 23개/);
+  assert.match(skillsCatalog, /기본 활성 스킬: 24개/);
   assert.match(skillsCatalog, expectedSourceOnlySkillPattern);
   const resources = path.join(skillsHome, ".olympus");
   assert.equal(fs.readFileSync(path.join(resources, "SKILLS-CATALOG.md"), "utf8"), skillsCatalog);
@@ -1385,7 +1434,7 @@ test("Antigravity sync installs skills and hooks without custom agents and ignor
     assert.equal(fs.existsSync(entry), true);
     assert.equal(fs.existsSync(path.join(skillsHome, name, "SKILL.md")), false);
   }
-  assertConsistencyAuditInstallation(cliHome, skillsCatalog, skillsHome);
+  assertReviewPolicyInstallation(cliHome, skillsCatalog, skillsHome);
   assertAtlasInstallation(cliHome, skillsCatalog, "antigravity-mnemo");
   assertOrchestratorRetired(cliHome, "Antigravity", skillsHome);
   assert.equal(
