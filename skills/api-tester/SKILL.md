@@ -93,6 +93,10 @@ API 보안 검증 제외를 보고한다. 테스트를 통과시키려고 검증
 
 ### 4. CRUD 엔드포인트 검증
 
+업무 수치·목록·기간 조회는 3-1과 같은 순서로 `skills/zephermine/references/test-scenario-guide.md`의
+**표시 수치와 조회 범위**를 읽고 해당 검사를 실행한다. 원본 데이터와 응답, 연결된 화면의 값,
+저장소에서 한도를 적용한 근거를 구분한다. 확인하지 못한 필수 검사는 `NOT RUN`으로 남긴다.
+
 ```bash
 # CREATE
 curl -s -X POST http://localhost:8000/api/items \
@@ -104,9 +108,9 @@ curl -s -X POST http://localhost:8000/api/items \
 curl -s "http://localhost:8000/api/items?page=1&size=20" \
   -H "Authorization: Bearer $TOKEN" | jq '{count: (.items | length), page, size, total, nextCursor}'
 
-# READ (목록) — size 상한: 큰 값을 요청해도 상한 건수 이하만 와야 함
-curl -s "http://localhost:8000/api/items?size=1000" \
-  -H "Authorization: Bearer $TOKEN" | jq '.items | length'
+# READ (offset 예시) — 이 계정에 보이는 행을 정확히 101건 준비하고 상한 100건인 API에서 실행
+curl -fsS "http://localhost:8000/api/items?page=1&size=1000" \
+  -H "Authorization: Bearer $TOKEN" | jq -e '.page == 1 and .size == 100 and .total == 101 and (.items | length) == 100'
 
 # READ (목록) — 허용 안 된 정렬 컬럼은 400
 curl -s "http://localhost:8000/api/items?sort=password,asc" \

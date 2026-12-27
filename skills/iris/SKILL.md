@@ -31,11 +31,12 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 
 ## 규약 정본
 
-명세 형식과 규약은 젭마인의 두 가이드가 정본입니다. 이리스는 규약을 복사하지 않고 직접 읽습니다.
+명세 형식과 규약은 젭마인의 API·MCP 가이드가 정본입니다. 해당 검증 절차도 같은 모듈에서 직접 읽습니다.
 
 | 파일 | 쓰는 부분 |
 |------|-----------|
 | `skills/zephermine/references/api-spec-guide.md` | 작성 순서, 템플릿, `## Conventions`, `## 구현 중 API 추가/변경 규칙`, `## 중복 API 방지 체크리스트`, `## 화면↔API 대응 검사` |
+| `skills/zephermine/references/test-scenario-guide.md` | 업무 수치·목록·기간 조회의 **표시 수치와 조회 범위**, 구현 중 테스트 계획 갱신 |
 | `skills/zephermine/references/mcp-spec-guide.md` | 작성 순서, 템플릿, `## Conventions`(도구 수와 방식·Code Mode 포함), `## 구현 중 도구 추가/변경 규칙`, `## 대응 검사` |
 
 프로젝트의 `skills/zephermine/references/`, 현재 CLI의 활성 스킬 루트(`~/.claude/skills/`, `~/.codex/skills/`, `~/.gemini/antigravity-cli/skills/`), 전역 `SKILLS-CATALOG.md`의 `zephermine` 행 ‘읽을 경로’ 순으로 찾습니다. Grok은 Claude의 경로를 사용합니다. 가이드를 찾지 못하면 누락 경로를 알리고 그 가이드가 필요한 단계는 `NOT RUN`으로 둡니다.
@@ -70,6 +71,7 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 
 - **프로젝트에 있는 것부터 쓴다.** 기존 라우터 등록 방식, 인증 미들웨어, 공통 에러 처리기, 입력 검증 라이브러리, 테스트 도구를 그대로 씁니다. 새 의존성은 MCP SDK처럼 꼭 필요한 것만 추가합니다. SDK·프레임워크 API는 기억이 아니라 현재 공식 문서(Context7 MCP가 있으면 그것)로 확인합니다.
 - **REST**는 `api-spec-guide.md`의 `## Conventions`와 `## 구현 중 API 추가/변경 규칙`을 따릅니다. 목록 필터·정렬 컬럼의 인덱스는 마이그레이션으로 넣습니다.
+- **조회 구현과 함께** 위의 **표시 수치와 조회 범위**에서 해당하는 API·저장소 검사를 테스트 코드에 반영합니다. 화면 작업을 넘길 때는 같은 입력과 기대값을 전달합니다.
 - **MCP**는 `mcp-spec-guide.md`의 `## Conventions`와 `## 구현 중 도구 추가/변경 규칙`을 따릅니다. 도구 스키마는 가능하면 구현된 엔드포인트 스키마나 내부 명령의 타입에서 생성합니다.
 - **Code Mode를 골랐다면** Cloudflare Workers에서는 Agents SDK의 `@cloudflare/codemode`(OpenAPI 문서가 있으면 `openApiMcpServer()`, 기존 MCP 서버를 감싸면 `codeMcpServer()`)를 씁니다. Workers가 아니면 외부 네트워크를 막고 시간·메모리 한도를 거는 격리 샌드박스를 따로 정해야 하므로, 그 선택을 막는 수단과 함께 확인받습니다.
 - **동작을 확인하는 테스트를 추가한다.** 프로젝트 테스트 도구로 목록 크기 상한과 허용 안 된 정렬의 400, 권한 없는 호출의 거부, 공통 에러 형식을 확인합니다. MCP는 `tools/list` 결과가 명세의 도구와 같은지, 권한 없는 사용자의 도구 호출이 거부되는지, 실행 에러가 `isError: true`와 모델용 문구로 오는지를 확인합니다.
@@ -79,6 +81,7 @@ description: 이리스(Iris) — REST API와 MCP 서버의 명세 작성, 구현
 
 - **명세와 코드를 대조한다.** 엔드포인트·도구마다 일치 / 미구현 / 명세에 없음으로 판정합니다. 코드에만 있는 MCP 도구는 미승인 노출(노출 기본 꺼짐 위반)입니다.
 - **가이드의 대응 검사를 코드 기준으로 돌린다.** `api-spec-guide.md`의 `## 중복 API 방지 체크리스트`·`## 화면↔API 대응 검사`, `mcp-spec-guide.md`의 `## 대응 검사`입니다.
+- **조회 점검**은 `--check`에서도 **표시 수치와 조회 범위**를 적용합니다. 집계 결과와 실제 조회 한도의 증거를 구분하고, 읽기 전용으로 확인할 수 없는 부분은 `NOT RUN`과 이유를 남깁니다.
 - **실제로 호출해 본다.** 서버를 띄울 수 있으면 목록 크기 상한, 허용 안 된 정렬, 권한 없는 요청, 에러 형식을 실제 요청으로 확인합니다. MCP는 SDK 클라이언트나 MCP Inspector로 `tools/list`를 받아 이름·`annotations`를 명세와 비교하고 조회 도구 하나를 호출합니다. 띄울 수 없으면 정적 판단으로 표시하고 이유를 적습니다.
 - 점검만 요청했으면 결과를 대화로만 돌려줍니다. 구현까지 맡은 실행이면 발견을 고치고 같은 검사를 다시 돌립니다.
 

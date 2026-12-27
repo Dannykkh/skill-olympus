@@ -110,7 +110,7 @@ See [api-spec-guide.md](api-spec-guide.md)
 **Process:** 화면 데이터 요구 표 → 엔드포인트 도출(DB CRUD + 화면이 쓰는 조인·집계 조회) → Conventions 적용(목록 페이지네이션·정렬 허용 컬럼, 공통 에러 형식) → 목록 필터·정렬 컬럼(서버 고정 조건 포함)을 `db-schema.md` 인덱스 표·DDL에 backfill → 화면↔API 대응 검사
 
 DB 테이블에서만 엔드포인트를 뽑으면 화면이 쓰는 데이터가 빠져 구현 중 백엔드를 다시 만들게 되므로, 화면 요구 표를 먼저 씁니다. 재료에 없는 화면은 지어내지 않습니다.
-각 엔드포인트: Method + Path, Request/Response 스키마, Auth(방식 + **허용 역할 목록**), Frontend Caller, 목록이면 Pagination·Sort·Filter·Index 포함.
+각 엔드포인트에 Method + Path, Request/Response 스키마, Auth(방식 + **허용 역할 목록**), Frontend Caller를 적습니다. 목록에는 Pagination·Sort·Filter·Index를, 업무 수치와 기간 조회에는 집계 기준과 조회 한도를 포함합니다.
 UI가 없는 API 서버는 화면 표를 `NOT APPLICABLE: no UI`로 두고 소비자별 호출 시나리오로 대체합니다.
 역할이 둘 이상이면 Authentication에 Roles 표를 두고 Summary 표에도 허용 역할 열을 포함합니다. 역할명은 `spec.md`의 시스템 역할 표(Role Inventory) 역할 ID를 그대로 씁니다.
 API 없는 프로젝트(정적사이트, CLI)는 자동 건너뜀. 에이전트 작업에 필요한 엔드포인트는 Step 17A가 이 문서로 역반영합니다(Frontend Caller `mcp`).

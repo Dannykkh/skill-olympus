@@ -30,7 +30,7 @@
 
    계획상 필요한데 재료에 화면이 없는 호출(로그인·토큰 발급 등)은 화면을 지어내지 말고 엔드포인트는 쓰되 Frontend Caller를 `TBD (화면 누락)`으로 두고 `integration-notes.md`에 미결로 올립니다.
 2. **엔드포인트 도출** — `db-schema.md` 기준 CRUD에 화면 요구에서 나온 조회(조인·집계)를 더합니다. 화면 하나가 표시하는 데이터는 정해진 호출로 받을 수 있어야 하며, 목록의 행마다 추가 호출이 필요한 설계(N+1)는 만들지 않습니다. 화면 재료에 없는 테이블은 데이터가 들어오는 경로(생성과 그 결과를 확인하는 조회)만 엔드포인트로 쓰고 Frontend Caller를 `TBD (화면 누락)`으로 둡니다. 근거 없는 수정·삭제는 쓰지 않고 `integration-notes.md`에 미결로 올립니다 — CRUD를 기계적으로 채우면 아무도 부르지 않는 API와 정책 없는 삭제가 생깁니다.
-3. **Conventions 적용** — 모든 목록 엔드포인트에 페이지네이션·정렬 허용 컬럼을, 모든 에러 응답에 공통 에러 형식을 적용합니다.
+3. **Conventions 적용** — 표시 수치마다 집계 기준과 응답 필드를 연결합니다. 목록에는 페이지네이션·정렬 허용 컬럼을, 기간 조회에는 범위 한도를, 에러 응답에는 공통 에러 형식을 적용합니다.
 4. **인덱스 역반영** — 목록 엔드포인트의 필터·정렬·검색 컬럼이 `db-schema.md`에 없으면 인덱스 표와 DDL(`CREATE INDEX`, 필요한 확장 포함) 양쪽에 추가하고 `integration-notes.md`에 기록합니다. 요청 파라미터가 아니라 서버가 고정으로 거는 조건(본인 한정, 미반납 같은 상태 조건)도 필터 컬럼으로 봅니다.
 5. **화면↔API 대응 검사** — 문서 끝의 체크리스트를 통과시킵니다.
 
@@ -38,7 +38,7 @@
 
 ## api-spec.md 템플릿
 
-```markdown
+````markdown
 # API Specification
 
 > 이 문서는 HTTP API 소비자(화면·앱·외부 연동·MCP 서버)↔백엔드 간의 계약서입니다.
@@ -80,19 +80,32 @@
 ### 목록 (페이지네이션)
 
 - **모든 목록 API는 페이지네이션 필수.** 전체 행을 한 번에 반환하는 목록 API를 만들지 않습니다.
-- 기본은 offset 방식: `?page=1&size=20` — `page`는 1부터, `size` 기본 20·최대 100 (초과 요청은 100으로 제한).
+- 기본은 offset 방식: `?page=1&size=20` — `page`는 1부터, `size` 기본 20·최대 100 (초과 요청은 100으로 제한). `page`와 `size`는 양의 정수만 허용하며 잘못된 값은 `400 VALIDATION_ERROR`로 거부합니다.
 - 응답 형태:
   ```json
-  { "items": [], "page": 1, "size": 20, "total": 134 }
+  { "items": [], "page": 1, "size": 20, "total": 0 }
   ```
-- 무한 스크롤·대용량 목록(피드, 로그, 알림 등)은 cursor 방식: `?cursor={opaque}&size=20` →
+- 무한 스크롤·대용량 목록(피드, 로그, 알림 등)은 cursor 방식: `?cursor={opaque}&size=1` →
   ```json
-  { "items": [], "nextCursor": "eyJpZCI6MTIzfQ" }
+  { "items": [{ "id": 123 }], "nextCursor": "eyJpZCI6MTIzfQ" }
   ```
-  마지막 페이지면 `nextCursor`는 `null`.
+  마지막 페이지면 `nextCursor`는 `null`. `size` 규칙은 offset과 같습니다.
 - 정렬: `?sort=createdAt,desc` — 엔드포인트마다 **허용 컬럼 목록**을 적고, 그 외 값은 `400 INVALID_SORT`.
 - 필터·검색: 엔드포인트마다 파라미터를 명시합니다. 정의되지 않은 파라미터로 임의 컬럼을 거르지 않습니다. 부분 일치 검색(`%q%`)은 B-Tree 인덱스를 쓰지 못하므로 DB별 인덱스(PostgreSQL `pg_trgm` GIN, MySQL FULLTEXT 등)를 Index 줄에 명시합니다.
 - 예외: 고정 소량 목록(코드표, 역할 목록 등)만 생략할 수 있으며 엔드포인트에 `Pagination: none (최대 {N}건 — {사유})`로 적습니다.
+
+### 수치와 조회 범위
+
+- 대시보드·배지·목록 합계·차트 등 업무 수치마다 **표시 이름 → 응답 필드 → 원천과 산식**을 적습니다.
+  집계 단위와 중복 제거 기준, 권한·조직·상태·필터, 기간 경계와 시간대, 단위·반올림을 해당 범위에서 정합니다.
+  캐시나 사전 집계가 있으면 기준 시각과 갱신 조건을 명시합니다. 불명확한 정의는 미결로 남깁니다.
+- 같은 대상을 나타내는 목록·상세 이동·집계는 권한과 필터를 공유합니다. `total`과 전체 합계는 **페이지 적용 전**
+  조건에 맞는 전체를 저장소에서 집계합니다. 현재 페이지 소계는 별도 이름을 씁니다. 집계에 필요한 원본 행을
+  전부 내려받거나 모든 페이지를 순회하지 않습니다. 커서 응답에는 화면에서 요구하지 않는 총계를 추가하지 않습니다.
+- 목록은 서버가 크기를 검증하고 저장소 쿼리에 필터·안정적인 정렬(동률 시 고유 키)·페이지 한도를 적용합니다.
+  전체 조회 후 메모리에서 자르지 않습니다. 다음 페이지 유무 확인용 한 행을 더 읽으면 응답에서 제외합니다.
+- 기간·범위 조회는 기본 구간과 최대 폭, 양 끝의 포함 여부, 초과·역전 시 처리를 명시하고 서버에서 적용합니다.
+  시계열은 구간 단위와 최대 결과 점 수도 정합니다. 전 기간 누계가 요구되면 그 의미를 유지할 집계 경로와 비용을 확인합니다.
 
 ### 에러 형식
 
@@ -169,12 +182,13 @@
 | Auth | 🔒 Bearer Token — `admin`, `operator` |
 | Frontend Caller | `UserListPage` → `useUsers(params)` |
 | Pagination | offset — `page`, `size`(기본 20, 최대 100) |
-| Sort | 허용: `createdAt`, `name` (기본 `createdAt,desc`) |
+| Sort | 허용: `createdAt`, `name` (기본 `createdAt,desc`, 동률은 `id,desc`) |
 | Filter / Search | `role` (정확히 일치), `q` (name·email 부분 일치) |
+| 집계 | 전체 사용자 수 `total`은 요청자가 볼 수 있고 필터에 맞는 사용자 수. 행별 주문 수 `orderCount`는 해당 사용자의 조회 가능한 주문 ID 수(전 기간, 취소 제외) |
 | Index | `users(role)`, `users(created_at)`, `users(name)` B-Tree / `q` 부분 일치는 `users(name)`·`users(email)` `pg_trgm` GIN — `db-schema.md` 인덱스 표·DDL 반영 |
 
 **Request:**
-- Query: `?page=1&size=20&sort=createdAt,desc&role=operator&q=hong`
+- Query: `?page=1&size=20&sort=createdAt,desc&role=user&q=hong`
 
 **Response 200:**
 ```json
@@ -191,7 +205,7 @@
   ],
   "page": 1,
   "size": 20,
-  "total": 134
+  "total": 1
 }
 ```
 
@@ -247,7 +261,7 @@
 | DELETE | /api/users/:id | 사용자 삭제 | 🔒 | admin | - | - |
 
 `MCP Tool` 열은 이 엔드포인트를 감싸는 도구 이름(정의는 `mcp-spec.md`)입니다. 엔드포인트를 바꿀 때 함께 고칠 도구를 찾는 용도이며, MCP 도구가 없으면 열을 생략합니다.
-```
+````
 
 ## 핵심 포함 항목
 
@@ -262,6 +276,7 @@
 | **Response** | 성공 응답 스키마 (JSON 예시). 목록은 Conventions의 응답 형태 |
 | **Error Responses** | status code + 조건 + 공통 에러 형식 body |
 | **Pagination / Sort / Filter / Index** | 목록 API만. 방식·크기 상한·정렬 허용 컬럼·필터 파라미터·관련 인덱스. 생략은 `Pagination: none (최대 N건 — 사유)`로만 |
+| **집계 / 조회 범위** | 해당 수치의 정의와 범위 한도. 화면·응답·저장소에서 같은 기준으로 확인할 수 있게 작성 |
 
 ## Frontend Caller가 중요한 이유
 
@@ -278,7 +293,7 @@
 1. api-spec.md에 해당 엔드포인트를 추가/수정
 2. 기존 API와 중복되지 않는지 확인 (같은 기능, 다른 이름 방지)
 3. Frontend Caller와 Screen Data Requirements도 함께 업데이트
-4. 목록 API면 Conventions의 페이지네이션·정렬 허용 컬럼을 지키고 인덱스를 확인
+4. 목록·집계·기간 조회 변경 시 Conventions의 수치와 조회 범위, 페이지네이션·정렬 허용 컬럼과 인덱스를 확인
 5. Summary의 `MCP Tool` 열에 도구가 적힌 엔드포인트를 바꾸면 `mcp-spec.md`의 그 도구 블록도 함께 수정
 
 절대 하지 말 것:
@@ -303,6 +318,8 @@
 api-spec.md를 마치기 전과 Step 23 Final Status에서 확인:
 
 - [ ] Screen Data Requirements의 모든 표시 데이터·액션이 엔드포인트 1개 이상에 대응한다
+- [ ] 업무 수치는 응답 필드와 집계 기준이 있고 요청 예시의 필터·페이지와 응답 예시의 행·총계가 일치한다
+- [ ] 목록·기간 조회의 기본값과 상한, 저장소에서 한도를 적용할 위치가 명확하다
 - [ ] 모든 엔드포인트에 Frontend Caller가 있거나, 화면이 없는 호출은 `external` / `webhook` / `batch` / `system` / `mcp`(MCP 도구만 호출 — 화면도 부르면 화면을 적음)로, 화면 재료가 빠진 호출은 `TBD (화면 누락)`으로 표시하고 미결에 올렸다
 - [ ] 모든 목록 엔드포인트가 Pagination을 선언했다 (`none`은 최대 건수와 사유가 있을 때만)
 - [ ] 목록 엔드포인트의 필터·정렬·검색 컬럼(서버 고정 조건 포함)이 `db-schema.md` 인덱스 표와 DDL에 있다
