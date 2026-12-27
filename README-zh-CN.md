@@ -370,6 +370,12 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## [v8.3.0](CHANGELOG.md#830---2026-12-27) — 在开发时验证仪表盘总额和查询范围
+
+假设 3 笔付款合计 5,500 韩元，列表每页显示 2 笔，那么两页显示的总额都应为 5,500 韩元。缩小日期范围，排除其中一笔 3,500 韩元的付款后，即使前两行没有变化，总额也应降至 2,000 韩元。[测试示例](skills/zephermine/references/test-scenario-guide.md#표시-수치와-조회-범위)涵盖了这两种情况。
+
+Zephermine 定义统计口径和查询上限。只开发 API 时，Iris 根据测试数据计算预期值并核对响应。开发范围包括页面时，Poseidon 还会核对页面显示的数值。为发现服务器先读取全部记录再截取一页的问题，还会检查实际执行的数据库查询是否应用了筛选条件、日期范围和分页限制。
+
 ## [v8.2.0](CHANGELOG.md#820---2026-12-27) — 在开发过程中更新测试计划
 
 实现过程中遇到新的分支或异常情况时，先更新[测试计划](docs/workflow-guide.md#테스트를-작성하고-실행하는-시점)，再继续开发。例如，发现“再次购买”页面单独计算运费时，就在原有验收标准中补充再次购买时按折后金额应收取的运费，并同步编写测试。
