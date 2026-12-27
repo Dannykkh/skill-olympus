@@ -35,12 +35,12 @@ git pull
 ./install.sh --all
 ```
 
-이 명령은 현재의 가벼운 기본값을 적용합니다. Claude/Grok/OpenCode 공유 폴더에는 24개,
-Codex와 Antigravity에는 각각 23개의 Olympus 스킬이 활성화되고, 나머지 공개 source-only 77개는 필요할 때
+이 명령은 현재의 가벼운 기본값을 적용합니다. Claude/Grok/OpenCode 공유 폴더에는 25개,
+Codex와 Antigravity에는 각각 24개의 Olympus 스킬이 활성화되고, 나머지 공개 source-only 77개는 필요할 때
 읽을 수 있는 source-only 라이브러리로 남습니다.
 
 OpenClaw과 Hermes Agent는 기본 다섯 CLI 설치에 포함되지 않습니다. 호스트별 skills-only 설치기는
-런타임 어댑터 여섯 개를 제외하고 활성 21개와 source-only 77개를 설치합니다.
+런타임 어댑터 여섯 개를 제외하고 활성 22개와 source-only 77개를 설치합니다.
 
 ```powershell
 .\install-openclaw.bat

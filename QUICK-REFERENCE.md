@@ -2,7 +2,7 @@
 
 > 이 문서 하나만 읽으면 필요한 스킬/에이전트/MCP를 찾아 설치할 수 있습니다.
 >
-> Olympus 공개 추적 스킬 소스 104개는 기본 allowlist 합집합 27개(사용자 진입점 21개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 77개로 나뉩니다. 호환 어댑터를 고르면 Claude는 활성 24개, Codex/Antigravity는 활성 23개이며 Grok과 OpenCode는 Claude의 24개를 공유합니다. 내부 전용 `deploymonitor`는 로컬에만 있습니다. 활성 하네스는 필요한 내부 모듈을 카탈로그에서 직접 읽고, 표의 나머지 로컬 스킬도 `SKILLS-CATALOG.md`의 source-only 경로에서 명시 요청합니다. 사용자 정의 에이전트는 기본 등록하지 않습니다.
+> Olympus 공개 추적 스킬 소스 105개는 기본 allowlist 합집합 28개(사용자 진입점 22개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 77개로 나뉩니다. 호환 어댑터를 고르면 Claude는 활성 25개, Codex/Antigravity는 활성 24개이며 Grok과 OpenCode는 Claude의 25개를 공유합니다. 내부 전용 `deploymonitor`는 로컬에만 있습니다. 활성 하네스는 필요한 내부 모듈을 카탈로그에서 직접 읽고, 표의 나머지 로컬 스킬도 `SKILLS-CATALOG.md`의 source-only 경로에서 명시 요청합니다. 사용자 정의 에이전트는 기본 등록하지 않습니다.
 >
 > **호출 규칙** 아래 표는 요청에 쓰는 이름과 별칭을 함께 표시합니다. CLI가 미등록 명령을 먼저 처리하면 별칭을 문장 안에서 요청하거나 실제 등록명을 사용하세요. Grok의 내장 명령과 겹치면 `grok inspect --json`의 `invocableAs`를 확인합니다. source-only 항목은 자연어로 기능을 요청하면 LLM이나 활성 하네스가 카탈로그의 현재 `SKILL.md`를 직접 읽어 적용합니다. source-only 이름을 `/name`으로 입력하는 방식은 `--include-source-only-skills`로 활성 등록한 환경에서만 보장됩니다. 표의 “opt-in 시 `/name`” 표기도 모두 이 조건을 뜻합니다.
 
@@ -23,6 +23,7 @@
 | 아테나 | `ceo` (별칭 `/athena`) |
 | 아프로디테 | `design-plan` (별칭 `/aphrodite`) |
 | 헤스티아 | `/hestia` |
+| 독립 보안 점검 | `/aegis` · Codex `$aegis 로그인 권한` · `아이기스 운영` |
 | 비정합성 점검 | `/consistency-audit` |
 | 아틀라스 (부품 지도 전체 정리) | `/atlas` |
 | 이리스 (REST API·MCP 명세·구현·점검) | `/iris` |
@@ -283,6 +284,7 @@ claude plugin install voltagent-qa-sec
 | `skills/video-maker/` | 영상 요청 진입점 — Remotion(React/TSX)·HyperFrames(HTML/CSS/GSAP) 중 엔진 하나로 (캡처→)스크립트→음성(TTS)→컴포지션→자막→렌더, brief 유형(나레이션·모션 단편·앱 홍보), TTS 공급자 선택, 공통 asset·render QA |
 | `skills/flow-verifier/` | 프로세스 다이어그램 생성 → 구현 후 코드 흐름 검증 (mermaid-diagrams 연동, Chronos 통합) |
 | `skills/code-reviewer/` | 자동 코드 리뷰 |
+| `skills/aegis/` | 전체·항목별·운영 보안 점검과 근거 보고 |
 | `skills/consistency-audit/` | 기능별로 실제 진입점의 업무 규칙을 대조하는 읽기 전용 점검 |
 | `skills/atlas/` | TermSnap 부품 지도 정리. Mnemo와 확인 기록을 공유하고 `plan --gaps`로 지난 선택 범위 밖까지 누락 점검 |
 | `skills/vercel-react-best-practices/` | Vercel 45개 규칙 |

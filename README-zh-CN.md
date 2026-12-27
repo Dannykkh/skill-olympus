@@ -35,7 +35,7 @@ Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI**
 
 [快速开始](#快速开始) · [选择工作流](#选择工作流) · [CLI 支持](#cli-支持) · [English 详细版](README.md)
 
-> Olympus 不是把大量提示词全部塞进上下文。默认只公开 21 个清晰入口，底层 77 个
+> Olympus 不是把大量提示词全部塞进上下文。默认只公开 22 个清晰入口，底层 77 个
 > source-only 模块会在真正需要时通过目录读取。
 
 ---
@@ -51,8 +51,8 @@ Skill Olympus 面向使用 **Claude Code**、**Codex CLI**、**Antigravity CLI**
 | **跨会话保留记忆** | `mnemo` 通过标签和证据查找对话上下文，整理现有记忆，并通过交接延续工作 |
 | **保持较小的启动上下文** | 少量入口只在需要时加载 source-only 模块 |
 
-仓库公开跟踪 104 个技能源。默认 allowlist 包含 21 个通用入口和 6 个运行时适配器，共 27 个；
-集成 CLI 会启用 23 或 24 个，skills-only 主机会启用 21 个，其余 77 个保持 source-only。
+仓库公开跟踪 105 个技能源。默认 allowlist 包含 22 个通用入口和 6 个运行时适配器，共 28 个；
+集成 CLI 会启用 24 或 25 个，skills-only 主机会启用 22 个，其余 77 个保持 source-only。
 
 ---
 
@@ -193,7 +193,7 @@ slash 命令，请用自然语言指定。已确认安装文件与源文件一�
 
 ### OpenClaw 和 Hermes Agent：skills-only 安装
 
-专用安装器会安装 21 个通用用户入口和 77 个 source-only 模块，不会安装插件、hooks、
+专用安装器会安装 22 个通用用户入口和 77 个 source-only 模块，不会安装插件、hooks、
 Mnemo、MCP、自定义智能体，也不会安装五个集成 CLI 的专用适配器。
 
 ```powershell
@@ -280,6 +280,7 @@ Chronos 的 `Complete` 要求所有需求均有证据且验证通过；`Blocked`
 | 没有预先设计就直接推进 | `/agent-team "添加 CSV 导出"`（自由模式） | 调研、任务拆分、实现、验证 |
 | 重新设计 UI | `/aphrodite` | 先渲染并检验线框图，再完成 Experience Contract、视觉方向与实现 |
 | 对照设计验收实现 | `/argos` | 基于证据的符合或不符合判定 |
+| 单独检查安全措施 | `/aegis`、`$aegis 登录 权限`（Codex）、`/aegis 运维` | 对照现有防护设置与验证记录，报告结论、依据和优先措施，不修改文件 |
 | 核对同一功能在不同入口的业务规则 | `/consistency-audit 恢复会话` | 列出相同条件下结果不同的入口及重复实现的规则，附上输入和代码位置 |
 | 修复直到 QA 通过 | `/minos` | Playwright 测试和修复日志 |
 | 持续逐项修复 | `/chronos` | 审计日志、验证结果、可恢复状态 |
@@ -365,9 +366,15 @@ node --test scripts/tests/*.test.js
 
 ---
 
-**最后更新：** 2026-11-22
+**最后更新：** 2026-12-27
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## [v8.1.0](CHANGELOG.md#810---2026-12-27) — 使用 Aegis 单独检查安全措施
+
+运行 `/aegis` 即可用 [Aegis](skills/aegis/SKILL.md) 检查当前项目，也可以用 `/aegis DB 上传` 或 `/aegis 运维` 限定范围。在 Codex 中，使用 `$aegis 登录 权限` 可对照现有测试记录，确认登录用户只能查阅获准访问的数据、修改获准更改的字段。
+
+Aegis 根据官方建议核对配置、测试和部署记录，分别列出已确认的问题、缺少证据的项目和优先措施。它不会修改文件或向目标服务器发送请求。升级时请先获取最新代码，运行 `install.bat` 或 `bash install.sh`，然后重启 CLI。
 
 ## v8.0.0 — 实现统一由 Poseidon 负责
 

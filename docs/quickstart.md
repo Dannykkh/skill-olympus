@@ -42,7 +42,7 @@ bash ./install-openclaw.sh
 bash ./install-hermes.sh
 ```
 
-각 호스트에는 공통 활성 스킬 21개와 공개 source-only 모듈 77개가 설치됩니다. 기존 네 CLI용
+각 호스트에는 공통 활성 스킬 22개와 공개 source-only 모듈 77개가 설치됩니다. 기존 네 CLI용
 런타임 어댑터, 플러그인, 훅, Mnemo, MCP, 사용자 정의 에이전트는 포함하지 않습니다.
 
 ### 기존 설치 업데이트
@@ -57,7 +57,7 @@ git pull
 macOS/Linux에서는 `git pull && ./install.sh`을 실행합니다. `--uninstall` 후 재설치는 설치가
 깨졌거나 Olympus가 관리하는 훅·MCP 등록까지 처음부터 다시 구성할 때만 사용합니다.
 
-source-only는 삭제되거나 구버전으로 남은 스킬이 아니라, 현재 원본을 자동 탐색 레지스트리 밖의 카탈로그 경로에 보관하는 상태입니다. 공개 추적 스킬 소스 106개는 기본 allowlist 합집합 27개(사용자 진입점 21개 + 런타임 어댑터 6개)와 source-only 내부·선택 모듈 79개로 나뉩니다. 런타임 전용 어댑터를 제외한 카탈로그 가용량은 Codex와 Antigravity 각각 102개(활성 23 + source-only 79), Claude 103개(활성 24 + source-only 79), OpenClaw과 Hermes Agent 각각 100개(활성 21 + source-only 79)입니다. 이는 파일·카탈로그 가용량이지 모든 선택 의존성과 런타임 분기의 실행 인증 수가 아닙니다. Grok의 논리 정책은 102개지만 실제 설치 표면은 Claude 공유 디렉터리의 활성 24개를 읽습니다. 내부 전용 `deploymonitor`는 로컬에만 있고 공개 배포에서 제외됩니다. 활성 하네스는 필요한 내부 모듈을 카탈로그의 정확한 경로에서 직접 읽습니다. 사용자가 source-only 기능을 자연어로 요청해도 같은 방식으로 정확한 `SKILL.md`를 찾아 적용하며, 해당 이름의 slash 호출이 필요할 때만 `--include-source-only-skills`로 활성화합니다. Olympus 사용자 정의 에이전트는 기본 등록 0개이고 참고 소스 42개는 모두 source-only입니다. 일반 분업은 통합 CLI의 네이티브 서브에이전트를 사용하며, 에이전트를 활용하는 스킬은 읽기 전용 탐색자와 쓰기 작업자를 구분하고 공유 상태는 메인 컨텍스트가 소유합니다.
+공통 진입점 22개에 CLI별 어댑터가 추가됩니다. 설치 후 Claude는 25개, Codex와 Antigravity는 각각 24개가 활성화됩니다. Grok과 OpenCode는 Claude의 설치본을 공유합니다. 공개 source-only 모듈 77개는 각 CLI의 `SKILLS-CATALOG.md`에 표시된 원본 경로에서 읽습니다. 내부 모듈을 자연어로 요청할 때도 같은 경로를 사용합니다. 내부 모듈까지 직접 호출해야 할 때만 `--include-source-only-skills`를 사용합니다. [설치 범위](../SETUP.md)를 참고하세요.
 
 ---
 
@@ -115,6 +115,7 @@ source-only는 삭제되거나 구버전으로 남은 스킬이 아니라, 현�
 
 | 요청 | 설명 |
 |------|------|
+| `아이기스 로그인 권한` | `/aegis`(Codex `$aegis`)로 원하는 영역만 읽기 전용 점검. 범위를 생략하면 전체 점검 |
 | `코드 리뷰해줘` | CLI 네이티브 리뷰를 우선 사용하고 필요하면 카탈로그의 source-only `code-reviewer` 정책 모듈을 직접 읽음 |
 | `테스트 실행해줘` | 프로젝트에 설정된 테스트 명령 실행 |
 | `TDD로 구현해줘` | 네이티브 Red-Green-Refactor 루프 사용. `test-driven-development` 참고서는 기본 source-only |

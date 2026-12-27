@@ -36,7 +36,7 @@ Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Bui
 [설치 변경 범위](#설치-전에-무엇이-바뀌나요) · [스킬 안전 점검](#스킬-안전-점검) · [빠른 시작](#빠른-시작) · [상황에 맞는 워크플로우](#상황에-맞는-워크플로우) · [CLI 지원](#크로스-cli-지원) · [전체 스킬](#구성-요소)
 
 > Olympus는 프롬프트 100개를 한꺼번에 싣는 모음집이 아닙니다. 기본 탐색에는 집중된 진입점
-> 21개만 두고, 저수준 모듈은 필요할 때 source 카탈로그에서 읽습니다. 통합 CLI의 네이티브
+> 22개만 두고, 저수준 모듈은 필요할 때 source 카탈로그에서 읽습니다. 통합 CLI의 네이티브
 > 에이전트, 리뷰 엔진, 태스크 기능은 그대로 사용합니다.
 
 ---
@@ -52,7 +52,7 @@ Skill Olympus는 **Claude Code**, **Codex CLI**, **Antigravity CLI**, **Grok Bui
 | **세션을 넘어가는 기억** | `mnemo`가 태그와 근거로 대화 맥락을 찾고, 기존 기억을 정비하며, 핸드오프로 작업을 이어감 |
 | **작은 시작 컨텍스트** | 소수의 활성 진입점이 필요할 때만 source-only 모듈 77개로 라우팅 |
 
-**공개 추적 스킬 소스 104개(기본 allowlist 합집합 27개 = 사용자 진입점 21개 + 런타임 어댑터 6개, 통합 표면별 활성 23개 또는 24개, skills-only 호스트 활성 21개, source-only 내부·선택 모듈 77개) · 사용자 정의 에이전트 없음(네이티브 서브에이전트 + 스킬) · 훅 9개 · 통합 CLI 4개 + Devin Mnemo 호환 + skills-only 호스트 2개 · 신화 1개**
+**공개 추적 스킬 소스 105개(기본 allowlist 합집합 28개 = 사용자 진입점 22개 + 런타임 어댑터 6개, 통합 표면별 활성 24개 또는 25개, skills-only 호스트 활성 22개, source-only 내부·선택 모듈 77개) · 사용자 정의 에이전트 없음(네이티브 서브에이전트 + 스킬) · 훅 9개 · 통합 CLI 4개 + Devin Mnemo 호환 + skills-only 호스트 2개 · 신화 1개**
 
 ---
 
@@ -220,7 +220,7 @@ Gemini·xAI를 기본 대상으로 삼습니다. 기존 프로젝트 구조에�
 
 ### OpenClaw·Hermes Agent skills-only 설치
 
-아래 진입점은 사용자용 공통 스킬 21개와 source-only 모듈 77개를 설치합니다. 플러그인,
+아래 진입점은 사용자용 공통 스킬 22개와 source-only 모듈 77개를 설치합니다. 플러그인,
 훅, Mnemo, MCP, 사용자 정의 에이전트, 기존 다섯 CLI용 런타임 어댑터는 설치하지 않습니다.
 
 ```powershell
@@ -452,6 +452,10 @@ Owner Decision Brief를 남기고, 단계·재개가 바뀌어도 원래 재시�
 
 ## 최근 변경
 
+**[v8.1.0](CHANGELOG.md#810---2026-12-27)**에서 [아이기스](skills/aegis/SKILL.md)로 보안만 따로 점검할 수 있습니다. `/aegis`로 현재 프로젝트 전체를 확인하거나, `아이기스 DB 업로드`, `아이기스 운영`처럼 범위를 고르세요. Codex에서는 `$aegis 로그인 권한`으로 로그인 후 타인 정보가 노출되지 않고 역할과 소유자가 보호되는지 기존 검증 기록을 대조합니다.
+
+아이기스는 파일을 수정하거나 대상 서버에 요청을 보내지 않습니다. 설정과 기존 테스트·배포 기록을 공식 예방 권고와 대조해 확인된 실패, 근거가 부족한 항목, 우선 조치를 보고합니다. 설치본을 업데이트하려면 최신 소스를 받은 뒤 `install.bat` 또는 `bash install.sh`를 실행하고 CLI를 다시 시작하세요.
+
 **[v8.0.0](CHANGELOG.md#800---2026-12-27)**부터 **구현은 포세이돈 하나로** 합니다. 설계가 없어도 `/agent-team "CSV 내보내기 만들어줘"`라고 하면 조사와 제안부터 한 뒤, 설계가 있을 때와 같은 웨이브로 구현합니다. 따로 있던 다이달로스 스킬(`workpm`)과 Orchestrator MCP 서버, `pmworker` 터미널 방식은 없앴습니다. "다이달로스로 …"라고 불러도 포세이돈이 받습니다.
 
 체크아웃을 업데이트한 뒤 `install.bat` 또는 `bash install.sh`를 다시 실행하세요. 옛 서버와 그것을 가리키는 등록을 치우고, 직접 만든 `orchestrator` 등록은 그대로 둡니다. 여러 CLI를 한 작업 보드에서 함께 돌려야 한다면 v7.24.0을 계속 쓰세요.
@@ -610,6 +614,7 @@ Codex 설치본으로 격리된 worker 사례 3개(순차 중복·동시 전달�
 | 코드가 설계와 맞는지 검사하기 | `/argos` | 근거가 연결된 준공검사 보고서 |
 | REST API나 MCP 서버만 따로 설계·구현·점검하기 | `/iris` 또는 `이리스` | 새로 쓰거나 코드에서 거꾸로 만든 `api-spec.md`·`mcp-spec.md`, 테스트를 갖춘 구현, 실제 호출을 곁들인 명세↔코드 점검. MCP는 도구별 정의와 Code Mode(`search`+`execute`) 중 선택 |
 | TermSnap 코드맵이 있는 프로젝트의 부품 지도 작성·누락 점검 | `부품 지도 전체 정리해줘` 또는 `/atlas` | 부품의 책임과 함께 고칠 사항을 담은 `codemap/component-map.json`. [Mnemo 인계와 공유하는 확인 기록](skills/mnemo/references/component-map.md#아틀라스와-확인-기록-공유)으로 미확인·변경 파일만 다시 읽음 |
+| 보안만 독립 점검 | `/aegis`, `$aegis 로그인 권한`(Codex), `아이기스 운영` | 기존 방어 설정과 검증 기록을 대조해 판정·근거·우선 조치를 대화로 보고 |
 | 기존 기능의 비정합성 점검 | `세션 재개 기능 비정합성 점검해줘` 또는 `/consistency-audit 세션 재개` | 같은 조건에서 결과가 달라지는 경로와 따로 구현한 업무 규칙을 코드 위치와 함께 보고 |
 | 브라우저·API 테스트를 통과시키기 | `/minos` | Playwright 테스트와 제한된 수정 반복 |
 | 측정 가능한 조건까지 계속 고치기 | `/chronos` | 재개 가능한 감사 로그, 검증된 수정 또는 정직한 막힘 브리프 |
@@ -807,7 +812,7 @@ Windows는 `install.bat`, macOS/Linux는 `bash install.sh`로 갱신합니다. [
 
 | 기능 | Claude Code | Codex CLI | Antigravity CLI | Grok Build | OpenCode |
 |------|------------|-----------|------------|------------| --- |
-| 스킬 | `~/.claude/skills/`에 24개 | `~/.codex/skills/`에 23개 | `~/.gemini/antigravity-cli/skills/`에 23개 | Claude 호환 계층의 같은 24개 | Claude 공유 24개 |
+| 스킬 | `~/.claude/skills/`에 25개 | `~/.codex/skills/`에 24개 | `~/.gemini/antigravity-cli/skills/`에 24개 | Claude 호환 계층의 같은 25개 | Claude 공유 25개 |
 | 사용자 정의 에이전트 | 기본 없음(source opt-in 시 `~/.claude/agents/`) | 기본 없음; 활성 정의는 `.toml`만 | 기본 없음(source opt-in 시 `~/.gemini/config/agents/`) | Olympus 기본 등록 없음 | 기본 없음 |
 | 메모리 (므네모) | save-response 훅 | save-turn 훅 | native `Stop` 훅 | grok-mnemo 훅 | opencode-mnemo 플러그인 |
 | 오답노트/학습 | save-tool-use 훅 | save-turn 훅 | turn 단위 `Stop` 훅 | grok-mnemo 훅 | 완료 턴 관찰 |
@@ -834,8 +839,8 @@ Devin CLI 3000.11.3의 Windows 실제 턴으로 확인했으며 macOS·Linux 런
 | [Cursor](https://prod.cursor.com/docs/skills) | 로컬 Claude·Codex 스킬 디렉터리를 호환 소스로 읽음 | 전용 설치 정책, 별칭, 훅/Mnemo, MCP, Cursor 내장 기능과의 중복 감사 |
 | [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) | 표준 프로젝트·개인 Agent Skills 지원 | 현재 전역 Claude 설치 경로는 Copilot 개인 경로가 아님; 설치기·별칭·훅/Mnemo·오케스트레이션 어댑터 없음 |
 | [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) | Agent Skills 구현, Claude·Codex 경로를 설정으로 추가 가능 | 기본 설치 대상·런타임 어댑터 없음; 명시 호출 형식은 Pi의 `/skill:<name>` |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*`가 `~/.hermes`에 활성 스킬 21개와 source 카탈로그 설치 | Olympus 별칭·플러그인/훅/Mnemo·MCP·오케스트레이션 매핑 없음 |
-| [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*`가 `~/.openclaw`에 활성 스킬 21개와 source 카탈로그 설치 | 플러그인 패키징·Olympus 별칭·훅/Mnemo·MCP·네이티브 서브에이전트 검증 없음 |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*`가 `~/.hermes`에 활성 스킬 22개와 source 카탈로그 설치 | Olympus 별칭·플러그인/훅/Mnemo·MCP·오케스트레이션 매핑 없음 |
+| [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*`가 `~/.openclaw`에 활성 스킬 22개와 source 카탈로그 설치 | 플러그인 패키징·Olympus 별칭·훅/Mnemo·MCP·네이티브 서브에이전트 검증 없음 |
 
 따라서 정확한 짧은 문구는 **Claude Code, Codex CLI, Antigravity CLI, Grok Build, OpenCode에서 통합 지원;
 Devin CLI에서 Claude 스킬 호환과 자체 Mnemo 대화 저장; OpenClaw과 Hermes Agent에서 skills-only
@@ -847,10 +852,10 @@ skills-only `sync-portable-skills.js`가 처리합니다.
 Codex 스킬은 기본적으로 전역에만 설치해 이 저장소의 `.agents/skills`와 중복 탐색되지
 않습니다. 격리된 프로젝트 미러 테스트가 필요할 때만
 `node scripts/sync-codex-assets.js --include-project-skills`를 사용합니다. 모든 런타임은
-기본 거부 allowlist를 사용합니다. 런타임 전체 합집합은 사용자 진입점 21개와
-`agent-team`·`mnemo` 어댑터 6개를 합친 27개입니다. 각 런타임은 호환되지 않는 어댑터
-3개 또는 4개를 제외해 Claude 24개, Codex/Antigravity/독립 Grok·OpenCode 23개를 활성화하며,
-Grok과 OpenCode는 설치 후 Claude의 공유 24개를 읽습니다. 공개 source-only 모듈 77개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
+기본 거부 allowlist를 사용합니다. 런타임 전체 합집합은 사용자 진입점 22개와
+`agent-team`·`mnemo` 어댑터 6개를 합친 28개입니다. 각 런타임은 호환되지 않는 어댑터
+3개 또는 4개를 제외해 Claude 25개, Codex/Antigravity/독립 Grok·OpenCode 24개를 활성화하며,
+Grok과 OpenCode는 설치 후 Claude의 공유 25개를 읽습니다. 공개 source-only 모듈 77개의 정확한 경로는 `SKILLS-CATALOG.md`에 기록합니다.
 Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Claude와 Codex는 각 홈의 `.olympus/source-skills/`에 보관합니다. Grok과 OpenCode는 Claude의 사본을 읽습니다. source-only 전체 활성화는
 `--include-source-only-skills`, 기존 코딩 가이드 8개만 추가 활성화는 `--include-broad-coding-skills`를 사용합니다. source-only는 자연어 요청으로 카탈로그에서 읽을 수 있고, 일부 CLI가 미등록 slash를 모델 전달 전에 거부하므로 네이티브 `/스킬명` 메뉴가 필요할 때는 전체 opt-in을 사용합니다.
 이 저장소의 스킬 소스와 이름이 같은 설치 디렉터리는 설치기가 관리하므로 동기화 때 교체·제거될 수 있고, 이름이 다른 로컬 스킬은 보존됩니다. 설치 사본을 직접 수정하지 말고 저장소 원본을 수정하거나 별도 이름을 사용하세요.
@@ -892,7 +897,7 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 
 ## 구성 요소
 
-### 스킬 소스 (104개, 기본 합집합 27개, 설치 표면별 활성 23개 또는 24개)
+### 스킬 소스 (105개, 기본 합집합 28개, 설치 표면별 활성 24개 또는 25개)
 
 아래 표는 시작 시 레지스트리가 아니라 소스 목록입니다. 저빈도 문서 형식 도구, 서비스 통합, 프레임워크 레시피, 생성기는 명시 호출하거나 opt-in 설치하기 전까지 source-only로 남습니다.
 
@@ -903,7 +908,7 @@ Antigravity는 `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`에, Cl
 | **프론트엔드** | react-dev, frontend-design, theme-factory, stitch, seo-audit, ui-ux-auditor, data-visualization + 5개 | 9 팔레트, 47 폰트 페어링, 84 스타일, 테마 14종(한글 4종), SEO+AEO+GEO 2축 점수 감사(검색/AI 가시성), 차트 선택 가이드 |
 | **개발** | iris, docker-deploy, database-schema-designer, deprecation-and-migration, documentation-and-adrs, social-login, code-reviewer + 7개 | REST API·MCP 명세→구현→점검(이리스), Docker, DB 설계, ADR, 마이그레이션, 소셜 로그인, 코드 품질 |
 | **비즈니스** | biz-strategy, ceo, estimate, okr, daily-meeting-update | CEO 코칭, 견적서, OKR, 스탠드업 |
-| **테스트** | minos, auto-continue-loop, flow-verifier, consistency-audit, themis + 3개 | 업무 규칙 비정합성 점검, 크로노스 루프, Playwright QA, 개인정보처리방침 생성(테미스) |
+| **테스트** | minos, auto-continue-loop, flow-verifier, consistency-audit, aegis, themis + 3개 | 업무 규칙 비정합성 점검, 크로노스 루프, Playwright QA, 개인정보처리방침 생성(테미스) |
 | **메모리** | mnemo, devin-mnemo, memory-compact, project-gotchas, memory-distill, recipe, atlas | TermSnap 부품 지도 전체 정리(아틀라스), 3계층 메모리, Devin 대화 저장 훅, raw 정제(rebuild), 프로젝트를 넘나드는 코드 레시피(`recipe.md` + 실행되는 견본, 개인 `~/code-recipes`) |
 | **문서** | mermaid-diagrams, diagram-design, marp-slide, docx, pdf, draw-io, domain-dictionary + 3개 | 다이어그램, 에디토리얼 다이어그램 렌더링(.mmd → 브랜드 HTML+SVG, cathrynlavery/diagram-design MIT 벤더링), 프레젠테이션, 문서, 도메인 용어사전 |
 | **메타** | autoresearch, skill-judge, manage-skills, plugin-forge, release-notes + 3개 | 스킬 자동 최적화 (Hill Climbing, holdout 입력으로 최종 판정), 관리, 릴리즈 |
@@ -1052,4 +1057,4 @@ ISO/IEC 25023(품질 측정), 25041(품질 평가 지침), 25051(제품·문서 
 
 ---
 
-**마지막 업데이트:** 2026-11-22
+**마지막 업데이트:** 2026-12-27

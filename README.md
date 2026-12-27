@@ -35,7 +35,7 @@ evidence report. Olympus treats running out of turns as incomplete, not success.
 
 [Installation impact](#before-installing-what-changes) · [Skill safety](#skill-safety-check) · [Quick start](#quick-start) · [Choose a workflow](#choose-a-workflow) · [CLI support](#cross-cli-support) · [Browse all skills](#whats-inside)
 
-> Olympus is not a prompt dump. Twenty-one focused entry points stay discoverable by default; lower-level
+> Olympus is not a prompt dump. Twenty-two focused entry points stay discoverable by default; lower-level
 > modules remain available through a source catalog, while each integrated CLI keeps its native agents,
 > review engine, and task primitives.
 
@@ -52,7 +52,7 @@ evidence report. Olympus treats running out of turns as incomplete, not success.
 | **Memory across sessions** | `mnemo` recalls conversational context from tags and evidence, keeps existing memories current, and supports resumable handoffs |
 | **Less prompt noise** | A small active registry routes into 77 source-only modules only when the work needs them |
 
-**104 public skill sources (default allowlist union: 27 = 21 user entry points + 6 runtime adapters; 23 or 24 active per integrated surface, 21 on skills-only hosts, 77 source-only internal/optional modules) · no custom agents (native subagents + skills) · 9 hooks · 4 integrated CLIs + Devin Mnemo compatibility + 2 skills-only hosts · 1 mythology**
+**105 public skill sources (default allowlist union: 28 = 22 user entry points + 6 runtime adapters; 24 or 25 active per integrated surface, 22 on skills-only hosts, 77 source-only internal/optional modules) · no custom agents (native subagents + skills) · 9 hooks · 4 integrated CLIs + Devin Mnemo compatibility + 2 skills-only hosts · 1 mythology**
 
 ---
 
@@ -221,7 +221,7 @@ the source; live provider calls and model-driven execution in all five CLIs rema
 
 ### OpenClaw and Hermes Agent: skills-only install
 
-These entry points install the 21 portable user-facing skills plus the 77 source-only modules. They
+These entry points install the 22 portable user-facing skills plus the 77 source-only modules. They
 do not install plugins, hooks, Mnemo, MCP, custom agents, or the existing four-CLI runtime adapters.
 
 ```powershell
@@ -453,6 +453,10 @@ and her remembering crosses every session, every CLI, every dawn.
 
 ## Recent changes
 
+**[v8.1.0](CHANGELOG.md#810---2026-12-27)** adds [Aegis](skills/aegis/SKILL.md) for standalone security reviews. Run `/aegis` for the current project, `/aegis DB uploads` for selected controls, or `/aegis operations` for deployment and recovery records. In Codex, try `$aegis login permissions` to review evidence that signed-in users can access only the records and fields their role permits.
+
+Aegis compares settings and existing test and deployment records with official guidance. It reports confirmed failures, gaps in evidence and priority actions without editing files or sending requests to the target service. To upgrade, update your checkout, run `install.bat` or `bash install.sh`, and restart your CLI.
+
 **[v8.0.0](CHANGELOG.md#800---2026-12-27)** makes **Poseidon the single way to build**. `/agent-team "add CSV export"` now works without a design: it researches and proposes first, then runs the same waves as a planned build. The separate Daedalus skill (`workpm`) and the Orchestrator MCP server with its `pmworker` terminals are gone. Asking for Daedalus by name reaches Poseidon.
 
 Update the checkout and rerun `install.bat` or `bash install.sh`. This removes the old server and the registration that points to it, and keeps an `orchestrator` entry you wrote for your own server. If you still need several CLIs on one task board, stay on v7.24.0.
@@ -611,6 +615,7 @@ without silently adding the optional business, CEO, or documentation stages.
 | Verify code against the plan | `/argos` | Evidence-linked construction inspection report |
 | Design, build, or check a REST API or MCP server on its own | `/iris` | `api-spec.md`/`mcp-spec.md` (new or reverse-engineered from code), the implementation with tests, and a spec-vs-code check with real calls; MCP picks per-tool definitions or Code Mode (`search`+`execute`) |
 | Build or audit a TermSnap component map in a project with `codemap/` | `/atlas` | `codemap/component-map.json` with responsibilities and related changes. Atlas [shares file reviews with Mnemo handoffs](skills/mnemo/references/component-map.md#아틀라스와-확인-기록-공유) and assigns only unreviewed or changed files |
+| Review security controls separately | `/aegis`, `$aegis login permissions` (Codex), `/aegis operations` | Compares existing evidence with expected protections and reports gaps and next steps without changing files |
 | Compare a feature’s rules across entry points | `/consistency-audit session resume` | A read-only report of conflicting results and duplicated rules, with the inputs and source locations that show them |
 | Make browser and API tests pass | `/minos` | Playwright tests and bounded repair cycles |
 | Keep fixing until a measurable condition is met | `/chronos` | Resumable audit log, verified fixes, or an honest blocker brief |
@@ -814,7 +819,7 @@ The five runtimes below have installer targets and dedicated adapters.
 
 | Feature | Claude Code | Codex CLI | Antigravity CLI | Grok Build | OpenCode |
 |---------|------------|-----------|------------|------------| --- |
-| Skills | 24 active in `~/.claude/skills/` | 23 active in `~/.codex/skills/` | 23 active in `~/.gemini/antigravity-cli/skills/` | same 24 from Claude compatibility layer | 24 shared via Claude |
+| Skills | 25 active in `~/.claude/skills/` | 24 active in `~/.codex/skills/` | 24 active in `~/.gemini/antigravity-cli/skills/` | same 25 from Claude compatibility layer | 25 shared via Claude |
 | Custom agents | none by default (`~/.claude/agents/` only on opt-in) | none by default; Codex requires `.toml` | none by default (`~/.gemini/config/agents/` only on opt-in) | none from Olympus by default | none |
 | Memory (Mnemo) | save-response hook | save-turn hook | native `Stop` hook | grok-mnemo hook | opencode-mnemo plugin |
 | Gotchas/Learned | save-tool-use hook | save-turn hook | turn-level `Stop` hook | grok-mnemo hook | completed turns |
@@ -842,8 +847,8 @@ permissions, subagent delegation, or completion loop behave the same way.
 | [Cursor](https://prod.cursor.com/docs/skills) | Reads local Claude and Codex skill directories as compatibility sources | Dedicated install policy, aliases, hooks/Mnemo, MCP, and overlap audit against Cursor built-ins |
 | [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) | Supports standard project and personal Agent Skills | The current global Claude install is not a Copilot personal root; installer, aliases, hooks/Mnemo, and orchestration adapters are absent |
 | [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) | Implements Agent Skills and can be configured to read Claude/Codex roots | No default install target or runtime adapter; explicit invocation uses Pi's `/skill:<name>` form |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*` installs 21 active skills and the source catalog under `~/.hermes` | Olympus aliases, plugins/hooks/Mnemo, MCP, and orchestration mapping are absent |
-| [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*` installs 21 active skills and the source catalog under `~/.openclaw` | Plugin packaging, Olympus aliases, hooks/Mnemo, MCP, and native-subagent verification are absent |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/work-with-skills.md) | `install-hermes.*` installs 22 active skills and the source catalog under `~/.hermes` | Olympus aliases, plugins/hooks/Mnemo, MCP, and orchestration mapping are absent |
+| [OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md) | `install-openclaw.*` installs 22 active skills and the source catalog under `~/.openclaw` | Plugin packaging, Olympus aliases, hooks/Mnemo, MCP, and native-subagent verification are absent |
 
 The accurate short claim is therefore: **integrated on Claude Code, Codex CLI, Antigravity CLI, Grok Build, and
 OpenCode; Claude skill compatibility and native Mnemo conversation capture on Devin CLI; skills-only
@@ -856,9 +861,9 @@ and the skills-only `sync-portable-skills.js`.
 Codex skills install globally only by default, avoiding duplicate discovery from this repo's
 `.agents/skills`; use `node scripts/sync-codex-assets.js --include-project-skills` only for an
 isolated project-mirror test. All runtimes use a fail-closed skill allowlist. Its cross-runtime union
-contains 27 skills: 21 user entry points and 6 `agent-team`/`mnemo` adapters. Each runtime excludes
-3 or 4 incompatible adapters, leaving Claude with 24 active skills and Codex/Antigravity/standalone Grok
-with 23; Grok and OpenCode read Claude's shared 24. The catalog lists the exact path to each of the 77
+contains 28 skills: 22 user entry points and 6 `agent-team`/`mnemo` adapters. Each runtime excludes
+3 or 4 incompatible adapters, leaving Claude with 25 active skills and Codex/Antigravity/standalone Grok
+with 24; Grok and OpenCode read Claude's shared 25. The catalog lists the exact path to each of the 77
 source-only modules. Antigravity keeps them under `~/.gemini/antigravity-cli/skills/.olympus/source-skills/`.
 Claude and Codex use `.olympus/source-skills/` under their respective homes and Grok and OpenCode read the Claude copy. Activate every compatible source-only skill with `--include-source-only-skills`,
 or only the legacy eight coding guides with `--include-broad-coding-skills`. Source-only skills can be
@@ -905,7 +910,7 @@ Includes deterministic gotcha/learned capture:
 
 ## What's Inside
 
-### Skill sources (104; default union 27, 23 or 24 active per installed surface)
+### Skill sources (105; default union 28, 24 or 25 active per installed surface)
 
 The table is the source inventory, not the startup registry. Low-frequency format tools, provider integrations, framework cookbooks, and generators remain source-only until explicitly invoked through the catalog or installed with the opt-in flag.
 
@@ -916,7 +921,7 @@ The table is the source inventory, not the startup registry. Low-frequency forma
 | **Frontend** | react-dev, frontend-design, theme-factory, stitch, seo-audit, ui-ux-auditor, data-visualization + 5 more | 9 palettes, 47 font pairings, 84 styles, 14 themes (4 Hangul), SEO+AEO+GEO dual-score audit (search / AI visibility), chart selection guide |
 | **Development** | iris, docker-deploy, database-schema-designer, deprecation-and-migration, documentation-and-adrs, social-login, code-reviewer + 7 more | REST API and MCP spec → build → check (Iris), Docker, DB design, ADR, migration, social login, code quality |
 | **Business** | biz-strategy, ceo, estimate, okr, daily-meeting-update | CEO coaching, cost estimation, OKR, standup |
-| **Testing** | minos, auto-continue-loop, flow-verifier, consistency-audit, themis + 3 more | Business-rule consistency, Chronos loop, Playwright QA, privacy-policy generator (Themis) |
+| **Testing** | minos, auto-continue-loop, flow-verifier, consistency-audit, aegis, themis + 3 more | Business-rule consistency, Chronos loop, Playwright QA, privacy-policy generator (Themis) |
 | **Memory** | mnemo, devin-mnemo, memory-compact, project-gotchas, memory-distill, recipe, atlas | Whole-project TermSnap component map authoring (Atlas), 3-layer memory, Devin conversation hooks, raw distillation (rebuild), cross-project code recipes (`recipe.md` + runnable sample, private `~/code-recipes`) |
 | **Docs** | mermaid-diagrams, diagram-design, marp-slide, docx, pdf, draw-io, domain-dictionary + 3 more | Diagrams, editorial diagram rendering (.mmd → branded HTML+SVG, vendored from cathrynlavery/diagram-design MIT), presentations, documents, domain dictionary (DDD UL) |
 | **Meta** | autoresearch, skill-judge, manage-skills, plugin-forge, release-notes + 3 more | Skill auto-optimization (Hill Climbing, judged on holdout inputs), management, release |
@@ -1067,4 +1072,4 @@ Crash recovery, persistent data after restart, and database restoration **still 
 
 ---
 
-**Last Updated:** 2026-10-30
+**Last Updated:** 2026-12-27

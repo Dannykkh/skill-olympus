@@ -6,13 +6,13 @@
 
 ## Inventory
 
-- Local skill sources (including untracked): 105
+- Local skill sources (including untracked): 106
 - Repo root hooks (.ps1/.sh/.js): 23
-- Managed sync skills: 23
+- Managed sync skills: 24
 - Mirrored skill sources outside the active manifest: 78
 - Managed sync root hooks: 23
 - Managed Codex notify hooks: 6
-- Top-level skill directories with SKILL.md (including unmanaged): 37
+- Top-level skill directories with SKILL.md (including unmanaged): 38
 - Installed Codex agent source files (.md): 0
 - Installed Codex agent files (.toml): 0
 - Installed Codex hooks (total files): 44
@@ -48,13 +48,13 @@
 2. Codex supports [native hooks](https://learn.chatgpt.com/docs/hooks), including `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`.
    The Olympus `notify -> save-turn -> codex-hook-bridge` path runs after the turn. It cannot block a write in advance.
 3. 0 Codex-installed skills contain high-risk markers (vendor-only question tools, removed Claude team lifecycle calls, or non-portable question parameters).
-   Additional review markers: 7 installed skills, 16 sources outside the active manifest. Check catalog availability before using a source-only module.
+   Additional review markers: 8 installed skills, 16 sources outside the active manifest. Check catalog availability before using a source-only module.
 
 ## Compatibility Classification
 
 - The audit scans every Markdown file under each skill directory, not only `SKILL.md`.
 - Codex-installed skills with high-risk markers: 0
-- Codex-installed skills with review markers: 7
+- Codex-installed skills with review markers: 8
 - Sources outside the active manifest with markers: 16
 
 ### Installed Skills Needing Runtime Adapters
