@@ -32,14 +32,15 @@ function tableCells(line) {
 function rows(markdown, target, issue, section) {
   const ledger = target === 'checklist-status.md';
   const found = new Map();
-  let columns = { id: 0, status: 1, evidence: 2 };
+  let columns = { id: 0, status: 1, evidence: 2, notes: 4 };
   for (const clean of lines(markdown, !!section)) {
     const cells = tableCells(clean);
     if (ledger && clean.startsWith('|')) {
       const id = cells.findIndex(cell => /^(?:ID|AC(?: ID)?|관련 AC)$/i.test(cell));
       if (id >= 0) {
         columns = { id, status: cells.findIndex(cell => /^(?:상태|결과|최종 판정|status)$/i.test(cell)),
-          evidence: cells.findIndex(cell => /(?:증거|근거|evidence)$/i.test(cell)) };
+          evidence: cells.findIndex(cell => /(?:증거|근거|evidence)$/i.test(cell)),
+          notes: cells.findIndex(cell => /^(?:비고|notes?)$/i.test(cell)) };
         continue;
       }
     }
@@ -51,7 +52,11 @@ function rows(markdown, target, issue, section) {
       continue;
     }
     if (found.has(id)) issue(target, 'duplicate-ac', id);
-    found.set(id, ledger ? { status: cells[columns.status], evidence: cells[columns.evidence] } : clean);
+    found.set(id, ledger ? {
+      status: cells[columns.status],
+      evidence: cells[columns.evidence],
+      pending: /^재검증\s*대기\s*[:：]/.test(cells[columns.notes] ?? ''),
+    } : clean);
   }
   return found;
 }
@@ -127,8 +132,8 @@ function checkPlan(sibling, issue) {
     for (const id of expected) {
       if (!list.has(id)) { issue(target, 'missing-ac', id); continue; }
       if (target === 'checklist-status.md') {
-        const { status, evidence } = list.get(id);
-        if (status !== 'proved' || !evidence ||
+        const { status, evidence, pending } = list.get(id);
+        if (pending || status !== 'proved' || !evidence ||
             /^(?:[-—]|N\/A|NOT RUN|UNVERIFIED|TODO|TBD|missing|weak|contradicted|미확인|미실행)$/i.test(evidence)) {
           issue(target, 'unproved', id);
         }

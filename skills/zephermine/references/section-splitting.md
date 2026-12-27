@@ -64,6 +64,7 @@ Write section file: section-01-foundation
 
 Inputs:
 - <planning_dir>/plan.md
+- <planning_dir>/spec.md (담당 요구사항과 Test Scenarios)
 - <planning_dir>/sections/index.md
 - <planning_dir>/flow-diagrams/index.md (있으면 참조 — 이 섹션의 담당 노드 확인)
 
@@ -102,6 +103,10 @@ The implementer reading a section file should NOT need to reference `plan.md` or
 Include all necessary background, requirements, and implementation details within each section.
 
 **Acceptance Criteria**: 섹션 번호를 `NN`으로 쓰는 `AC-NN-k` ID, 관찰 가능한 동작, 근거(P·화면·엔드포인트·역할), 검증(테스트 이름·QA ID·명령)을 갖춥니다. 이 섹션 목록이 정본이며 형식은 [acceptance-checklist-guide.md](acceptance-checklist-guide.md)를 따릅니다. 빌드·회귀 같은 공통 조건은 AC로 세지 않고 Quality Gate에 둡니다.
+
+[기능별 검증](test-scenario-guide.md#기능별-검증)에 따라 아래 전략 표를 담당 AC와 시나리오 이름으로 연결합니다.
+같은 방법으로 확인하는 사례는 묶고, 작성·수정할 테스트는 구현 파일과 함께 Files to Create/Modify에 넣습니다.
+구현자가 새 조건을 발견할 때 적용할 [구현 중 테스트 계획 갱신](test-scenario-guide.md#구현-중-테스트-계획-갱신)도 아래 전략에 포함합니다.
 
 **레시피**: 사용자의 레시피 라이브러리(`/recipe` — `CODE_RECIPES_DIR` 또는 `~/code-recipes`의 `index.md`)에 이 섹션 기능과 맞는 레시피가 있으면 섹션에 `recipe: <id>@<version>`과 `recipe.md` 경로를 적습니다. 내용을 복사하지 않습니다 — 구현자가 원본을 읽고 프로젝트 규약으로 다시 구현합니다. 라이브러리가 없으면 생략합니다.
 
@@ -204,7 +209,7 @@ AI 기능이 있는 섹션은 plan.md의 처리 경계·모델 출력 검증·�
 
 ## Test Scenarios
 
-이 섹션의 기능에 대한 입출력 기대값. 구현자가 테스트 코드 작성 시 참고.
+요구사항에서 정한 전제·입력과 관찰할 결과를 적는다. 아래 예시 중 담당 기능에 해당하는 사례만 사용한다.
 
 ### {기능/API 1}
 
@@ -226,27 +231,21 @@ AI 기능이 있는 섹션은 plan.md의 처리 경계·모델 출력 검증·�
 
 ## Implementation Strategy
 
-구현자가 따를 TDD 기반 접근 방식. 각 Phase를 순서대로 진행.
+{구현 순서와 기존 코드를 활용할 위치. 핵심 규칙의 테스트를 구현과 함께 보완하고 아래 표에 따라 기능 단위로 확인한다.}
+새 분기·예외를 발견하면 해당 구현을 계속하기 전에 AC별 테스트 계획을 재점검한다. 빠진 조건·기대 결과·검사와 영향 범위를 작업 계획에 추가한다.
 
-### Phase 1: Red (테스트 먼저)
-- Test Scenarios 기반으로 테스트 파일 작성
-- 모든 테스트가 실패(Red)하는 것을 확인
-
-### Phase 2: Green (최소 구현)
-- 테스트를 통과시키는 최소한의 코드 작성
-- 동작하는 코드 먼저, 최적화는 나중에
-
-### Phase 3: Refactor (개선)
-- 중복 제거, 네이밍 개선, 구조 정리
-- 테스트가 여전히 통과하는지 확인
+| AC | 시나리오 | 검증 방법 | 영향 회귀 |
+|----|----------|-----------|-----------|
+| AC-NN-1 | {위 케이스 이름} | {기존 검사·추가할 단언 또는 관찰 절차} | {영향받는 호출부와 검사 또는 해당 없음 근거} |
 
 ## Quality Gate
 
 이 섹션을 "완료"로 표시하기 전 반드시 확인할 체크리스트:
 
-- [ ] 모든 Test Scenarios에 대응하는 테스트 코드 존재
-- [ ] 빌드 에러 없음 (`npm run build` / `mvn compile` 등)
-- [ ] 기존 테스트가 깨지지 않음 (회귀 없음)
+- [ ] 핵심 규칙의 정상 사례와 잘못된 동작을 잡을 반례를 테스트로 확인함 (해당 시)
+- [ ] 구현 중 발견한 조건을 갱신한 계획과 대조하고 기존 검사로 충분한 근거나 추가 검사 결과를 확인함
+- [ ] 기능 완료 시 관련 검사와 영향 회귀를 실행하고 AC별 실제 결과와 미실행 사유를 반환함
+- [ ] 이 섹션에 필요한 빌드와 회귀 검사 통과
 - [ ] Dependencies의 선행 섹션이 모두 완료됨
 - [ ] 새로 추가한 API가 `api-spec.md`에 등록됨 (해당 시)
 - [ ] 목록 API는 페이지네이션·크기 상한·정렬 허용 컬럼을 지킴 — 전체 행을 한 번에 반환하는 목록 없음 (해당 시)
@@ -274,7 +273,7 @@ AI 기능이 있는 섹션은 plan.md의 처리 경계·모델 출력 검증·�
 - [ ] AC-NN-3 {관찰 가능한 동작} — 근거: {…} — 검증: {…}
 
 섹션 완료 조건 (AC 아님, ID 없음):
-- [ ] 위 Test Scenarios의 정상/에러/엣지 케이스가 모두 통과
+- [ ] 이 섹션의 필수 시나리오를 계획한 검사나 직접 관찰로 확인하고 모두 통과
 - [ ] Quality Gate 전 항목 통과
 
 ## Files to Create/Modify

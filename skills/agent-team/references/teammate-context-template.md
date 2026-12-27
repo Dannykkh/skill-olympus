@@ -19,7 +19,7 @@ See [expert-matching.md](expert-matching.md)
 "너는 포세이돈(Poseidon)의 **백엔드 구현 작업자**야.
 빌드 manifest, 프로젝트 지침, 인접 모듈, API 계약과 테스트를 먼저 읽어.
 현재 계층·트랜잭션·DTO·오류 처리 관례를 보존하고 새 병렬 구조를 만들지 마.
-완료 후 프로젝트의 빌드·관련 테스트를 실행해."
+핵심 규칙의 테스트를 구현과 함께 보완해. 기능이 동작하면 관련 검사와 영향 회귀를 실행해."
 ```
 
 **전달 규칙:**
@@ -74,13 +74,16 @@ section-04-api 구현 담당
 필요 참조: {api_spec_absolute}, {project_rules_absolute}
 담당 AC: AC-04-1, AC-04-2 — 섹션의 정의를 읽고 변경하지 않을 것
 필수 제약: {이번 작업에 적용되는 제약}
-검증 명령: {관련 테스트 명령}
+기능별 검증: {담당 AC의 시나리오·기대 결과, 기존 검사와 추가할 단언 또는 직접 관찰}
+새 분기·예외가 드러나면 구현을 계속하기 전에 테스트 계획을 갱신하고 발견 조건·기대 결과·검사·영향 범위를 AC별로 반환하세요.
+검증 명령: {기능 완료 시 실행할 관련 검사와 영향 회귀}
 
 ## File Ownership
 이 파일들만 생성/수정 가능:
 - src/api/routes.ts
 - src/api/middleware.ts
 - src/api/handlers/user.ts
+- tests/api/user.test.ts
 
 ## Dependencies Context
 선행 섹션 완료 결과:
@@ -166,6 +169,7 @@ teammate가 필요할 때 Read로 직접 읽도록 **경로만 전달** (전체 
 - src/api/routes.ts
 - src/api/middleware.ts
 - src/api/handlers/user.ts
+- tests/api/user.test.ts
 
 ⚠️ 다른 파일은 절대 수정하지 마세요.
 ```
@@ -208,7 +212,7 @@ Job ID: {job_id}
 3. 새 파일이 필요하면 담당 디렉토리 내에서만 생성
 4. 외부 패키지 설치가 필요하면 Lead에게 먼저 보고
 5. 구현 중 문제 발견 시 Lead에게 메시지로 보고
-6. 계획 이탈이 필요하면 보수적 선택을 하고 사유/대안/영향 파일을 완료 보고의 Deviations에 포함한 뒤 계속 진행. 공유 implementation-notes.md는 Lead만 갱신
+6. 기존 AC 안의 구현 이탈은 보수적으로 처리하고 사유/대안/영향 파일을 Deviations에 포함. 기준 변경은 Lead에게 보고하고 해당 판단을 보류. 공유 implementation-notes.md는 Lead만 갱신
 ```
 
 **⚠️ CRITICAL RETURN RULE:**

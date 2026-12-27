@@ -143,6 +143,51 @@ test("only definitions under Acceptance Criteria count, without fenced examples 
   assert.equal(check(dir, record), "UNVERIFIED");
 });
 
+test("a feature test plan and a passing unit check cannot clear an unrun required regression", t => {
+  const { dir, put, ledger } = setup(t);
+  const loadTable = file => {
+    const source = fs.readFileSync(path.resolve(__dirname, "../../skills", file), "utf8");
+    const table = source.match(/^\| (?:AC|ID) \|.*\r?\n\|[-|]+\|\r?\n\| AC-.*$/m);
+    assert.ok(table, `missing verification table in ${file}`);
+    return table[0].replace(/AC-\d\d-\d+/, "AC-01-1");
+  };
+  const plan = loadTable("zephermine/references/test-scenario-guide.md");
+  put("docs/p/sections/section-01-first.md", `## Implementation Strategy
+${plan}
+## Acceptance Criteria
+- [ ] AC-01-1 할인 후 금액이 5만 원 이상이면 무료 배송`);
+  const evidence = loadTable("agent-team/references/verification-protocol.md");
+  put("docs/p/checklist-status.md", evidence + "\n" + ledger.split("\n")[1]);
+  assert.deepEqual(preReport(dir).issues, [
+    { target: "checklist-status.md", code: "unproved", ac: "AC-01-1" },
+  ]);
+  put("docs/p/checklist-status.md", ledger.replace("test1", "배송비 경계와 할인 주문 합계 통과"));
+  assert.equal(preReport(dir).status, "READY_FOR_REPORT");
+});
+
+test("a newly discovered branch reopens only the affected AC even when the old result still says proved", t => {
+  const { dir, put, record } = setup(t);
+  const saveLedger = (note, evidence) => put("docs/p/checklist-status.md", [
+    "| ID | 비고 | 증거 | 상태 | 확인 |",
+    "|----|------|------|------|------|",
+    "| AC-01-1 | | original case | proved | earlier |",
+    `| AC-02-1 | ${note} | ${evidence} | proved | |`,
+  ].join("\n"));
+  saveLedger("`재검증 대기:` sensitive-content", "original retry case");
+  assert.deepEqual(preReport(dir).issues, [
+    { target: "checklist-status.md", code: "unproved", ac: "AC-02-1" },
+  ]);
+  assert.equal(check(dir, record), "UNVERIFIED");
+  put("docs/p/checklist-status.md", [
+    "| AC-01-1 | proved | original case | earlier | |",
+    "| AC-02-1 | proved | original retry case | earlier | 재검증 대기: 응답 유실 |",
+  ].join("\n"));
+  assert.equal(preReport(dir).status, "UNVERIFIED");
+  saveLedger("해결 이력 (재검증 대기: 응답 유실) — 재시도 시 한 번만 저장됨", "original retry case + retry-after-timeout PASS");
+  assert.equal(preReport(dir).status, "READY_FOR_REPORT");
+  assert.equal(check(dir, record), "VERIFIED");
+});
+
 test("escaped table pipes keep AC columns aligned and malformed links cannot match a valid prefix", t => {
   const { dir, put, ledger, state } = setup(t);
   const table = "| ID | 입력 | 관련 AC |\n|---|---|---|\n| QA-1 | A\\|B | ";

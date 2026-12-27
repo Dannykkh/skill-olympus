@@ -92,7 +92,7 @@ Healer는 "manual fix required"로 분류합니다.
 
 2. **품질 검증 작업**: 비기능 요구사항 + 코드 품질
    - 성능/보안/접근성 요구사항 충족 여부
-   - 테스트 커버리지
+   - 섹션의 `Test Scenarios`와 영향 회귀를 실제 단언·관찰에 대조한다. 정상 사례만 보거나 특정 예시값만 맞춰도 통과할 수 있는 핵심 규칙은 관련 AC와 누락 조건을 기록하고 최종 재점검에서 확인한다. 실행 여부는 Phase 2의 증거로 판단한다.
    - 타입 안전성
    - 문서화 상태
 
@@ -122,7 +122,7 @@ Scope: non-functional requirements, implementation source, and tests
 Writes: none
 
 1. Extract non-functional requirements from spec.md.
-2. Check performance, security, accessibility, test presence, type safety, and documentation.
+2. Check performance, security, accessibility, type safety, and documentation. Map key scenarios and affected callers to assertions or observations. Identify plausible wrong behavior those checks would miss.
 3. Return a table: item | status | file:line evidence or unverified reason.
 ```
 
@@ -389,7 +389,8 @@ ID 없는 항목은 원본 위치로 구분합니다. 중복 ID나 기대 결과
    삭제로 추정하지 않습니다. 정본 유실·중복 ID·출처 불명 행은 `UNVERIFIED`로 남기고 빈 장부나
    확인된 일부 행만으로 전체 통과를 선언하지 않습니다.
 3. 장부가 없으면 "이행 장부 없음"을 경고합니다. 누락 행과 기존 상태를 구분하고, 모든 유효 AC의
-   검증 열과 실제 증거를 확인합니다. Phase 2에서 같은 명령을 실행했다면 그 로그로 해당 assertion을
+   검증 열과 실제 증거를 확인합니다. 장부에 추가된 검사도 실제 변경의 분기·예외와 대조합니다.
+   재검증 대기 항목은 기존 결과만으로 통과시키지 않습니다. Phase 2에서 같은 명령을 실행했다면 그 로그로 해당 assertion을
    확인합니다. 이번 감리에서 아직 실행하지 않은 `proved`의 인용 검사·관찰은 허용 범위에서 재현합니다.
 4. 현재 증거로 충족하면 `proved`, 정적 확인만 있거나 인용 증거를 재현할 수 없으면 `weak`,
    증거가 없으면 `missing`, 반증이 있으면 `contradicted`입니다. 같은 AC의 다른 사례가 통과하거나

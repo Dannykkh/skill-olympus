@@ -43,6 +43,7 @@ description의 섹션·참조 절대경로를 직접 읽고 AC·필수 제약을
 담당 파일:
 - src/core/foundation.ts
 - src/core/types.ts
+- tests/core/foundation.test.ts
 
 📐 프로세스 도면: {diagram_path} (노드: {node_ids})
   - 해당 .mmd 파일을 Read로 읽고, 담당 노드의 로직을 구현해.
@@ -52,12 +53,12 @@ description의 섹션·참조 절대경로를 직접 읽고 AC·필수 제약을
 ⚠️ 규칙:
 1. 위 파일만 생성/수정할 것
 2. 다른 teammate의 파일은 절대 수정 금지
-3. 구현 완료 후 검증 증거를 Lead에게 반환. Task 상태 갱신과 완료 판정은 Lead가 담당
+3. 기능별 검증에 따라 새 분기·예외 발견 시 테스트 계획부터 갱신하고 테스트를 함께 보완. 기능 완료 시 관련 검사·영향 회귀의 증거를 Lead에게 반환. Task 상태 갱신과 완료 판정은 Lead가 담당
 4. 문제가 있으면 Lead에게 메시지로 보고 (SendMessage 사용 시 반드시 summary 파라미터 포함)
 5. 완료 시 Lead에게 다음만 반환할 것
    - 변경 파일
    - 실행한 테스트와 결과
-   - 담당 AC별 ID | 증거 | 상태 제안
+   - 담당 AC별 ID | 증거(계획에 추가한 조건·검사와 미실행 사유 포함) | 상태 제안
    - 계획 이탈과 이유
    - 남은 위험
 

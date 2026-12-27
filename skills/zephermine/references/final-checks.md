@@ -59,6 +59,7 @@ Verify all files were created successfully:
   - `checklist.md` 행 = 섹션 AC의 합집합(ID 중복·누락 없음, 형식 `AC-NN-k`) — 어긋나면 섹션 기준으로 다시 만든다
   - 모든 문제(P)에 AC 1개 이상 — 없으면 spec.md Problem Statement의 '해결 섹션'에 AC를 추가한다(다음 순번 k). '해결 섹션'이 `-`라 맡을 섹션이 없으면 계획 공백이므로 `integration-notes.md`에 `미배정 문제`로 기록하고 Step 24 출력에 표시한다
   - 모든 AC에 근거·검증 1개 이상 — 섹션 Test Scenarios·QA에서 찾을 수 있으면 채우고, 없으면 `검증 미정`을 남긴 채 `integration-notes.md`와 Step 24 출력에 경고한다
+  - [기능별 검증](test-scenario-guide.md#기능별-검증) — 핵심 규칙별로 섹션의 AC와 시나리오 이름이 실제로 연결되는지, 잘못된 구현을 구별할 기대 결과·검증 방법과 영향 회귀가 있는지 대조한다. 빠졌으면 해당 섹션을 보완하고 확인할 수 없는 방법은 위의 `검증 미정`으로 남긴다
   - 모순되는 AC 쌍(같은 대상·입력에 다른 기대 결과)이 없는지 — 있으면 설계 결정이므로 Step 15의 정지 규칙대로 권장 기본값을 붙인 한 문장 질문으로 정하고(질문할 수 없는 자동 실행이면 권장 기본값을 쓰고 기록), 진 쪽 AC는 `(삭제 — 사유)`로 남긴다
   - `qa-scenarios.md`의 `관련 AC`가 실재하는 ID인지 — 아니면 QA 쪽을 고친다(맞는 AC로 바꾸거나, 그 동작이 약속이어야 하면 섹션에 AC를 추가)
   - `## 추적 요약`의 문제→섹션이 spec.md Problem Statement '해결 섹션'과 어긋나면 spec을 backfill한다

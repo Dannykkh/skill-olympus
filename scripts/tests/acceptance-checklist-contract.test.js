@@ -190,3 +190,60 @@ test("zephermine section template gives each acceptance criterion an ID", () => 
   assert.match(read("skills/zephermine/SKILL.md"), /### 22A\. Consolidate Acceptance Checklist/);
   assert.match(read("skills/zephermine/references/operation-qa-guide.md"), /관련 AC/);
 });
+
+test("the section hands a feature check and its affected regressions to both build paths", () => {
+  const guide = read("skills/zephermine/references/test-scenario-guide.md");
+  const template = read("skills/zephermine/references/section-splitting.md");
+  assert.match(guide, /^## 기능별 검증$/m);
+  const strategy = template.split("## Implementation Strategy")[1].split("## Quality Gate")[0];
+  assert.doesNotMatch(strategy, /모든 테스트가 실패/);
+  const plan = strategy.match(/^\| AC \| .*영향 회귀.*\|$/m)?.[0];
+  assert.ok(plan && guide.includes(plan), "the worked example and the generated handoff must agree");
+  assert.match(template, /- \[ \].*기능.*실행/);
+  assert.doesNotMatch(template, /모든 Test Scenarios에 대응하는 테스트 코드 존재/);
+  assert.match(read("skills/zephermine/references/final-checks.md"), /기능별 검증/);
+  for (const team of ["agent-team", "agent-team-codex"]) {
+    const skill = read(`skills/${team}/SKILL.md`);
+    assert.match(skill, /test-scenario-guide\.md.*기능별 검증/, team);
+    assert.match(skill, /통합 게이트[\s\S]+전체 테스트.*1회/, team);
+  }
+});
+
+test("worker instructions own the tests, while audit and final QA look beyond the developer's examples", () => {
+  const codex = read("skills/agent-team-codex/references/prompt-templates.md");
+  const prompts = codex.match(/^spawn worker .+$/gm);
+  assert.equal(prompts.length, 2, "check both free and section mode");
+  for (const prompt of prompts) {
+    assert.match(prompt, /feature_checks.*related_verification_commands/);
+    assert.match(prompt, /revisit the test plan before continuing/i);
+  }
+  const common = read("skills/agent-team/references/teammate-context-template.md");
+  const task = common.split("## Section Input")[1].split("## Dependencies Context")[0];
+  assert.match(task, /기능별 검증/);
+  assert.match(task.split("## File Ownership")[0], /테스트 계획/);
+  assert.match(task, /## File Ownership[\s\S]+\.test\.ts/);
+  const audit = read("skills/argos/references/verify-protocol.md").split("**Phase 1:")[1].split("**Phase 2:")[0];
+  assert.match(audit, /Test Scenarios.*단언/);
+  const qa = read("skills/minos/SKILL.md");
+  assert.match(qa.split("### 보충 시나리오 소스")[1].split("### 시나리오 없을 때")[0], /독립 반례/);
+  assert.match(qa.split("## Step 7:")[1], /독립 반례/);
+  assert.match(read("skills/minos/references/result-report.md"), /독립 반례.*관련 AC/);
+});
+
+test("test plan changes follow the same AC through implementation, resume and QA", () => {
+  const guide = read("skills/zephermine/references/test-scenario-guide.md");
+  const rule = "구현 중 테스트 계획 갱신";
+  assert.ok(guide.includes(`### ${rule}`));
+  assert.ok(read("skills/zephermine/references/section-splitting.md").includes(rule));
+  for (const team of ["agent-team", "agent-team-codex"]) {
+    const skill = read(`skills/${team}/SKILL.md`);
+    assert.ok(skill.includes(rule), team);
+    assert.match(skill, /변경.*테스트 계획.*대조/, team);
+  }
+  const ledger = read(GUIDE);
+  assert.match(ledger, /재개.*\[구현 중 추가된 검사\]/);
+  assert.match(ledger, /재검증 대기:.*proved.*weak/);
+  for (const file of ["skills/argos/references/verify-protocol.md", "skills/minos/SKILL.md"]) {
+    assert.match(read(file), /장부.*추가.*검사/, file);
+  }
+});
