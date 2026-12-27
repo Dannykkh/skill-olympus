@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.2.0] - 2026-12-27
+
+### Features
+
+- **Zephermine and Poseidon** connect acceptance criteria to specific inputs, expected results and affected callers. When implementation reveals a new branch, exception or caller, update the plan before continuing. Link an existing test if it covers the case, or write the missing test alongside the change. Run focused checks at feature completion and verify the full suite at final integration. (f440d35)
+- **Argos and Minos** review what the tests actually prove. Argos flags missing checks. Minos derives independent counterexamples from the original requirements to catch fixes that only work for the examples used during development. (f440d35)
+- **Zeus** treats an item as unverified while its notes in `checklist-status.md` begin with `재검증 대기:` (recheck pending), even if the previous result still says `proved`. Clear the marker after verifying the new case and affected regressions. (f440d35)
+
+### Upgrade Notes
+
+- Update your checkout, run `install.bat` on Windows or `bash install.sh` on macOS or Linux, then restart your CLI. The workflow uses the existing checklist and requires no migration.
+- The six ZIP assets contain the changed skills. The installer selects the Poseidon adapter for your CLI and updates the shared references and catalogs.
+
+### Documentation
+
+- The workflow guide and the English, Korean, Japanese and Simplified Chinese READMEs show how a separate shipping calculation for reorders changes the test plan. (f440d35, 112f945)
+
+### Validation and Scope
+
+- All 605 Node tests passed on Windows, including checks for pending revalidation and previously recorded evidence.
+- The Windows installer passed 15 checks across Claude Code, Codex, Antigravity CLI, Grok and OpenCode. OpenCode's adapter check used a simulated SDK.
+- The installed Zeus checker in Claude Code, Codex and Antigravity CLI passed both regression cases. The checks covered recorded evidence and pending items. Full interactive development sessions and native macOS and Linux installations were outside this run.
+
 ## [8.1.0] - 2026-12-27
 
 ### Features
