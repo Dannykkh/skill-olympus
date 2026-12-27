@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.1.0] - 2026-12-27
+
+### Features
+
+- **Aegis** reviews security controls independently of a build, PR or full acceptance run. Use `/aegis` for the project, `/aegis DB uploads` to combine areas or `/aegis operations` for deployment, monitoring and recovery evidence. In Codex, use `$aegis`. (3a900bb)
+- **Server controls** now share 14 identifiers across planning, development, QA and review. They cover authentication, access to records and fields, input handling, database privileges, session lifecycle and upload isolation. For signed-in JSON updates, the review distinguishes authorized changes, protection of other users’ data and absence of unintended changes after a denial. (3a900bb)
+- **Security reporting** separates confirmed failures, missing evidence and checks that never ran. Relevant reviews connect official maintenance guidance to deployment records, alerts and recovery evidence. Aegis reads existing evidence without editing files or sending requests to the target service. (3a900bb)
+
+### Upgrade Notes
+
+- Update your checkout, run `install.bat` on Windows or `bash install.sh` on macOS or Linux, then restart your CLI. Aegis joins the default entry points. The shared `code-reviewer` module stays source-only.
+- The 11 ZIP assets contain the changed skills. Use the installer to include shared references and the runtime catalogs. The Aegis ZIP alone does not include the review policies in `code-reviewer`.
+
+### Documentation
+
+- The English, Korean, Japanese and Simplified Chinese READMEs include invocation examples and installation counts. Olympus now ships 105 public skill sources, including 22 common entry points, six runtime adapters and 77 source-only modules. (9526cf7)
+
+### Validation and Scope
+
+- All 602 Node tests passed across the initial run and targeted reruns. On Windows, the three affected suites needed Git Bash or GNU grep on the test process PATH. All 354 Mnemo and Codex Python tests passed.
+- The Windows installer passed 15 checks for Claude Code, Codex, Antigravity CLI, Grok and OpenCode. Aegis appeared in the live command or skill listings of the first four CLIs.
+- OpenCode discovered Aegis and its command with an isolated configuration. The default local OpenCode 1.1.11 configuration hit a plugin loading error (`fn3 is not a function`). Its installation check uses a simulated SDK. No live application security assessment or native macOS or Linux installation was performed.
+
 ## [8.0.0] - 2026-12-27
 
 ### Breaking Changes
