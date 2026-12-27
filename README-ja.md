@@ -383,6 +383,12 @@ GitHubでStarを付けてもらえると、ほかの個人開発者にも見つ�
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## [v8.2.0](CHANGELOG.md#820---2026-12-27) — 実装中にテスト計画を見直す
+
+実装中に新たな分岐や例外に気づいたら、作業を進める前に[テスト計画](docs/workflow-guide.md#테스트를-작성하고-실행하는-시점)を更新します。たとえば、再注文画面で送料を別途計算していると分かったら、割引後の金額に応じた再注文時の送料を既存の受け入れ条件に追記し、実装と並行してテストを書きます。
+
+Poseidon は機能の完成時に変更箇所と影響を受ける呼び出し元を検証し、最終統合時にテスト全体の結果を確認します。Minos は要件をもとに独自に反例を探します。Zeus はチェックリストの備考が `재검증 대기:`（再検証待ち）で始まる項目を、前回合格していても未検証として扱います。
+
 ## [v8.1.0](CHANGELOG.md#810---2026-12-27) — Aegis でセキュリティだけを確認
 
 [Aegis](skills/aegis/SKILL.md) は `/aegis` でプロジェクト全体を確認します。`/aegis DB アップロード` や `/aegis 運用` で範囲を絞れます。Codex では `$aegis ログイン 権限` で、ログイン後のデータ参照や項目の変更が権限の範囲内に収まることを既存のテスト記録から確認できます。

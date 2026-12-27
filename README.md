@@ -453,6 +453,10 @@ and her remembering crosses every session, every CLI, every dawn.
 
 ## Recent changes
 
+**[v8.2.0](CHANGELOG.md#820---2026-12-27)** keeps the [test plan](docs/workflow-guide.md#테스트를-작성하고-실행하는-시점) current as you build. If you discover that reorders calculate shipping separately, add the expected shipping fee for a discounted reorder to the same acceptance criterion before continuing. Write the test alongside the change.
+
+Poseidon checks the feature and affected callers when the feature is complete, then verifies the full suite at final integration. Minos derives independent counterexamples from the requirements. Zeus treats a previously passing item as unverified while its checklist notes start with `재검증 대기:` (recheck pending).
+
 **[v8.1.0](CHANGELOG.md#810---2026-12-27)** adds [Aegis](skills/aegis/SKILL.md) for standalone security reviews. Run `/aegis` for the current project, `/aegis DB uploads` for selected controls, or `/aegis operations` for deployment and recovery records. In Codex, try `$aegis login permissions` to review evidence that signed-in users can access only the records and fields their role permits.
 
 Aegis compares settings and existing test and deployment records with official guidance. It reports confirmed failures, gaps in evidence and priority actions without editing files or sending requests to the target service. To upgrade, update your checkout, run `install.bat` or `bash install.sh`, and restart your CLI.

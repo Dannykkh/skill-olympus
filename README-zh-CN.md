@@ -370,6 +370,12 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## [v8.2.0](CHANGELOG.md#820---2026-12-27) — 在开发过程中更新测试计划
+
+实现过程中遇到新的分支或异常情况时，先更新[测试计划](docs/workflow-guide.md#테스트를-작성하고-실행하는-시점)，再继续开发。例如，发现“再次购买”页面单独计算运费时，就在原有验收标准中补充再次购买时按折后金额应收取的运费，并同步编写测试。
+
+Poseidon 在功能完成时检查改动及受影响的调用方，在最终集成时核对完整测试套件的结果。Minos 根据需求独立寻找反例。如果清单的备注以 `재검증 대기:`（待重新验证）开头，即使该项之前已通过，Zeus 也会将其视为尚未验证。
+
 ## [v8.1.0](CHANGELOG.md#810---2026-12-27) — 使用 Aegis 单独检查安全措施
 
 运行 `/aegis` 即可用 [Aegis](skills/aegis/SKILL.md) 检查当前项目，也可以用 `/aegis DB 上传` 或 `/aegis 运维` 限定范围。在 Codex 中，使用 `$aegis 登录 权限` 可对照现有测试记录，确认登录用户只能查阅获准访问的数据、修改获准更改的字段。
