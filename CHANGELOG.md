@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.3.0] - 2026-12-27
+
+### Features
+
+- **Dashboard totals.** Zephermine records the source, calculation, access rules and time window for each metric. Iris and Poseidon use controlled test data to check API responses and displayed values during implementation. A grand total should stay the same across pages and change when a filter excludes a payment. (99e7f81)
+- **Query limits.** Check that the data source applies filters, date bounds, stable ordering and page limits. A short response can still hide a server that reads every row. The guidance covers offset and cursor pagination, oversized requests and reversed date ranges. (99e7f81)
+- **Review and QA.** Aphrodite keeps preview values out of live screens. Argos checks whether the tests would catch a page subtotal presented as a grand total. Minos changes inputs independently and records missing database evidence as `NOT RUN`. (99e7f81)
+
+### Upgrade Notes
+
+- Update your checkout, run `install.bat` on Windows or `bash install.sh` on macOS or Linux, then restart your CLI. The checks use the existing acceptance checklist. No migration is required.
+- The eight ZIP assets contain the changed skills. Use the installer to select the Poseidon adapter for your CLI and refresh the shared Zephermine guides.
+
+### Documentation
+
+- The workflow guide and the English, Korean, Japanese and Simplified Chinese READMEs explain how to test a filtered total when the first page stays unchanged. The API examples now keep request filters, returned rows and totals consistent. (99e7f81, 8b9f2b1)
+
+### Validation and Scope
+
+- On Windows, 601 of 608 Node tests passed on the first run. The seven shell tests that timed out passed on a sequential rerun with the original timeouts.
+- The installer passed 15 checks across Claude Code, Codex, Antigravity CLI, Grok and OpenCode. The OpenCode adapter check used a simulated SDK.
+- An isolated SQLite and Chrome example using the installed guides detected seven deliberately introduced faults. A separate cursor test covered 50,003 synthetic orders across 501 pages without duplicates or gaps. These tests used synthetic data. Production query performance and native macOS and Linux installations were outside this run.
+
 ## [8.2.0] - 2026-12-27
 
 ### Features
