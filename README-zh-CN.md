@@ -370,6 +370,10 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## [v8.4.1](CHANGELOG.md#841---2026-12-30) — 补上 Aegis 单项检查遗漏的内容
+
+使用 [Aegis](skills/aegis/SKILL.md) 只检查某一范围时，原先会漏掉两项内容，现已补上。`/aegis 上传` 还会检查数据库账号是否有权限在服务器上写入 WebShell，`/aegis DB` 还会检查已保存的值之后在其他查询中再次使用的情况。Aegis 只读取配置和现有记录。完整检查（`/aegis`）此前已包含这两项。
+
 ## [v8.4.0](CHANGELOG.md#840---2026-12-30) — 按输入值的使用位置检查防护
 
 名为 `O'Brien` 的客户应当能够正常注册、能被搜索到，管理报表之后读取已保存的姓名时也应正确显示。[检查表](skills/code-reviewer/references/security-audit.md#사용-지점별-방어와-확인-값)涵盖 SQL、HTML、模板、XML、重定向、系统命令、文件路径等 14 种使用位置，其中大多数都提供了无害的测试值，可在隔离的测试环境中直接发送给服务器。

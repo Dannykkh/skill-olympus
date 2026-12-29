@@ -383,6 +383,10 @@ GitHubでStarを付けてもらえると、ほかの個人開発者にも見つ�
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## [v8.4.1](CHANGELOG.md#841---2026-12-30) — Aegis の範囲を絞った確認で漏れていた項目を追加
+
+[Aegis](skills/aegis/SKILL.md) で範囲を絞ったときに漏れていた 2 項目を補いました。`/aegis アップロード` は、DB アカウントからサーバーに Web シェルを作成できる状態かどうかも確認します。`/aegis DB` は、保存した値を後から別のクエリで使う場合も確認します。Aegis が読むのは設定と既存の記録だけです。全体の確認（`/aegis`）には、どちらも以前から含まれています。
+
 ## [v8.4.0](CHANGELOG.md#840---2026-12-30) — 入力値が使われる場所ごとに防御を確認
 
 `O'Brien` という名前の顧客は、問題なく登録でき、検索でも見つかり、保存した名前を後から読み出す管理者向けレポートでも正しく表示される必要があります。[確認表](skills/code-reviewer/references/security-audit.md#사용-지점별-방어와-확인-값)は SQL、HTML、テンプレート、XML、リダイレクト、コマンド、ファイルパスなど 14 種類の用途を扱います。その多くに、隔離したテスト環境でサーバーへ直接送る無害な値を用意しました。

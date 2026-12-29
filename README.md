@@ -453,6 +453,8 @@ and her remembering crosses every session, every CLI, every dawn.
 
 ## Recent changes
 
+**[v8.4.1](CHANGELOG.md#841---2026-12-30)** closes two gaps when you ask [Aegis](skills/aegis/SKILL.md) to review one area. `/aegis uploads` now also checks whether the database account could write a web shell to the server, and `/aegis DB` checks saved values that are used again in a later query. Aegis reads settings and existing records only. A full `/aegis` review already covered both.
+
 **[v8.4.0](CHANGELOG.md#840---2026-12-30)** adds [checks for each place input is used](skills/code-reviewer/references/security-audit.md#사용-지점별-방어와-확인-값). A customer named `O'Brien` should be able to sign up, turn up in search and still appear correctly in an admin report that reads the saved name later. The checks cover SQL, HTML, templates, XML, redirects, shell commands, file paths and seven other uses. Most come with a harmless value to send straight to the server in an isolated test environment.
 
 Argos now traces input through these uses during a full review, and Minos can use the same values in API tests. To check whether SQL injection could be used to plant a web shell, the review inspects the database account's file and command permissions without writing a file or running a command. This is a review guide, not a penetration test. To upgrade, update your checkout, run `install.bat` or `bash install.sh`, and restart your CLI.
