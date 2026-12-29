@@ -32,17 +32,18 @@ description: >-
    이름이 정확히 일치하는 단일 행의 `읽을 경로`로 같은 검증을 한다. 다른 경로를 추측하지 않는다.
 3. 찾은 `SKILL.md`를 읽고 부모를 `module_root`로 삼는다. 다음 두 문서에서 지정한 기준만 읽는다.
    누락·중복·접근 불가 시 영향받는 항목은 원인과 함께 `NOT RUN`으로 두고 독립적인 항목을 계속한다.
-   - `module_root/references/security-audit.md`의 **API 직접 호출·서버 검증 계약** 중 보안 우선 원칙, 통제 ID와 기대 결과
+   - `module_root/references/security-audit.md`의 **API 직접 호출·서버 검증 계약** 중 보안 우선 원칙, 통제 ID와 기대 결과,
+     선택한 통제에 딸린 사용 지점별 방어 표와 DB 제품별 권한 표
    - `module_root/references/security-maintenance.md`의 공식 예방 권고, 배포·운영 증거 및 적용 판단 기준
 
 ## 영역별 근거 대조
 
 | 선택한 영역 | 확인할 통제와 기존 근거 |
 |---|---|
-| DB | `DB-QUERY`, `DB-ACCESS`의 쿼리 처리 정책과 배포된 서비스 계정의 최소 권한 기록 |
+| DB | `DB-QUERY`, `DB-ACCESS`의 쿼리 처리 정책과 배포된 서비스 계정의 최소 권한 기록, `INPUT-SINK` 중 SQL 값·SQL 구문·저장 후 재사용·NoSQL 조건의 방어 근거 |
 | 로그인·세션 | `AUTH-LOGIN`, `AUTH-CREDENTIAL`, `AUTH-SESSION` 및 MFA·계정 복구·요청 제한·세션 회수 검증 결과 |
 | API·권한·JSON | `API-AUTH`, `API-OBJECT`, `API-FIELD`, `API-FLOW`, `INPUT-SCHEMA`, `INPUT-TEXT`, `INPUT-SINK`의 서버 검증 결과 |
-| 업로드·웹셸 방지 | `FILE-UPLOAD`, `FILE-EXEC`의 파일 검증·저장 격리·배포 환경 실행 차단 근거 |
+| 업로드·웹셸 방지 | `FILE-UPLOAD`, `FILE-EXEC`의 파일 검증·저장 격리·배포 환경 실행 차단 근거, `DB-ACCESS` 중 DB 계정의 서버 파일·명령 권한과 웹 루트 쓰기 차단 기록, `INPUT-SINK` 중 파일 경로·XML 파서의 방어 근거 |
 | 서버·배포·업데이트 | 제품 지원 계열, 업데이트 적용 기록, 빌드 출처·권한, 클라우드·외부 연동 및 AI·MCP 도구 접근 정책 |
 | 개인정보 | 접근 범위, 암호화·보관·파기 정책과 로그 마스킹 검증 기록 |
 | 운영 | 배포 버전과 업데이트 이력, 이상 이벤트 감시·경보 전달, 대응 담당자, 백업·복구 훈련 결과 |

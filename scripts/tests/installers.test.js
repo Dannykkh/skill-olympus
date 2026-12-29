@@ -161,6 +161,11 @@ function assertServerContractConsumers(home, catalog, security, maintenance, rev
     ));
     if (skill === "aegis") {
       assert.deepEqual(referenced, ids, "Full Aegis review must cover every installed server control");
+      // 전체 ID가 있어도 영역 하나만 고르면 빠질 수 있어 해당 행을 따로 확인한다.
+      for (const [area, id] of [["DB", "INPUT-SINK"], ["업로드·웹셸 방지", "DB-ACCESS"]]) {
+        const row = instructions.split("\n").find((line) => line.startsWith(`| ${area} |`));
+        assert.ok(row?.includes(`\`${id}\``), `Aegis ${area} review must cover ${id}`);
+      }
     }
     for (const id of referenced) {
       assert.ok(ids.has(id), `${skill} references unknown security control ${id}`);
