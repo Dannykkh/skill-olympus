@@ -453,6 +453,10 @@ and her remembering crosses every session, every CLI, every dawn.
 
 ## Recent changes
 
+**[v8.4.0](CHANGELOG.md#840---2026-12-30)** adds [checks for each place input is used](skills/code-reviewer/references/security-audit.md#사용-지점별-방어와-확인-값). A customer named `O'Brien` should be able to sign up, turn up in search and still appear correctly in an admin report that reads the saved name later. The checks cover SQL, HTML, templates, XML, redirects, shell commands, file paths and seven other uses. Most come with a harmless value to send straight to the server in an isolated test environment.
+
+Argos now traces input through these uses during a full review, and Minos can use the same values in API tests. To check whether SQL injection could be used to plant a web shell, the review inspects the database account's file and command permissions without writing a file or running a command. This is a review guide, not a penetration test. To upgrade, update your checkout, run `install.bat` or `bash install.sh`, and restart your CLI.
+
 **[v8.3.0](CHANGELOG.md#830---2026-12-27)** adds [checks for dashboard totals and query limits](skills/zephermine/references/test-scenario-guide.md#표시-수치와-조회-범위) as you build. If three payments total ₩5,500 and the list shows two per page, both pages should show a grand total of ₩5,500. Narrow the date range to exclude the ₩3,500 payment and the total should drop to ₩2,000, even though the first two rows stay the same.
 
 Zephermine defines which records count and how much data a query may return. For API work, Iris checks the response against totals calculated from test data. When the change includes a screen, Poseidon checks the displayed values too. Both inspect the actual query for filters, date bounds and page limits to catch servers that fetch every row before slicing the results.

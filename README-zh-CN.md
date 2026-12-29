@@ -366,9 +366,15 @@ node --test scripts/tests/*.test.js
 
 ---
 
-**最后更新：** 2026-12-27
+**最后更新：** 2026-12-30
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## [v8.4.0](CHANGELOG.md#840---2026-12-30) — 按输入值的使用位置检查防护
+
+名为 `O'Brien` 的客户应当能够正常注册、能被搜索到，管理报表之后读取已保存的姓名时也应正确显示。[检查表](skills/code-reviewer/references/security-audit.md#사용-지점별-방어와-확인-값)涵盖 SQL、HTML、模板、XML、重定向、系统命令、文件路径等 14 种使用位置，其中大多数都提供了无害的测试值，可在隔离的测试环境中直接发送给服务器。
+
+Argos 在完整审查时会追踪输入值流向哪些位置，Minos 也可以在 API 测试中使用同样的值。对于 SQL 注入是否可能被用来写入 WebShell，审查时只检查数据库账号的文件和命令权限，不会真的创建文件或执行命令。这是一套检查标准，不能代替渗透测试。升级时请先获取最新代码，运行 `install.bat` 或 `bash install.sh`，然后重启 CLI。
 
 ## [v8.3.0](CHANGELOG.md#830---2026-12-27) — 在开发时验证仪表盘总额和查询范围
 
