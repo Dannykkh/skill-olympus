@@ -131,6 +131,13 @@ function assertServerContractConsumers(home, catalog, security, maintenance, rev
   assert.deepEqual(fs.readFileSync(aegisEntry), fs.readFileSync(path.join(repoRoot, "skills", "aegis", "SKILL.md")));
   const contract = fs.readFileSync(path.join(reviewerRoot, security), "utf8");
   assert.ok(contract.includes(`(${path.basename(maintenance)})`), "Direct audits must read the advisory policy");
+  // 전체 감사가 읽는 분류 목록도 설치본에 같이 있어야 한다.
+  const specialist = "specialists/security.md";
+  assert.ok(contract.includes(`(../${specialist})`), "Full audits must read the security categories");
+  assert.deepEqual(
+    fs.readFileSync(path.join(reviewerRoot, specialist)),
+    fs.readFileSync(path.join(repoRoot, "skills", "code-reviewer", specialist)),
+  );
   const section = contract.match(/^## API 직접 호출·서버 검증 계약\s+([\s\S]*?)(?=^## )/m);
   assert.ok(section, "Missing shared server contract section");
   const ids = new Set(Array.from(section[1].matchAll(/^\| ([A-Z]+-[A-Z]+) \|/gm), (m) => m[1]));

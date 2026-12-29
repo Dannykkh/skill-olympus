@@ -32,7 +32,12 @@ Output: JSON (한 줄에 하나). 발견 없으면 `NO FINDINGS`만 출력.
 - SSRF — 사용자 입력 URL로 fetch/redirect
 - Path traversal — `../../etc/passwd` 패턴
 - Header injection — 사용자 입력이 HTTP 헤더에 삽입
-- LDAP 인젝션
+- LDAP·XPath 인젝션
+- XXE — DTD·외부 엔티티를 허용한 XML 파서 (SOAP, SVG, 오피스 문서 포함)
+- 오픈 리다이렉트 — 사용자 입력 URL로 검증 없이 이동
+
+방어와 확인 값은 `../references/security-audit.md`의 `사용 지점별 방어와 확인 값`을 따른다.
+DB에서 다시 읽은 값이 SQL·HTML에 이어 붙는 2차 인젝션도 같은 표로 확인한다.
 
 ### 암호화 오용
 - 보안 용도에 MD5, SHA1 사용 (약한 해싱)

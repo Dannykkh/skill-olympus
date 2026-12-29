@@ -366,7 +366,9 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 7
 - 결과: 🔴 Critical CVE 수 / 🟠 High CVE 수
 
 #### 7-3. OWASP Top 10 코드 스캔
-- SQL Injection, XSS, Command Injection, Path Traversal, SSRF, CSRF 패턴 Grep
+- `security-audit.md`의 `사용 지점별 방어와 확인 값` 표와 `MODULE_ROOT[code-reviewer]/specialists/security.md`의
+  분류를 함께 읽고 입력 지점부터 사용 지점까지 추적합니다. 패턴 Grep은 후보를 찾는 데만 쓰고, 0건을 안전 근거로 삼지 않습니다
+- 표에서 적용한 행과 제외한 행의 이유를 보고합니다. 확인 값의 실행 증거는 7-3a에서 대조합니다
 - `validate-code` 훅보다 넓은 범위 (훅은 3개 패턴, 여기서는 전체 OWASP)
 - 인증/권한 체계 확인 (미인증 엔드포인트 탐지)
 - Rate Limiting 존재 여부
