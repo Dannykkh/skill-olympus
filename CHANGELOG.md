@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.4.1] - 2026-12-30
+
+### Bug Fixes
+
+- **Aegis area reviews.** Reviewing only uploads (`/aegis uploads`) now also checks whether the database account can write files to the server or run commands, which could be used to plant a web shell. It also covers upload file paths and XML parsing. Reviewing only the database (`/aegis DB`) now covers SQL and NoSQL input, including saved values that are used again in a later query. Full `/aegis` reviews already included these controls. (cb59742)
+- **Installer test.** The test compared only the full set of controls, so it missed gaps in individual areas. It now checks the database and upload areas separately. (cb59742)
+
+### Upgrade Notes
+
+- Update your checkout, run `install.bat` on Windows or `bash install.sh` on macOS or Linux, then restart your CLI.
+- The ZIP asset contains only Aegis, the one skill that changed. Aegis reads its checks from Code Reviewer, so use it with Code Reviewer 8.4.0 or later. The installer updates both.
+
+### Documentation
+
+- The workflow guide and the English, Korean, Japanese and Simplified Chinese READMEs describe the wider area reviews. (cb59742, 8f56652)
+
+### Validation and Scope
+
+- All 610 Node tests passed on Windows, but not in a single run. Eleven tests need Git Bash and failed or were skipped when started from PowerShell, where `bash` resolved to WSL. They passed in Git Bash. Five more failed in that rerun while the PC was short of memory, and all 125 tests in the two affected files passed when run again one file at a time.
+- The new installer checks reject the previous version of Aegis.
+- `/aegis` has not yet been run against a real project with this version. Native macOS and Linux installations were outside this run.
+
 ## [8.4.0] - 2026-12-30
 
 ### Features
