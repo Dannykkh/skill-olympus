@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.4.0] - 2026-12-30
+
+### Features
+
+- **Input handling.** The server security contract now lists 14 places where input is used, including SQL, stored values that are read back later, HTML, templates, XML, redirects, server-side URL requests, shell commands and file paths. Each entry gives the server-side defense and the expected result. Most include a harmless value to send directly to the server in an isolated test environment. (3bddec6)
+- **Database permissions.** Reviews check whether the application account can read or write server files or run operating system commands on MySQL, MariaDB, PostgreSQL and SQL Server. They read settings only and never create a file or run a command. (3bddec6)
+- **Argos.** Full reviews now read the security categories that only diff reviews used before, including template injection, unsafe deserialization, and header and LDAP injection. XML external entities and open redirects are new. An empty pattern search no longer counts as evidence that the code is safe. (3bddec6)
+
+### Upgrade Notes
+
+- Update your checkout, run `install.bat` on Windows or `bash install.sh` on macOS or Linux, then restart your CLI. Existing control IDs such as `INPUT-SINK` and `DB-ACCESS` are unchanged, so no migration is required.
+- The two ZIP assets contain the changed skills, Argos and Code Reviewer. Argos reads the contract from Code Reviewer, so update both. The installer does this for you.
+
+### Documentation
+
+- The workflow guide and the English, Korean, Japanese and Simplified Chinese READMEs explain the checks with a customer named `O'Brien`. (3bddec6, 7ca25ef)
+
+### Validation and Scope
+
+- On Windows, 595 of 608 Node tests passed on the first run. The other 13 all launch Bash and timed out or failed under heavy parallel load. All 151 tests in the five affected files passed when rerun at lower load with the original timeouts.
+- The installer passed 15 checks across Claude Code, Codex, Antigravity CLI, Grok and OpenCode. The OpenCode adapter check used a simulated SDK.
+- Small local examples confirmed that some of the values, including those for SQL, HTML attributes and shell commands, tell vulnerable code from safe code. The values for server-side URL requests, LDAP and XPath were not tried, and Argos has not yet been run against a real project with this version. Native macOS and Linux installations were outside this run.
+
 ## [8.3.0] - 2026-12-27
 
 ### Features
