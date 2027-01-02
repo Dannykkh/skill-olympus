@@ -371,6 +371,12 @@ node --test scripts/tests/*.test.js
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
+## [v8.5.1](CHANGELOG.md#851---2027-01-03) — 安装器只备份你修改过的技能
+
+安装器现在只备份你修改过的技能。此前，运行技能的 Python 脚本会留下缓存文件，安装器会误以为技能被修改过，并在下次安装时备份。另一方面，在 Codex 和 Antigravity 中，你修改过的 Mnemo 文档可能会在没有备份的情况下被覆盖。现在，安装器会先把修改过的副本移到 `_olympus-preserved`，再进行安装。Mnemo 的交接检查也不再对已写入记忆的决定发出警告。
+
+更新后首次安装时，Mnemo 可能还会被备份最后一次。以前的备份不会自动删除，请先确认其中没有需要保留的修改，再自行清理。如需更新，请获取最新代码，运行 `install.bat` 或 `bash install.sh`，然后重启 CLI。
+
 ## [v8.5.0](CHANGELOG.md#850---2027-01-03) — 调整降低 MCP 服务器 token 用量的标准
 
 Claude Code、Codex 和 Antigravity 只在需要时加载工具说明，因此不必为了节省 token 而合并工具，而是按任务逐个定义。规格中则要写明[服务器说明](skills/zephermine/references/mcp-spec-guide.md#conventions)。例如，会员管理服务器可以写：“查找会员并更改其角色。遇到与会员或邮箱有关的请求时，使用本服务器的工具。”这样客户端就知道何时该查找这些工具。
