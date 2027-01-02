@@ -171,6 +171,32 @@ test("native TOML formatting and MCP insertion before the end marker preserve ow
   assert.ok(f.read().includes(foreign.replace(/\n/g, '\r\n')));
 });
 
+test("codex-mnemo install adds its settings without editing the managed block", (t) => {
+  for (const original of ["", 'model = "fixture"\n\n[tui]\ntheme = "nord"\n', "\uFEFF# personal\n[features]\nmulti_agent = true\n"]) {
+    const f = fixture(t);
+    f.pair();
+    fs.writeFileSync(f.config, original);
+    assert.equal(f.run().disabled, 1);
+    const rounds = [];
+    for (let round = 0; round < 3; round++) {
+      const installed = spawnSync(process.execPath, [path.resolve(__dirname, "../../skills/codex-mnemo/install.js")], {
+        env: isolatedHomeEnv(f.userHome, { CODEX_HOME: f.codexHome }), encoding: "utf8", timeout: 60000,
+      });
+      assert.equal(installed.status, 0, installed.stderr);
+      rounds.push({ ...f.run(), text: f.read() });
+    }
+    assert.deepEqual(rounds.map((round) => round.disabled), [1, 1, 1]);
+    // 다시 설치할 때마다 설정이 바뀌면 빈 줄과 설정 백업이 계속 늘어난다.
+    assert.equal(rounds[2].changed, false);
+    assert.equal(rounds[2].text, rounds[1].text);
+    assert.ok(f.read().lastIndexOf("\uFEFF") <= 0, "a byte order mark moved into the file");
+    const beforeBlock = f.read().split("# OLYMPUS-CODEX-SKILL-DEDUP:START")[0];
+    assert.match(beforeBlock, /^notify = /m);
+    assert.match(beforeBlock, /^(?:tui\.)?whimsy = false$/m);
+    assert.deepEqual(f.warnings, []);
+  }
+});
+
 test("shared directory aliases are never disabled along with their target", (t) => {
   const f = fixture(t);
   const [retained] = f.pair();

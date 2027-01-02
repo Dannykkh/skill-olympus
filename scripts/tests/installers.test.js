@@ -283,6 +283,9 @@ test("codex-only install.bat succeeds without a preexisting .claude directory", 
     0,
     `install.bat failed\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
   );
+  // 처음 설치에서 백업이 생기면, 동기화가 비교하기 전에 Mnemo 설치기가 사본을 쓴 것이다.
+  // 그 순서에서는 사용자가 고친 사본도 백업 없이 덮인다.
+  assert.equal(fs.existsSync(path.join(env.CODEX_HOME, "_olympus-preserved")), false, result.stdout);
   const dedupConfig = fs.readFileSync(path.join(env.CODEX_HOME, "config.toml"), "utf8");
   assert.match(result.stdout, /Global rules and memory notice/);
   assert.match(result.stdout, /MNEMO_DISABLE=1 disables saving hooks only/);
@@ -563,6 +566,8 @@ test(`Antigravity-only install.bat ${scenario.name}`, () => {
     const output = `${result.stdout || ""}\n${result.stderr || ""}`;
     assert.equal(result.error, undefined, output);
     assert.equal(result.status, 0, output);
+    // 처음 설치에서 백업이 생기면, 동기화가 비교하기 전에 Mnemo 설치기가 사본을 쓴 것이다.
+    assert.equal(fs.existsSync(path.join(googleHome, "_olympus-preserved")), false, output);
 
     assert.equal(
       fs.existsSync(path.join(googleHome, "antigravity-cli", "skills", "antigravity", "SKILL.md")),

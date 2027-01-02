@@ -196,14 +196,23 @@ function buildNotifyCommand(hooksDir) {
 }
 
 function stripLineEndings(content) {
-  return content.replace(/\r\n/g, "\n");
+  // BOM이 남아 있으면 맨 위에 줄을 넣을 때 파일 중간으로 밀려 TOML이 깨진다.
+  return content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+}
+
+// 새 줄은 앞 구간의 마지막 줄 바로 아래에 넣는다. 다음 헤더에 붙은 주석과 그 위 빈 줄은 건너뛴다.
+// 중복 스킬 블록의 시작 표시 아래에 넣으면 사용자가 고친 블록으로 보여 더는 갱신되지 않고,
+// 빈 줄 아래에 넣으면 동기화가 블록 앞 빈 줄을 다시 채워 설치할 때마다 줄과 설정 백업이 늘어난다.
+function sectionEnd(lines, end) {
+  if (end < lines.length) while (end > 0 && /^\s*#/.test(lines[end - 1])) end--;
+  while (end > 0 && !lines[end - 1].trim()) end--;
+  return end;
 }
 
 function insertRootLine(content, line) {
   const lines = stripLineEndings(content).split("\n");
   const firstTable = lines.findIndex((l) => /^\s*\[/.test(l));
-  const idx = firstTable >= 0 ? firstTable : lines.length;
-  lines.splice(idx, 0, line);
+  lines.splice(sectionEnd(lines, firstTable >= 0 ? firstTable : lines.length), 0, line);
   return lines.join("\n");
 }
 
@@ -481,7 +490,7 @@ function setTuiOption(content, key, value) {
       }
       end++;
     }
-    lines.splice(end, 0, `${key} = ${value}`);
+    lines.splice(sectionEnd(lines, end), 0, `${key} = ${value}`);
     return lines.join("\n");
   }
   return insertRootLine(content, `tui.${key} = ${value}`);

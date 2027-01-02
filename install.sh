@@ -642,25 +642,7 @@ if [ "$HAS_CODEX" = "1" ]; then
 echo ""
 echo "  --- Codex CLI ---"
 
-# Codex-Mnemo (필수 설치 + 실패 시 재시도)
-echo ""
-echo "  Codex-Mnemo 설치 중... [필수]"
-if [ -f "$SCRIPT_DIR/skills/codex-mnemo/install.js" ]; then
-    if node "$SCRIPT_DIR/skills/codex-mnemo/install.js"; then
-        CODEX_MNEMO_RESULT="설치 완료"
-    else
-        echo "      [재시도] 첫 번째 시도 실패, 재설치..."
-        if node "$SCRIPT_DIR/skills/codex-mnemo/install.js"; then
-            CODEX_MNEMO_RESULT="재시도 후 설치 완료"
-        else
-            CODEX_MNEMO_RESULT="설치 실패 (재시도 포함)"
-        fi
-    fi
-else
-    CODEX_MNEMO_RESULT="스킵(install.js 없음)"
-fi
-echo "      $CODEX_MNEMO_RESULT"
-
+# 동기화가 먼저다. 사용자가 고친 사본인지 비교하기 전에 Mnemo 설치기가 덮으면 백업 없이 사라진다.
 # Codex Skills/Hooks 동기화 (zephermine 필수이므로 항상 실행)
 if true; then
     echo ""
@@ -680,6 +662,25 @@ if true; then
     fi
     echo "      $CODEX_SYNC_RESULT"
 fi
+
+# Codex-Mnemo (필수 설치 + 실패 시 재시도)
+echo ""
+echo "  Codex-Mnemo 설치 중... [필수]"
+if [ -f "$SCRIPT_DIR/skills/codex-mnemo/install.js" ]; then
+    if node "$SCRIPT_DIR/skills/codex-mnemo/install.js"; then
+        CODEX_MNEMO_RESULT="설치 완료"
+    else
+        echo "      [재시도] 첫 번째 시도 실패, 재설치..."
+        if node "$SCRIPT_DIR/skills/codex-mnemo/install.js"; then
+            CODEX_MNEMO_RESULT="재시도 후 설치 완료"
+        else
+            CODEX_MNEMO_RESULT="설치 실패 (재시도 포함)"
+        fi
+    fi
+else
+    CODEX_MNEMO_RESULT="스킵(install.js 없음)"
+fi
+echo "      $CODEX_MNEMO_RESULT"
 
 # Codex MCP (선택: --register-mcp)
 echo ""
@@ -721,6 +722,24 @@ if ! command -v agy >/dev/null 2>&1; then
     echo "      [경고] agy CLI 없음; 나중에 CLI를 설치해도 쓸 수 있도록 자산은 설치합니다."
 fi
 
+# 동기화가 먼저다. 이유는 Codex와 같다.
+echo ""
+echo "  Antigravity Skills/Hooks 동기화 중..."
+if [ -f "$SCRIPT_DIR/scripts/sync-antigravity-assets.js" ]; then
+    if node "$SCRIPT_DIR/scripts/sync-antigravity-assets.js" $SOURCE_ONLY_SKILL_FLAG; then
+        ANTIGRAVITY_SYNC_RESULT="동기화 완료"
+    else
+        ANTIGRAVITY_SYNC_RESULT="동기화 실패"
+        echo "      [오류] 필수 정책 동기화 실패"
+        exit 1
+    fi
+else
+    ANTIGRAVITY_SYNC_RESULT="실패(sync 스크립트 없음)"
+    echo "      [오류] sync-antigravity-assets.js 없음"
+    exit 1
+fi
+echo "      $ANTIGRAVITY_SYNC_RESULT"
+
 echo ""
 echo "  Antigravity-Mnemo 설치 중... [필수]"
 if [ -f "$SCRIPT_DIR/skills/antigravity-mnemo/install.js" ]; then
@@ -738,23 +757,6 @@ else
     ANTIGRAVITY_MNEMO_RESULT="스킵(install.js 없음)"
 fi
 echo "      $ANTIGRAVITY_MNEMO_RESULT"
-
-echo ""
-echo "  Antigravity Skills/Hooks 동기화 중..."
-if [ -f "$SCRIPT_DIR/scripts/sync-antigravity-assets.js" ]; then
-    if node "$SCRIPT_DIR/scripts/sync-antigravity-assets.js" $SOURCE_ONLY_SKILL_FLAG; then
-        ANTIGRAVITY_SYNC_RESULT="동기화 완료"
-    else
-        ANTIGRAVITY_SYNC_RESULT="동기화 실패"
-        echo "      [오류] 필수 정책 동기화 실패"
-        exit 1
-    fi
-else
-    ANTIGRAVITY_SYNC_RESULT="실패(sync 스크립트 없음)"
-    echo "      [오류] sync-antigravity-assets.js 없음"
-    exit 1
-fi
-echo "      $ANTIGRAVITY_SYNC_RESULT"
 
 echo ""
 echo "  Antigravity hooks.json 설정 중..."

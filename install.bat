@@ -709,6 +709,27 @@ if "!HAS_CODEX!"=="0" goto :phase_antigravity
 echo.
 echo   --- Codex CLI ---
 
+REM Sync first: it backs up copies the user edited. Running the Mnemo installer
+REM before that comparison would overwrite those edits without a backup.
+REM Sync Codex Skills/Hooks (always runs, required for zephermine)
+echo.
+echo   Syncing Codex Skills/Hooks...
+if exist "%SCRIPT_DIR%scripts\sync-codex-assets.js" (
+    node "%SCRIPT_DIR%scripts\sync-codex-assets.js" !SOURCE_ONLY_SKILL_FLAG!
+    if !errorlevel! equ 0 (
+        set "CODEX_SYNC_RESULT=Sync complete"
+    ) else (
+        set "CODEX_SYNC_RESULT=Sync failed"
+        echo       [ERROR] Required policy sync failed: !errorlevel!
+        exit /b 1
+    )
+) else (
+    set "CODEX_SYNC_RESULT=Failed: no sync script"
+    echo       [ERROR] sync-codex-assets.js not found
+    exit /b 1
+)
+echo       !CODEX_SYNC_RESULT!
+
 REM Codex-Mnemo (required + retry on failure)
 echo.
 echo   Installing Codex-Mnemo... [required]
@@ -729,25 +750,6 @@ if exist "%SCRIPT_DIR%skills\codex-mnemo\install.js" (
     set "CODEX_MNEMO_RESULT=Skip: no install.js"
 )
 echo       !CODEX_MNEMO_RESULT!
-
-REM Sync Codex Skills/Hooks (always runs, required for zephermine)
-echo.
-echo   Syncing Codex Skills/Hooks...
-if exist "%SCRIPT_DIR%scripts\sync-codex-assets.js" (
-    node "%SCRIPT_DIR%scripts\sync-codex-assets.js" !SOURCE_ONLY_SKILL_FLAG!
-    if !errorlevel! equ 0 (
-        set "CODEX_SYNC_RESULT=Sync complete"
-    ) else (
-        set "CODEX_SYNC_RESULT=Sync failed"
-        echo       [ERROR] Required policy sync failed: !errorlevel!
-        exit /b 1
-    )
-) else (
-    set "CODEX_SYNC_RESULT=Failed: no sync script"
-    echo       [ERROR] sync-codex-assets.js not found
-    exit /b 1
-)
-echo       !CODEX_SYNC_RESULT!
 
 REM Codex MCP (opt-in: --register-mcp)
 echo.
@@ -789,6 +791,25 @@ echo   --- Google Antigravity CLI ---
 where agy >nul 2>nul
 if !errorlevel! neq 0 echo       [WARN] agy CLI not found; assets will be installed for a later CLI setup.
 
+REM Sync first, for the same reason as Codex.
+echo.
+echo   Syncing Antigravity Skills/Hooks...
+if exist "%SCRIPT_DIR%scripts\sync-antigravity-assets.js" (
+    node "%SCRIPT_DIR%scripts\sync-antigravity-assets.js" !SOURCE_ONLY_SKILL_FLAG!
+    if !errorlevel! equ 0 (
+        set "ANTIGRAVITY_SYNC_RESULT=Sync complete"
+    ) else (
+        set "ANTIGRAVITY_SYNC_RESULT=Sync failed"
+        echo       [ERROR] Required policy sync failed: !errorlevel!
+        exit /b 1
+    )
+) else (
+    set "ANTIGRAVITY_SYNC_RESULT=Failed: no sync script"
+    echo       [ERROR] sync-antigravity-assets.js not found
+    exit /b 1
+)
+echo       !ANTIGRAVITY_SYNC_RESULT!
+
 echo.
 echo   Installing Antigravity-Mnemo... [required]
 if exist "%SCRIPT_DIR%skills\antigravity-mnemo\install.js" (
@@ -808,24 +829,6 @@ if exist "%SCRIPT_DIR%skills\antigravity-mnemo\install.js" (
     set "ANTIGRAVITY_MNEMO_RESULT=Skip: no install.js"
 )
 echo       !ANTIGRAVITY_MNEMO_RESULT!
-
-echo.
-echo   Syncing Antigravity Skills/Hooks...
-if exist "%SCRIPT_DIR%scripts\sync-antigravity-assets.js" (
-    node "%SCRIPT_DIR%scripts\sync-antigravity-assets.js" !SOURCE_ONLY_SKILL_FLAG!
-    if !errorlevel! equ 0 (
-        set "ANTIGRAVITY_SYNC_RESULT=Sync complete"
-    ) else (
-        set "ANTIGRAVITY_SYNC_RESULT=Sync failed"
-        echo       [ERROR] Required policy sync failed: !errorlevel!
-        exit /b 1
-    )
-) else (
-    set "ANTIGRAVITY_SYNC_RESULT=Failed: no sync script"
-    echo       [ERROR] sync-antigravity-assets.js not found
-    exit /b 1
-)
-echo       !ANTIGRAVITY_SYNC_RESULT!
 
 echo.
 echo   Configuring Antigravity hooks.json...

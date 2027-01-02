@@ -271,6 +271,15 @@ for (const scenario of [
       assert.match(result.nodeCalls.join("\n"), /retire-orchestrator\.js claude,codex,antigravity,grok,opencode/);
       assert.match(result.nodeCalls.join("\n"), /scripts\/install-opencode\.js/);
       assert.match(result.nodeCalls.join("\n"), /devin-mnemo\/install\.js/);
+      // Mnemo 설치기가 동기화보다 먼저 쓰면, 사용자가 고친 사본이 백업 없이 덮인다.
+      for (const [sync, mnemo] of [
+        ["sync-claude-skills.js", "/mnemo/install.js"],
+        ["sync-codex-assets.js", "/codex-mnemo/install.js"],
+        ["sync-antigravity-assets.js", "/antigravity-mnemo/install.js"],
+      ]) {
+        const [first, second] = [sync, mnemo].map((name) => result.nodeCalls.findIndex((call) => call.includes(name)));
+        assert.ok(first >= 0 && first < second, `${sync} must run before ${mnemo}:\n${result.nodeCalls.join("\n")}`);
+      }
       assert.doesNotMatch(output, /unbound variable/);
       assert.doesNotMatch(output, /unexpected npm invocation/);
 

@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { isolatedHomeEnv } = require("./isolated-home-env");
+const { olympusHash } = require("./olympus-hash");
 const {
   DEFAULT_COMMON_RUNTIME_SKILLS,
   RUNTIME_SKILL_ADDITIONS,
@@ -143,6 +144,17 @@ for (const runtime of ["openclaw", "hermes"]) {
 
       const managedSkill = path.join(home, "skills", "api-tester", "SKILL.md");
       fs.appendFileSync(managedSkill, "\nuser-managed-change\n", "utf8");
+      // 실행 캐시만 생긴 스킬은 사용자가 고친 것이 아니므로 백업하지 않는다.
+      for (const name of ["zephermine", "zeus"]) {
+        const pythonCache = path.join(home, "skills", name, "__pycache__");
+        fs.mkdirSync(pythonCache, { recursive: true });
+        fs.writeFileSync(path.join(pythonCache, "tool.cpython-312.pyc"), "python-cache-only", "utf8");
+      }
+      // zeus는 캐시까지 넣어 해시를 기록하던 설치기가 깔아 둔 옛 버전으로 꾸민다.
+      const olderSkill = path.join(home, "skills", "zeus");
+      fs.appendFileSync(path.join(olderSkill, "SKILL.md"), "\nolder-version\n", "utf8");
+      manifest.managedAssetHashes.skills.zeus = olympusHash(olderSkill);
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest), "utf8");
       const removed = runSync(runtime, home, "--unlink");
       assert.equal(removed.status, 0, `${removed.stdout}\n${removed.stderr}`);
       assert.equal(fs.existsSync(manifestPath), false);
@@ -152,6 +164,12 @@ for (const runtime of ["openclaw", "hermes"]) {
       assert.match(
         readAllText(path.join(home, "_olympus-preserved")),
         /user-managed-change/,
+      );
+      assert.equal(fs.existsSync(path.join(home, "skills", "zephermine")), false);
+      assert.equal(fs.existsSync(olderSkill), false);
+      assert.doesNotMatch(
+        readAllText(path.join(home, "_olympus-preserved")),
+        /python-cache-only/,
       );
     } finally {
       fs.rmSync(tempRoot, { recursive: true, force: true });

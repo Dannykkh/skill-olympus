@@ -4,8 +4,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const crypto = require("node:crypto");
 const { generateSkillsCatalog, syncSkillSourceLibrary } = require("../skill-catalog");
+const { olympusHash } = require("./olympus-hash");
 
 const repoRoot = path.resolve(__dirname, "..", "..");
 const temporaryHomes = new Set();
@@ -301,6 +301,10 @@ test("managed asset hashes distinguish safe upgrades from user modifications", (
       "local-only-agent",
     );
 
+    // 설치된 Python 스크립트를 실행하면 캐시가 생긴다. 이것을 수정으로 보면 설치할 때마다 백업이 쌓인다.
+    const installedSkill = path.dirname(entry.targets(home)[0]);
+    const pythonCache = path.join("__pycache__", "tool.cpython-312.pyc");
+    writeFixtureFile(installedSkill, pythonCache, "first run");
     writeManagedFixtureVersion(fixtureRoot, "v2");
     runSync();
     for (const target of entry.targets(home)) {
@@ -317,6 +321,20 @@ test("managed asset hashes distinguish safe upgrades from user modifications", (
       fs.existsSync(path.join(home, "_olympus-preserved")),
       false,
       `${entry.name} backed up an unmodified Olympus v1 during the v2 upgrade`,
+    );
+
+    // 8.5.0까지의 설치기는 저장소에서 함께 복사한 캐시까지 넣어 해시를 기록했다.
+    writeFixtureFile(installedSkill, pythonCache, "copied from the checkout");
+    const olderManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    olderManifest.managedAssetHashes.skills["design-plan"] = olympusHash(installedSkill);
+    fs.writeFileSync(manifestPath, JSON.stringify(olderManifest), "utf8");
+    writeManagedFixtureVersion(fixtureRoot, "v2.1");
+    runSync();
+    assert.match(fs.readFileSync(entry.targets(home)[0], "utf8"), /v2\.1/);
+    assert.equal(
+      fs.existsSync(path.join(home, "_olympus-preserved")),
+      false,
+      `${entry.name} backed up an unmodified copy whose recorded hash included Python caches`,
     );
 
     for (const target of entry.targets(home)) {
@@ -354,26 +372,6 @@ test("managed asset hashes distinguish safe upgrades from user modifications", (
     assert.equal(fs.readFileSync(unrelatedAgent, "utf8"), "local-only-agent");
   }
 });
-
-// 동기화 스크립트의 hashPath와 같은 방식(파일·폴더 경로와 내용)으로 해시를 만든다.
-function olympusHash(target) {
-  const hash = crypto.createHash("sha256");
-  const visit = (current, relative) => {
-    const normalized = relative.replace(/\\/g, "/");
-    if (fs.statSync(current).isDirectory()) {
-      hash.update(`dir\0${normalized}\0`);
-      for (const entry of fs.readdirSync(current).sort()) {
-        visit(path.join(current, entry), path.join(relative, entry));
-      }
-      return;
-    }
-    hash.update(`file\0${normalized}\0`);
-    hash.update(fs.readFileSync(current));
-    hash.update("\0");
-  };
-  visit(target, path.basename(target));
-  return hash.digest("hex");
-}
 
 // 사용자 정의 에이전트는 더 이상 배포하지 않는다. 옛 설치가 기록해 둔 에이전트 사본은
 // 해시가 그대로면 지우고, 사용자가 고쳤으면 보존 폴더로 옮기며, 기록에 없는 파일은 건드리지 않는다.

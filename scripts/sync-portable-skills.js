@@ -100,7 +100,7 @@ function safeRemove(targetPath) {
   fs.rmSync(targetPath, { recursive: true, force: true });
 }
 
-function hashPath(targetPath) {
+function hashPath(targetPath, options = {}) {
   if (!fs.existsSync(targetPath)) return null;
   const hash = crypto.createHash("sha256");
 
@@ -115,6 +115,8 @@ function hashPath(targetPath) {
       hash.update(`dir\0${normalized}\0`);
       for (const entry of fs.readdirSync(currentPath).sort()) {
         if (entry === "node_modules") continue;
+        // 설치된 Python 스크립트를 실행하면 생기는 캐시다. 사용자가 고친 것이 아니다.
+        if (entry === "__pycache__" && !options.includePythonCache) continue;
         visit(path.join(currentPath, entry), path.join(relativePath, entry));
       }
       return;
@@ -138,9 +140,11 @@ function pathsMatch(left, right) {
 }
 
 function matchesManagedHash(targetPath, expectedHash) {
+  // 8.5.0까지는 캐시까지 넣은 해시를 기록했으므로 그 값과 맞는 사본도 인정한다.
   return typeof expectedHash === "string" &&
     expectedHash.length > 0 &&
-    hashPath(targetPath) === expectedHash;
+    (hashPath(targetPath) === expectedHash ||
+      hashPath(targetPath, { includePythonCache: true }) === expectedHash);
 }
 
 function readManifest(manifestPath) {
