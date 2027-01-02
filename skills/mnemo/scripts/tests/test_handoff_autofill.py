@@ -9,6 +9,7 @@
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -319,13 +320,70 @@ class DecisionReachesMemoryTests(unittest.TestCase):
             result = self.validate(path)
             self.assertIn("기억으로 가지 않았습니다", result.stdout)
 
-    def test_placeholder_rows_are_not_decisions(self):
+    def warned(self, name, modified, text, seen=None):
+        """2026-09-19 핸드오프 옆에 기억 파일 하나를 두고 경고가 나오는지 본다.
+
+        seen은 이 세션이 활동한 시각이다. None이면 출처에 세션 ID가 없는 핸드오프다.
+        """
+        sys.path.insert(0, str(SCRIPTS))
+        from validate_handoff import check_decisions_reached_memory
+        session = "aaaaaaaa-0000-4000-8000-000000000001"
         with tempfile.TemporaryDirectory() as temp:
             root = self.project(temp)
-            path = self.handoff(root, decision="[TODO: Document key decisions]", supersedes="none",
-                                day=datetime.now().strftime("%Y-%m-%d"))
-            result = self.validate(path)
-            self.assertNotIn("기억으로 가지 않았습니다", result.stdout)
+            content = self.handoff(root, decision="세션 범위로 점검한다", supersedes="none").read_text(encoding="utf-8")
+            if seen is not None:
+                content += f"\n- Session ID: {session}\n"
+                log = root / "memory" / "learned" / "observations.jsonl"
+                log.parent.mkdir()
+                log.write_text("".join(json.dumps({"tool": "Bash", "session": session, "timestamp": at}) + "\n"
+                                       for at in seen), encoding="utf-8")
+            entry = root / "memory" / name
+            entry.write_text(text, encoding="utf-8")
+            stamp = datetime.fromisoformat(modified).timestamp()
+            os.utime(entry, (stamp, stamp))
+            return bool(check_decisions_reached_memory(content, root)[1])
+
+    def test_memory_written_around_the_session_is_quiet(self):
+        """만든 날 하루와 수정일만 보면, 기억에 적은 결정을 안 적었다고 경고한다."""
+        item, plain, dated = "architecture/112-x.md", "# 결정\n", "# 결정\n\n`date: 2026-09-19`\n"
+        for case, args in {
+            "자정 뒤에 기존 항목을 보완": (item, "2026-09-20T00:04:36", plain),
+            "관찰이 없는 세션 ID": (item, "2026-09-20T00:04:36", plain, []),
+            "자정 전에 적고 자정 뒤에 인계": (item, "2026-09-18T23:50:00", plain, ["2026-09-18T22:00:00"]),
+            "세션 기록 없이 자정 전에 적고 자정 뒤에 인계": (item, "2026-09-18T23:50:00", plain),
+            "인계 뒤에도 이어진 세션이 마지막 관찰 직후 보완": (
+                item, "2026-09-22T00:01:00", plain, ["2026-09-19T09:00:00", "2026-09-21T23:58:00"]),
+            "그날 적은 항목을 나중에 다시 고침": (item, "2026-10-05T09:00:00", dated),
+            "한 파일로 둔 분류": ("architecture.md", "2026-10-05T09:00:00", dated),
+        }.items():
+            with self.subTest(case):
+                self.assertFalse(self.warned(*args))
+
+    def test_memory_outside_the_session_still_warns(self):
+        seen = ["2026-09-19T09:00:00"]
+        for case, args in {
+            "전날 다른 세션이 적은 항목": (
+                "architecture/111-x.md", "2026-09-18T23:50:00", "# 전날\n\n`date: 2026-09-18`\n", seen),
+            "세션 기록이 없을 때 이틀 전 항목": ("architecture/110-x.md", "2026-09-17T23:50:00", "# 이틀 전\n"),
+            "나중 항목이 그날을 언급만 함": (
+                "architecture/113-x.md", "2026-09-25T09:00:00", "# 나중\n\n`date: 2026-09-25`\n\n2026-09-19 측정을 인용\n", seen),
+            "훅이 만든 빈 틀": ("architecture.md", "2026-09-19T09:00:00", "# Architecture - 설계 결정\n\n---\n"),
+            "핸드오프마다 바뀌는 색인": (
+                "handoff-index.md", "2026-09-19T10:11:00", "- [인계](../docs/handoffs/x.md) — 2026-09-19\n"),
+        }.items():
+            with self.subTest(case):
+                self.assertTrue(self.warned(*args))
+
+    def test_placeholder_rows_are_not_decisions(self):
+        # `none — 이유`는 템플릿이 정한 없음 표기다. None으로 시작하는 진짜 결정은 그대로 센다.
+        for decision, counted in (("[TODO: Document key decisions]", False),
+                                  ("none — 확정한 결정 없음(권장안만 제시)", False),
+                                  ("None 대신 빈 값을 돌려준다", True)):
+            with self.subTest(decision), tempfile.TemporaryDirectory() as temp:
+                root = self.project(temp)
+                path = self.handoff(root, decision=decision, supersedes="none",
+                                    day=datetime.now().strftime("%Y-%m-%d"))
+                self.assertEqual(counted, "기억으로 가지 않았습니다" in self.validate(path).stdout)
 
 
 class PeriodicDoctorVisitTests(unittest.TestCase):

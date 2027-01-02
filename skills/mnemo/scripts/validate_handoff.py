@@ -193,10 +193,28 @@ def decision_rows(content: str) -> list[dict]:
             continue
         if re.match(r'^[-: ]+$', cells[0]) or cells[0].lower() == "decision":
             continue
-        if cells[0].startswith("[TODO") or cells[0] in ("-", "—", "N/A", "없음"):
+        # `none — 이유`도 없음이다. "None 대신 …"처럼 None으로 시작하는 결정은 센다.
+        if (cells[0].startswith("[TODO")
+                or re.fullmatch(r'[-—]|(?:none|n/a|없음)(?:\s*[-—–:(].*)?', cells[0], re.I)):
             continue
         rows.append({"decision": cells[0], "supersedes": cells[3] if len(cells) > 3 else ""})
     return rows
+
+
+# 색인과 훅이 만든 빈 틀에는 이 줄이 없어서, 실제로 적은 기억만 걸린다.
+ENTRY_DATE = re.compile(r'^[ \t]*(?:[-*][ \t]+)?`?date:`?[ \t]*(\d{4}-\d{2}-\d{2})', re.M)
+
+
+def remembered_days(memory: Path):
+    """기억을 남긴 날들 — 번호가 붙은 항목의 수정일과, 기억 파일에 적힌 `date:`.
+
+    수정일은 나중에 다시 고치면 옮겨 가고, `date:`는 기존 항목을 보완해도 그대로라서 둘 다 본다.
+    """
+    for entry in memory.glob("*/[0-9]*.md"):
+        if ".bak-" not in entry.name:
+            yield datetime.fromtimestamp(entry.stat().st_mtime).date().isoformat()
+    for path in memory.rglob("*.md"):
+        yield from ENTRY_DATE.findall(path.read_text(encoding="utf-8", errors="replace"))
 
 
 def check_decisions_reached_memory(content: str, root: Path) -> tuple[list[str], list[str]]:
@@ -223,13 +241,18 @@ def check_decisions_reached_memory(content: str, root: Path) -> tuple[list[str],
             if not list((root / "memory").glob(f"*/{stem}.md")):
                 problems.append(f"대체 대상 [[{stem}]] 을(를) memory/ 에서 찾지 못했습니다")
 
-    # 결정을 적었는데 그날 기억 항목이 하나도 손대지 않았다면, 그 결정은 핸드오프에만 있다.
+    # 결정을 적었는데 세션 무렵에 남긴 기억이 하나도 없다면, 그 결정은 핸드오프에만 있다.
+    # 세션은 자정을 넘고 핸드오프는 만든 뒤에도 보완하므로, 만든 날이 아니라 세션이 활동한 날과 그다음 날까지 본다.
+    # 활동 기록이 없으면 언제 시작했는지 몰라 전날부터 본다.
+    # minimal: 같은 기간에 다른 세션이 남긴 기억도 인정한다 — 셸로 쓴 항목까지 어느 세션 것인지 알 수 있을 때 좁힌다
     if day:
-        touched = [p for p in (root / "memory").glob("*/[0-9]*.md")
-                   if ".bak-" not in p.name
-                   and datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d") == day]
-        if not touched:
-            notes.append(f"결정 {len(rows)}건을 적었지만 {day}에 기억 항목이 갱신되지 않았습니다 — "
+        session, _ = _session_source(content)
+        seen = [stamp for stamp, _ in observations(root, session)] if session else []
+        made, one_day = datetime.fromisoformat(day), timedelta(days=1)
+        first = (min([made, *seen]) if seen else made - one_day).date().isoformat()
+        last = (max([made, *seen]) + one_day).date().isoformat()
+        if not any(first <= d <= last for d in remembered_days(root / "memory")):
+            notes.append(f"결정 {len(rows)}건을 적었지만 이 세션 무렵({first}~{last})에 남긴 기억이 없습니다 — "
                          "핸드오프는 이 세션과 함께 과거가 됩니다. 재사용할 결정은 memory/ 항목으로 옮기세요")
     return problems, notes
 
