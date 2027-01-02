@@ -289,6 +289,7 @@ Chronosの`Complete`には、すべての要件を満たす証拠と検証の通
 | 複数ワーカーで実装する | `/agent-team` | 所有権を分けた並列実装と統合結果 |
 | 設計なしで実装を進める | `/agent-team "CSV出力を追加"`（自由モード） | 調査、タスク分割、実装、検証 |
 | UIを再設計する | `/aphrodite` | 視覚表現より先にワイヤーフレームを描画・検証し、Experience Contract、デザイン方針、実装へ進む |
+| REST API や MCP サーバーだけを設計・実装・点検する | `/iris 注文照会の MCP を追加` | `api-spec.md`・`mcp-spec.md`、テスト付きの実装、実際の呼び出しによる照合。MCP はツールごとの定義が既定で、大きな API でのみ Code Mode を検討 |
 | 実装を仕様と照合する | `/argos` | 根拠付きの適合・不適合判定 |
 | セキュリティだけを確認する | `/aegis`、`$aegis ログイン 権限`（Codex）、`/aegis 運用` | 既存の設定と検証記録を照合し、判定の根拠と優先すべき対策を報告。ファイルは変更しません |
 | 同じ機能を別の経路から使ったときの結果を調べる | `/consistency-audit セッション再開` | 同じ条件で結果が変わるケースと、複数箇所に実装されたルールをコードの行番号とともに報告 |
@@ -379,9 +380,15 @@ GitHubでStarを付けてもらえると、ほかの個人開発者にも見つ�
 
 ---
 
-**最終更新:** 2026-12-30
+**最終更新:** 2027-01-02
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## 未リリース（`master` に反映済み） — MCP サーバーのトークン消費を抑える基準を見直し
+
+Claude Code、Codex、Antigravity はツールの説明を必要なときだけ読み込みます。そのため、トークンを節約する目的でツールをまとめず、作業ごとに一つずつ定義します。その代わり、仕様書に[サーバーの案内文](skills/zephermine/references/mcp-spec-guide.md#conventions)を書きます。会員管理のサーバーなら「会員を検索し、役割を変更する。会員やメールアドレスに関する依頼では、このサーバーのツールを使う」のように書き、クライアントがツールを探すべき場面を判断できるようにします。
+
+モデルが API を呼ぶコードを書く Code Mode は、API が数百に及ぶ場合や、多くの呼び出しを続けて処理する場合にだけ検討します。Argos は Code Mode サーバーのツールも識別し、サーバーの案内文が仕様と一致するかを照合します。Code Mode サーバーの実装と、新しい基準での `/iris` の通し実行はまだ行っていません。利用するには最新のソースを取得し、`install.bat` または `bash install.sh` を実行して CLI を再起動してください。
 
 ## [v8.4.1](CHANGELOG.md#841---2026-12-30) — Aegis の範囲を絞った確認で漏れていた項目を追加
 

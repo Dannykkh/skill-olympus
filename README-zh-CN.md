@@ -279,6 +279,7 @@ Chronos 的 `Complete` 要求所有需求均有证据且验证通过；`Blocked`
 | 多个工作者并行实现 | `/agent-team` | 明确文件归属的并行实现和集成结果 |
 | 没有预先设计就直接推进 | `/agent-team "添加 CSV 导出"`（自由模式） | 调研、任务拆分、实现、验证 |
 | 重新设计 UI | `/aphrodite` | 先渲染并检验线框图，再完成 Experience Contract、视觉方向与实现 |
+| 单独设计、实现或检查 REST API 与 MCP 服务器 | `/iris 添加订单查询 MCP` | `api-spec.md`、`mcp-spec.md`、附带测试的实现，以及通过实际调用完成的核对。MCP 默认逐个定义工具，只有大型 API 才考虑 Code Mode |
 | 对照设计验收实现 | `/argos` | 基于证据的符合或不符合判定 |
 | 单独检查安全措施 | `/aegis`、`$aegis 登录 权限`（Codex）、`/aegis 运维` | 对照现有防护设置与验证记录，报告结论、依据和优先措施，不修改文件 |
 | 核对同一功能在不同入口的业务规则 | `/consistency-audit 恢复会话` | 列出相同条件下结果不同的入口及重复实现的规则，附上输入和代码位置 |
@@ -366,9 +367,15 @@ node --test scripts/tests/*.test.js
 
 ---
 
-**最后更新：** 2026-12-30
+**最后更新：** 2027-01-02
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
+
+## 未发布（已合入 `master`） — 调整降低 MCP 服务器 token 用量的标准
+
+Claude Code、Codex 和 Antigravity 只在需要时加载工具说明，因此不必为了节省 token 而合并工具，而是按任务逐个定义。规格中则要写明[服务器说明](skills/zephermine/references/mcp-spec-guide.md#conventions)。例如，会员管理服务器可以写：“查找会员并更改其角色。遇到与会员或邮箱有关的请求时，使用本服务器的工具。”这样客户端就知道何时该查找这些工具。
+
+Code Mode 由模型编写调用 API 的代码，只有在 API 多达数百个，或需要连续处理大量调用时才考虑使用。Argos 也能识别 Code Mode 服务器中的工具，并核对服务器说明是否与规格一致。我们尚未实际构建 Code Mode 服务器，也没有按新标准完整运行过 `/iris`。如需使用，请获取最新代码，运行 `install.bat` 或 `bash install.sh`，然后重启 CLI。
 
 ## [v8.4.1](CHANGELOG.md#841---2026-12-30) — 补上 Aegis 单项检查遗漏的内容
 
