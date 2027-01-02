@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.5.1] - 2027-01-03
+
+### Bug Fixes
+
+- **Installer backups.** Running a skill's Python script leaves a `__pycache__` folder in the installed copy. The installer took that for an edit and moved the skill to `_olympus-preserved` at the next install, even if you hadn't changed anything. It now ignores that folder. (80c74e0)
+- **Edited Mnemo documents.** In Codex and Antigravity, the installer replaced the Mnemo documents before checking them for edits, so your changes were lost without a backup. `install.bat` and `install.sh` now check first and keep the edited copy in `_olympus-preserved`. (80c74e0)
+- **Codex `config.toml`.** Mnemo could write its `notify` and `tui` settings inside the block that Olympus manages for duplicate skills. Olympus then took the block for one you had edited and stopped updating it. Mnemo now writes these settings outside the block. (80c74e0)
+- **Handoff check.** Mnemo could warn that decisions were missing from memory when they had been saved, for example in a session that ran past midnight. The check now covers every day of the session and the day after it. (14fae37)
+
+### Upgrade Notes
+
+- Update your checkout, run `install.bat` on Windows or `bash install.sh` on macOS or Linux, then restart your CLI.
+- The first install after this update may back up Mnemo one last time. If your Codex block was already affected, that install also shows its warning once more. Later installs should do neither.
+- Older backups are not deleted. Before you remove any, look through `_olympus-preserved` for edits you want to keep.
+- The four ZIP assets contain Mnemo for Claude Code, Codex, Antigravity and Grok. All four include the handoff check fix, and the Codex one also has the `config.toml` fix. The two backup fixes are in the installer, so you need to update your checkout to get them.
+- Running a Mnemo `install.js` directly, as you would from a ZIP, still replaces the installed copy without checking for edits. If you've edited that copy, use `install.bat` or `install.sh` instead.
+
+### Documentation
+
+- The skill migration guide explains that running an installed script doesn't count as an edit. The English, Korean, Japanese and Simplified Chinese READMEs describe these fixes. (80c74e0, 0fd3ee0)
+
+### Validation and Scope
+
+- All 613 Node tests and 325 Mnemo Python tests passed on Windows with these fixes, split into groups that ran at the same time. After that, only the READMEs, changelog and version number changed, and the tests that read them passed again.
+- On Windows, `install.bat` and `install.sh` each ran three times in empty test homes. The first install made no backups, and neither did reinstalling after the installed scripts had been used. Editing a Mnemo document produced one backup in each of Claude Code, Codex and Antigravity, with the edit intact.
+- Undoing the installer changes one at a time, in 17 places, made a test fail every time.
+- A full installation passed 15 checks across Claude Code, Codex, Antigravity CLI, Grok and OpenCode, and a second one made no new backups. The OpenCode adapter check used a simulated SDK.
+- Each ZIP was also installed on its own in an empty test home and passed its own checks.
+- On 128 past handoffs, wrong warnings from the handoff check dropped from 10 to none, and no new warnings appeared.
+- `install.sh` was run only in Git Bash on Windows. Native macOS and Linux installations were outside this run.
+
 ## [8.5.0] - 2027-01-03
 
 ### Features
