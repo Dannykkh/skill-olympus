@@ -380,11 +380,11 @@ GitHubでStarを付けてもらえると、ほかの個人開発者にも見つ�
 
 ---
 
-**最終更新:** 2027-01-02
+**最終更新:** 2027-01-03
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
-## 未リリース（`master` に反映済み） — MCP サーバーのトークン消費を抑える基準を見直し
+## [v8.5.0](CHANGELOG.md#850---2027-01-03) — MCP サーバーのトークン消費を抑える基準を見直し
 
 Claude Code、Codex、Antigravity はツールの説明を必要なときだけ読み込みます。そのため、トークンを節約する目的でツールをまとめず、作業ごとに一つずつ定義します。その代わり、仕様書に[サーバーの案内文](skills/zephermine/references/mcp-spec-guide.md#conventions)を書きます。会員管理のサーバーなら「会員を検索し、役割を変更する。会員やメールアドレスに関する依頼では、このサーバーのツールを使う」のように書き、クライアントがツールを探すべき場面を判断できるようにします。
 

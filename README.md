@@ -453,7 +453,7 @@ and her remembering crosses every session, every CLI, every dawn.
 
 ## Recent changes
 
-**Unreleased** (already on `master`): new guidance for keeping MCP token use low. Claude Code, Codex and Antigravity load a tool's description only when they need it, so specs define one tool per task instead of merging tools to save tokens. Each spec now includes [server instructions](skills/zephermine/references/mcp-spec-guide.md#conventions) that tell the client when to look for your tools. A member-management server might say: "Finds members and changes their roles. Use these tools for requests about members or email addresses."
+**[v8.5.0](CHANGELOG.md#850---2027-01-03)** brings new guidance for keeping MCP token use low. Claude Code, Codex and Antigravity load a tool's description only when they need it, so specs define one tool per task instead of merging tools to save tokens. Each spec now includes [server instructions](skills/zephermine/references/mcp-spec-guide.md#conventions) that tell the client when to look for your tools. A member-management server might say: "Finds members and changes their roles. Use these tools for requests about members or email addresses."
 
 Code Mode, where the model writes code that calls your API, is now considered only for hundreds of endpoints or long chains of calls. Argos can identify the tools in a Code Mode server and compares the server instructions with the spec. We have not yet built a Code Mode server or run `/iris` end to end with the new guidance. To try it, update your checkout, run `install.bat` or `bash install.sh`, and restart your CLI.
 

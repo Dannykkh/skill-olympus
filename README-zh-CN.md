@@ -367,11 +367,11 @@ node --test scripts/tests/*.test.js
 
 ---
 
-**最后更新：** 2027-01-02
+**最后更新：** 2027-01-03
 
 [한국 GS 인증 / Korean GS certification — installation, ISO basis, grades, and validation limits](README.md#korean-gs-certification-preflight)
 
-## 未发布（已合入 `master`） — 调整降低 MCP 服务器 token 用量的标准
+## [v8.5.0](CHANGELOG.md#850---2027-01-03) — 调整降低 MCP 服务器 token 用量的标准
 
 Claude Code、Codex 和 Antigravity 只在需要时加载工具说明，因此不必为了节省 token 而合并工具，而是按任务逐个定义。规格中则要写明[服务器说明](skills/zephermine/references/mcp-spec-guide.md#conventions)。例如，会员管理服务器可以写：“查找会员并更改其角色。遇到与会员或邮箱有关的请求时，使用本服务器的工具。”这样客户端就知道何时该查找这些工具。
 
