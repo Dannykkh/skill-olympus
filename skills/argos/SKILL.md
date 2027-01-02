@@ -247,9 +247,9 @@ See [verify-protocol.md](references/verify-protocol.md) — Phase 3
 
 See [verify-protocol.md](references/verify-protocol.md) — Phase 3A
 
-1. 코드에서 실제 등록된 MCP 도구를 추출합니다(이름·annotations·설명·핸들러).
+1. 코드에서 실제 등록된 MCP 도구(이름·annotations·설명·핸들러)와 서버 안내문(`instructions`)을 추출합니다.
 2. `mcp-spec.md` `## Tools`와 대조합니다: 일치 / 미구현 / **미승인 노출**(코드에만 있는 도구 — 노출 기본 꺼짐 위반).
-3. 도구마다 계약을 확인합니다: 구성 대상(엔드포인트·내부 명령) 경유와 DB·파일 직접 접근 없음, 호출한 사용자 권한을 그대로 전달, annotations, 호출 한도·중복 방지, 쓰기 감사 기록, 에이전트 설명이 명세와 같은지, 실행 에러가 `isError: true`와 모델용 문구로 나가는지.
+3. 도구마다 계약을 확인합니다: 구성 대상(엔드포인트·내부 명령) 경유와 DB·파일 직접 접근 없음, 호출한 사용자 권한을 그대로 전달, annotations, 호출 한도·중복 방지, 쓰기 감사 기록, 에이전트 설명과 서버 안내문이 명세와 같은지, 실행 에러가 `isError: true`와 모델용 문구로 나가는지.
 4. 서버를 실행할 수 있으면 MCP 클라이언트로 `tools/list`를 호출해 1의 결과와 대조합니다. 못 하면 이 단계만 `NOT RUN`입니다.
 
 `mcp-spec.md`가 `NOT APPLICABLE: no MCP`인데 코드에 MCP 서버가 있으면 미승인 노출로 봅니다.

@@ -81,6 +81,50 @@ test("mcp-spec-guide keeps per-tool definitions as default and records Code Mode
   assert.match(verify, /\| Code Mode \(`execute`\) \|/);
 });
 
+// 기존 MCP 서버를 감싸는 단일 도구 형태는 `code` 하나만 보이고, 도구를 패키지 안에서 등록한다.
+// 이 형태를 따로 적지 않으면 아르고스가 정상 구현을 미구현·미승인 노출로 판정하고,
+// 감싼 서버의 삭제·발송 도구가 사용자 확인 없이 `code` 안에서 불리는 것을 놓친다.
+test("guide, argos and iris treat the single code tool as its own Code Mode form", () => {
+  const guide = read("skills/zephermine/references/mcp-spec-guide.md");
+  assert.match(guide, /\| 단일 도구 \| `code` 하나 \|/);
+  assert.match(guide, /`code` 방식이면 감쌀 서버에 등록하지 않습니다/);
+  assert.match(guide, /`tools\/list`에는 `code`만 나오므로/);
+  assert.match(guide, /메서드·경로 허용 목록/);
+  assert.match(guide, /`없음 — SDK 함수가 등록`/);
+  const verify = read("skills/argos/references/verify-protocol.md");
+  assert.match(verify, /codeMcpServer\(\.\.\.\)는 code/);
+  assert.match(verify, /\| Code Mode \(`code`\) \|/);
+  assert.match(verify, /`없음 — SDK 함수가 등록`/);
+  const iris = read("skills/iris/SKILL.md");
+  assert.match(iris, /가이드의 `문서 표기`에 맞춰 대조합니다/);
+});
+
+// 주요 클라이언트는 도구 설명을 필요할 때 찾아 읽으므로 토큰을 아끼려고 도구를 합칠 이유가 없다.
+// 대신 서버 안내문이나 설명 첫 문장이 부실하면 도구를 찾지 못한다. 안내문이 명세 → 섹션 → 감리로
+// 이어지지 않으면 구현에서 빠져도 드러나지 않는다.
+test("client-side tool discovery comes before Code Mode and server instructions reach the audit", () => {
+  const guide = read("skills/zephermine/references/mcp-spec-guide.md");
+  const conventions = guide.split("\n## Conventions\n").at(-1).split("\n## ")[0];
+  const [defaults, codeMode] = conventions.split("\n### Code Mode를 고를 때\n");
+  assert.ok(codeMode, "Code Mode 상세가 별도 절에 있어야 기본 방식이 묻히지 않는다");
+  assert.match(defaults, /\*\*도구 수와 방식\*\*: 기본은 도구별 정의입니다/);
+  assert.match(defaults, /엔드포인트를 1:1로 열 이유가 되지는 않습니다/);
+  assert.match(defaults, /\*\*서버 안내문 \(`instructions`\)\*\*/);
+  assert.match(defaults, /첫 문장에는 사용자가 실제로 쓸 말/);
+  assert.doesNotMatch(defaults, /@cloudflare\/codemode/);
+  assert.match(codeMode, /@cloudflare\/codemode/);
+  assert.match(guide, /^\| 서버 안내문 \| /m);
+  assert.match(guide, /^- \[ \] 서버 안내문에 /m);
+  const sections = read("skills/zephermine/references/section-splitting.md");
+  assert.match(sections, /MCP 서버를 만드는 섹션에는 `서버 안내문`도 옮깁니다/);
+  const verify = read("skills/argos/references/verify-protocol.md");
+  assert.match(verify, /^\| 설명 일치 \| .*`instructions`.*서버 안내문/m);
+  // 완료 검사 목록 세 곳이 계약 항목을 줄여 적고 있어, 한 곳만 빠져도 안내문 없이 통과한다.
+  assert.match(sections, /MCP 도구가 `mcp-spec\.md`와 일치함.*서버 안내문/);
+  assert.match(read("skills/zephermine/references/final-checks.md"), /에이전트 작업↔도구 대응.*서버 안내문/);
+  assert.match(read("skills/argos/SKILL.md"), /에이전트 설명과 서버 안내문이 명세와 같은지/);
+});
+
 // 이리스는 API·MCP만 따로 다루는 진입점이다. 규약을 복사하면 젭마인 가이드와 어긋나므로
 // 두 가이드를 정본으로 읽고, 전체 감리·폭넓은 구현은 아르고스·포세이돈으로 넘긴다.
 test("iris reads the zephermine guides as the single source and hands off broader work", () => {

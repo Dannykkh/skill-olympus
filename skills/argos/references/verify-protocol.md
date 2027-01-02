@@ -301,9 +301,12 @@ Bash: {detected_e2e_command}
   저수준 setRequestHandler(ListToolsRequestSchema / CallToolRequestSchema)의 도구 배열과 switch 분기
 - Python SDK: @mcp.tool (FastMCP), @server.list_tools() / @server.call_tool()
 - 그 밖의 SDK: 도구 이름·inputSchema를 등록하는 호출을 검색
+- Code Mode SDK 함수: 도구를 패키지 안에서 등록하므로 이 호출을 등록으로 셈.
+  openApiMcpServer(...)는 search·execute, codeMcpServer(...)는 code.
+  codeMcpServer에 넘긴 서버의 등록 도구는 code 안에서 부르는 도구로 따로 적음
 ```
 
-도구마다 이름, `annotations`, `description`, 핸들러 위치(`file:line`)를 적습니다.
+도구마다 이름, `annotations`, `description`, 핸들러 위치(`file:line`)를 적습니다. 서버를 만들 때 넘기는 `instructions`도 적습니다.
 
 #### 3A-2. mcp-spec vs 실제 도구 대조
 
@@ -313,6 +316,8 @@ Bash: {detected_e2e_command}
 | spec에 있지만 코드에 없음 | ❌ 미구현 |
 | 코드에 있지만 spec에 없음 | ❌ 미승인 노출 (노출 기본 꺼짐 위반) |
 
+`codeMcpServer()`로 감싼 도구는 spec에서 제목에 "(`code` 안에서 호출)"이 붙은 블록과 대조합니다. 블록이 없으면 `code`로 부를 수 있는 미승인 노출입니다.
+
 #### 3A-3. 도구별 계약 검사
 
 | 검사 | 확인 방법 | 위반 시 |
@@ -321,22 +326,23 @@ Bash: {detected_e2e_command}
 | 권한 전달 | 호출한 사용자의 토큰·컨텍스트를 그대로 넘기는지 (서비스 계정·관리자 키로 부르면 권한 상승) | FAIL |
 | 외부 발송·결제 도구의 한도·중복 방지 | spec의 도구별 한도와 같은 대상 중복 방지가 코드에 있는지 | FAIL |
 | 사용자 확인 문구 | 덮어쓰기·삭제·외부 발송 도구의 `description`에 호출 전 사용자 확인이 있는지 | FAIL |
-| annotations | spec과 같은지. 조회 도구에 `readOnlyHint: true`가 없으면 기본값(`destructiveHint: true`)으로 취급됨 | CONDITIONAL |
+| annotations | spec과 같은지. 조회 도구에 `readOnlyHint: true`가 없으면 기본값(`destructiveHint: true`)으로 취급됨. spec에 `없음 — SDK 함수가 등록`으로 적힌 Code Mode 도구는 위반이 아님 | CONDITIONAL |
 | 서버 기본 호출 한도·쓰기 감사 기록 | `## Server`에 적은 방식이 구현됐는지. 감사 기록에는 사용자·도구·인자 요약·결과·시각이 남는지 | CONDITIONAL |
 | 개인정보·응답 필드 | 도구 응답이 spec의 응답 필드·개인정보 처리와 같은지. 가리기로 한 필드를 돌려주면 위반 | FAIL |
-| 설명 일치 | 코드 `description`이 spec 에이전트 설명과 같은지. 다르면 계약 변경 기록(`integration-notes.md`·구현 로그)이 있는지 | CONDITIONAL |
+| 설명 일치 | 코드 `description`이 spec 에이전트 설명과, 서버 `instructions`가 spec 서버 안내문과 같은지. 다르면 계약 변경 기록(`integration-notes.md`·구현 로그)이 있는지 | CONDITIONAL |
 | 실행 에러 | 구성 대상 에러를 `isError: true` 결과와 spec의 모델용 문구로 돌려주는지 | CONDITIONAL |
-| Code Mode (`execute`) | spec `## Server`의 `도구 방식`에 적은 막는 수단(좁힌 토큰, 샌드박스 외부 네트워크 차단, 실행 시간·호출 수 한도, 실행 코드·호출 감사 기록)이 코드에 있는지, 토큰이 호출한 사용자 권한을 넘지 않는지, 덮어쓰기·삭제·외부 발송·결제가 `execute` 범위 밖인지 | FAIL |
+| Code Mode (`execute`) | spec `## Server`의 `도구 방식`에 적은 막는 수단(좁힌 토큰, 요청을 보내는 서버 함수의 메서드·경로 허용 목록, 샌드박스 외부 네트워크 차단, 실행 시간·호출 수 한도, 실행 코드·호출 감사 기록)이 코드에 있는지, 토큰이 호출한 사용자 권한을 넘지 않는지, 덮어쓰기·삭제·외부 발송·결제가 `execute` 범위 밖인지 | FAIL |
+| Code Mode (`code`) | 감싼 서버에 덮어쓰기·삭제·외부 발송·결제 도구가 등록돼 있지 않은지(있으면 사용자 확인 없이 `code` 안에서 불림), spec에 적은 막는 수단이 코드에 있는지. 감싼 도구 각각은 위의 구성 대상 경유·권한 전달 등 같은 검사로 판정 | FAIL |
 
 판정 규칙:
 - **근본 원인 1건으로 셉니다.** 하나의 원인이 여러 검사에 걸리면(예: 직접 UPDATE → 권한 검사·경유 표시·멱등성 모두 어긋남) 근본 원인만 판정에 세고 파생 결과는 같은 행에 적습니다.
 - **코드로 확인할 수 없으면 `UNVERIFIED`입니다.** 호출은 있는데 구현 소스가 없거나 반환값을 버리는 등 동작을 확인할 수 없으면 위반도 통과도 아닌 `UNVERIFIED`로 적고, PASS 근거로 쓰지 않습니다.
-- **spec에 비교 기준이 없으면 설계 보완입니다.** 모델용 문구·도구별 한도 같은 기준이 spec에 없으면 구현 위반으로 세지 않고 "설계 보완 필요 — mcp-spec.md"로 따로 적습니다.
+- **spec에 비교 기준이 없으면 설계 보완입니다.** 모델용 문구·도구별 한도·서버 안내문 같은 기준이 spec에 없으면 구현 위반으로 세지 않고 "설계 보완 필요 — mcp-spec.md"로 따로 적습니다.
 - `api-spec.md`가 있으면 구성 엔드포인트가 그 문서와 Phase 3 결과에 실재하는지도 봅니다. 없으면 호출 지점만 대조하고 그 사실을 적습니다.
 
 #### 3A-4. tools/list 대조 (실행 가능할 때)
 
-서버를 실행할 수 있으면 MCP 클라이언트로 `tools/list`를 호출해 3A-1 결과(이름·annotations·설명)와 대조합니다. 실행할 수 없으면 이 단계만 `NOT RUN`으로 적고 정적 결과로 판정합니다.
+서버를 실행할 수 있으면 MCP 클라이언트로 `tools/list`를 호출해 3A-1 결과(이름·annotations·설명)와 대조하고, 서버가 보낸 `instructions`도 확인합니다. `codeMcpServer()`를 쓴 서버는 `code`만 나오는 것이 정상이고, 감싼 도구는 3A-1의 정적 결과로 판정합니다. 실행할 수 없으면 이 단계만 `NOT RUN`으로 적고 정적 결과로 판정합니다.
 
 #### 3A-5. MCP 검증 결과
 
