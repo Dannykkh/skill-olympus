@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## [8.5.0] - 2027-01-03
+
+### Features
+
+- **MCP tools and tokens.** Specs now define one tool per task and leave token savings to the client. Claude Code, Codex and Antigravity load a tool's description only when they need it. Merging tools to save tokens therefore gains little and loses per-tool risk markings, call limits and confirmations. (158194b)
+- **Server instructions.** `mcp-spec.md` has a new row for the text a server sends as `instructions`: what the server handles and when to look for its tools. Section plans, direct builds and the final checks carry it through to the implementation. (158194b)
+- **Code Mode.** In Code Mode the model writes code that calls your API. It is now an exception, considered only for hundreds of endpoints or long chains of calls. The guide covers both forms, `search` with `execute` and a single `code` tool, and lists the safeguards each one needs. (158194b)
+
+### Bug Fixes
+
+- **Argos.** Cloudflare's Code Mode helpers register tools inside their own package, so Argos could report those tools as missing or unapproved. It now recognizes them. It also compares the server instructions with the spec. (158194b)
+
+### Upgrade Notes
+
+- Update your checkout, run `install.bat` on Windows or `bash install.sh` on macOS or Linux, then restart your CLI.
+- Existing `mcp-spec.md` files keep working. If one has no server instructions row, Argos reports a gap in the spec, not a fault in the code.
+- The three ZIP assets contain the changed skills: Argos, Iris and Zephermine. Argos and Iris read the MCP rules from Zephermine, so update all three together. The installer does this for you.
+
+### Documentation
+
+- The workflow guide and the English, Korean, Japanese and Simplified Chinese READMEs describe the new guidance. The Japanese and Chinese usage tables now list Iris. (158194b, a9f4d04)
+
+### Validation and Scope
+
+- All 612 Node tests and 323 Mnemo Python tests passed on Windows, split across several runs. Three checklists changed after that, and the documentation tests and all 40 installer tests passed again.
+- The two new contract tests fail on the previous documents.
+- The installer passed 15 checks across Claude Code, Codex, Antigravity CLI, Grok and OpenCode. The OpenCode adapter check used a simulated SDK.
+- How clients load tools was checked in official documentation and, for Codex, in its source code. Token use was not measured. We have not yet built a Code Mode server or run `/iris` or `/argos` on a real project with this version. Native macOS and Linux installations were outside this run.
+
 ## [8.4.1] - 2026-12-30
 
 ### Bug Fixes
